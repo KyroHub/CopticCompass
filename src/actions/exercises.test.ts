@@ -440,4 +440,36 @@ describe("exercise submission action", () => {
       error: "Your account does not have permission to submit exercises yet.",
     });
   });
+
+  it("localizes exercise validation and rate-limit errors in Dutch", async () => {
+    const { submitExercise } = await loadExercisesModule({
+      rateLimitOk: false,
+    });
+
+    await expect(
+      submitExercise(
+        null,
+        createExerciseFormData({
+          exerciseLanguage: "nl",
+          answers: { q1: "" },
+        }),
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error: "Elk antwoord moet tussen 1 en 500 tekens bevatten.",
+    });
+
+    await expect(
+      submitExercise(
+        null,
+        createExerciseFormData({
+          exerciseLanguage: "nl",
+        }),
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error:
+        "Er zijn te veel inzendingen ontvangen voor deze les. Wacht even en probeer het opnieuw.",
+    });
+  });
 });

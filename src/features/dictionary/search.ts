@@ -45,6 +45,18 @@ function getGreekContextSearchValues(entry: DictionaryClientEntry): string[] {
   ];
 }
 
+function normalizeGreekSearchText(value: string): string {
+  if (!value) {
+    return "";
+  }
+
+  return value
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/ς/g, "σ");
+}
+
 export interface DictionarySearchPageOptions {
   exactMatch?: boolean;
   hasGreek?: boolean;
@@ -164,9 +176,9 @@ export function prepareDictionaryForSearch(
       dutchSearchText: [...getLocalizedMeaningValues(entry, "nl")]
         .join(" ")
         .toLowerCase(),
-      greekSearchText: getGreekContextSearchValues(entry)
-        .join(" ")
-        .toLowerCase(),
+      greekSearchText: normalizeGreekSearchText(
+        getGreekContextSearchValues(entry).join(" "),
+      ),
       index,
       normalizedHeadword: normalizeCopticSearchText(entry.headword),
       normalizedDialectForms: normalizeCopticSearchText(dialectForms),
@@ -245,17 +257,23 @@ export function searchPreparedDictionaryPage(
   const sanitizedOffset = Math.max(0, Math.trunc(offset));
   const trimmedQuery = query.trim();
   const plainQuery = trimmedQuery.toLowerCase();
+  const greekQuery = normalizeGreekSearchText(trimmedQuery);
   const normalizedQuery = normalizeCopticSearchText(trimmedQuery);
   const usesQuery = trimmedQuery.length > 0;
   const matchedEntries: RankedDictionarySearchMatch[] = [];
   const pageEntries: DictionaryClientEntry[] = [];
 
   let plainRegex: RegExp | null = null;
+  let greekRegex: RegExp | null = null;
   let normalizedRegex: RegExp | null = null;
 
   if (usesQuery && exactMatch) {
     plainRegex = new RegExp(
       `(^|[^\\p{L}\\p{M}\\p{N}_])${escapeRegExp(plainQuery)}([^\\p{L}\\p{M}\\p{N}_]|$)`,
+      "ui",
+    );
+    greekRegex = new RegExp(
+      `(^|[^\\p{L}\\p{M}\\p{N}_])${escapeRegExp(greekQuery)}([^\\p{L}\\p{M}\\p{N}_]|$)`,
       "ui",
     );
     normalizedRegex = new RegExp(
@@ -278,8 +296,10 @@ export function searchPreparedDictionaryPage(
           exactMatch,
           normalizedQuery,
           plainQuery,
+          greekQuery,
           normalizedRegex,
           plainRegex,
+          greekRegex,
         )
       : null;
 
@@ -411,10 +431,12 @@ function getPreparedEntryQueryMatch(
   exactMatch: boolean,
   normalizedQuery: string,
   plainQuery: string,
+  greekQuery: string,
   normalizedRegex: RegExp | null,
   plainRegex: RegExp | null,
+  greekRegex: RegExp | null,
 ): PreparedLexicalEntryMatch | null {
-  if (exactMatch && normalizedRegex && plainRegex) {
+  if (exactMatch && normalizedRegex && plainRegex && greekRegex) {
     return firstMatch([
       getRegexMatch("headword", entry.normalizedHeadword, normalizedRegex),
       getRegexMatch(
@@ -429,7 +451,7 @@ function getPreparedEntryQueryMatch(
       ),
       getRegexMatch("meaning", entry.englishSearchText, plainRegex),
       getRegexMatch("meaning", entry.dutchSearchText, plainRegex),
-      getRegexMatch("greek", entry.greekSearchText, plainRegex),
+      getRegexMatch("greek", entry.greekSearchText, greekRegex),
     ]);
   }
 
@@ -461,7 +483,7 @@ function getPreparedEntryQueryMatch(
     }),
     getSubstringMatch({
       kind: "greek",
-      query: plainQuery,
+      query: greekQuery,
       text: entry.greekSearchText,
     }),
   ]);

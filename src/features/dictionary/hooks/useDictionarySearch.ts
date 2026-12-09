@@ -20,6 +20,12 @@ import {
   type DictionaryPartOfSpeechFilter,
 } from "@/features/dictionary/config";
 import {
+  createInitialCopticInputCompositionState,
+  createVirtualKeyCompositionEvent,
+  reduceCopticInputComposition,
+  type CopticInputCompositionEvent,
+} from "@/features/dictionary/lib/copticInputComposition";
+import {
   DEFAULT_DICTIONARY_SEARCH_PAGE_SIZE,
   type DictionarySearchPage,
 } from "@/features/dictionary/search";
@@ -120,13 +126,14 @@ export function useDictionarySearch({
   const [filteredResults, setFilteredResults] = useState<
     DictionaryClientEntry[]
   >([]);
-  const [query, setQuery] = useState("");
+  const [query, setQueryState] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMoreResults, setHasMoreResults] = useState(false);
   const [isKeyboardOpen, setKeyboardOpen] = useState(false);
   const searchInputRef = useRef<HTMLInputElement>(null);
-  const selectionRef = useRef({ start: 0, end: 0 });
+  const compositionRef = useRef(createInitialCopticInputCompositionState());
+  const pendingVirtualCursorRef = useRef<number | null>(null);
   const [selectedPartOfSpeech, setSelectedPartOfSpeech] =
     useState<DictionaryPartOfSpeechFilter>(DEFAULT_PART_OF_SPEECH_FILTER);
   const [selectedDialect, setSelectedDialectState] = useState<DialectFilter>(
@@ -189,8 +196,12 @@ export function useDictionarySearch({
     hasDeepLinkedSearchStateRef.current = hasInitialSearchState;
 
     if (hasInitialSearchState) {
+      compositionRef.current = reduceCopticInputComposition(
+        compositionRef.current,
+        { type: "HYDRATED", text: initialQuery },
+      );
       queueMicrotask(() => {
-        setQuery(initialQuery);
+        setQueryState(initialQuery);
         if (validatedInitialDialect) {
           setSelectedDialectState(validatedInitialDialect);
         } else if (initialQuery.length > 0) {
@@ -270,28 +281,70 @@ export function useDictionarySearch({
     };
   }, []);
 
+  const applyCompositionEvent = useCallback(
+    (event: CopticInputCompositionEvent) => {
+      const nextComposition = reduceCopticInputComposition(
+        compositionRef.current,
+        event,
+      );
+      compositionRef.current = nextComposition;
+      return nextComposition;
+    },
+    [],
+  );
+
+  const setQuery = useCallback(
+    (
+      nextQuery: string,
+      selectionStart?: number | null,
+      selectionEnd?: number | null,
+    ) => {
+      const nextComposition = applyCompositionEvent(
+        nextQuery.length === 0 &&
+          selectionStart === undefined &&
+          selectionEnd === undefined
+          ? { type: "CLEARED" }
+          : {
+              type: "DOM_INPUT_CHANGED",
+              text: nextQuery,
+              selectionStart,
+              selectionEnd,
+            },
+      );
+      setQueryState(nextComposition.text);
+    },
+    [applyCompositionEvent],
+  );
+
   const handleSelectionChange = useCallback(
     (start: number | null, end: number | null) => {
-      const fallback = end ?? start ?? query.length;
+      if (pendingVirtualCursorRef.current !== null) {
+        return;
+      }
 
-      selectionRef.current = {
-        start: start ?? fallback,
-        end: end ?? fallback,
-      };
+      applyCompositionEvent({
+        type: "DOM_SELECTION_CHANGED",
+        selectionStart: start,
+        selectionEnd: end,
+      });
     },
-    [query.length],
+    [applyCompositionEvent],
   );
 
   const restoreInputSelection = useCallback((cursorPosition: number) => {
+    pendingVirtualCursorRef.current = cursorPosition;
     requestAnimationFrame(() => {
+      const targetCursor = pendingVirtualCursorRef.current ?? cursorPosition;
+      pendingVirtualCursorRef.current = null;
       const input = searchInputRef.current;
       if (!input) {
         return;
       }
 
-      input.focus();
-      input.setSelectionRange(cursorPosition, cursorPosition);
-      selectionRef.current = { start: cursorPosition, end: cursorPosition };
+      if (document.activeElement !== input) {
+        input.focus();
+      }
+      input.setSelectionRange(targetCursor, targetCursor);
     });
   }, []);
 
@@ -571,51 +624,22 @@ export function useDictionarySearch({
 
   const handleKeyboardAppend = useCallback(
     (char: string) => {
-      setQuery((previousQuery) => {
-        const start = Math.min(
-          selectionRef.current.start,
-          previousQuery.length,
-        );
-        const end = Math.min(selectionRef.current.end, previousQuery.length);
-        const nextQuery =
-          previousQuery.slice(0, start) + char + previousQuery.slice(end);
-        const nextCursor = start + char.length;
-
-        selectionRef.current = { start: nextCursor, end: nextCursor };
-        restoreInputSelection(nextCursor);
-
-        return nextQuery;
-      });
+      const nextComposition = applyCompositionEvent(
+        createVirtualKeyCompositionEvent(char),
+      );
+      setQueryState(nextComposition.text);
+      restoreInputSelection(nextComposition.selection.end);
     },
-    [restoreInputSelection],
+    [applyCompositionEvent, restoreInputSelection],
   );
 
   const handleKeyboardBackspace = useCallback(() => {
-    setQuery((previousQuery) => {
-      const start = Math.min(selectionRef.current.start, previousQuery.length);
-      const end = Math.min(selectionRef.current.end, previousQuery.length);
-
-      if (start !== end) {
-        const nextQuery =
-          previousQuery.slice(0, start) + previousQuery.slice(end);
-        selectionRef.current = { start, end: start };
-        restoreInputSelection(start);
-        return nextQuery;
-      }
-
-      if (start === 0) {
-        restoreInputSelection(0);
-        return previousQuery;
-      }
-
-      const nextCursor = start - 1;
-      const nextQuery =
-        previousQuery.slice(0, nextCursor) + previousQuery.slice(end);
-      selectionRef.current = { start: nextCursor, end: nextCursor };
-      restoreInputSelection(nextCursor);
-      return nextQuery;
+    const nextComposition = applyCompositionEvent({
+      type: "VIRTUAL_BACKSPACE",
     });
-  }, [restoreInputSelection]);
+    setQueryState(nextComposition.text);
+    restoreInputSelection(nextComposition.selection.start);
+  }, [applyCompositionEvent, restoreInputSelection]);
 
   const setSelectedDialect = useCallback(
     (value: DialectFilter) => {

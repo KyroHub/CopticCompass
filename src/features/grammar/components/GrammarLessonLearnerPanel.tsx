@@ -68,7 +68,10 @@ function formatSavedDate(language: Language, value: string | null) {
     return null;
   }
 
-  const formatted = new Date(value).toLocaleDateString();
+  const formatted = new Date(value).toLocaleDateString(
+    language === "nl" ? "nl-BE" : "en-US",
+    { timeZone: "UTC" },
+  );
   return language === "nl"
     ? `Laatst bijgewerkt op ${formatted}`
     : `Last updated on ${formatted}`;
@@ -107,9 +110,10 @@ export function GrammarLessonLearnerPanel({
 
   const lastViewedLabel = summary.lastViewedAt
     ? (() => {
-        const formattedDate = new Date(
-          summary.lastViewedAt,
-        ).toLocaleDateString();
+        const formattedDate = new Date(summary.lastViewedAt).toLocaleDateString(
+          language === "nl" ? "nl-BE" : "en-US",
+          { timeZone: "UTC" },
+        );
         return language === "nl"
           ? `Laatst geopend op ${formattedDate}`
           : `Last opened on ${formattedDate}`;

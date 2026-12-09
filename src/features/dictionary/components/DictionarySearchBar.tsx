@@ -15,7 +15,11 @@ type DictionarySearchBarProps = {
   isKeyboardOpen: boolean;
   onAppend: (char: string) => void;
   onBackspace: () => void;
-  onQueryChange: (value: string) => void;
+  onQueryChange: (
+    value: string,
+    selectionStart?: number | null,
+    selectionEnd?: number | null,
+  ) => void;
   onSelectionChange: (start: number | null, end: number | null) => void;
   onToggleKeyboard: () => void;
   query: string;
@@ -57,8 +61,8 @@ export function DictionarySearchBar({
           placeholder={t("dict.searchPlaceholder")}
           value={query}
           onChange={(event) => {
-            onQueryChange(event.target.value);
-            onSelectionChange(
+            onQueryChange(
+              event.target.value,
               event.target.selectionStart,
               event.target.selectionEnd,
             );

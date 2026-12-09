@@ -60,6 +60,7 @@ export function formatNextDue(value: string | null, language: "en" | "nl") {
 
   return new Date(value).toLocaleDateString(
     language === "nl" ? "nl-BE" : "en-US",
+    { timeZone: "UTC" },
   );
 }
 

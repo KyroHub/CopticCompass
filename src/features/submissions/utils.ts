@@ -17,5 +17,6 @@ export function formatSubmissionDate(
 ) {
   return new Date(createdAt).toLocaleDateString(
     language === "nl" ? "nl-BE" : "en-US",
+    { timeZone: "UTC" },
   );
 }

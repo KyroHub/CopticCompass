@@ -315,6 +315,7 @@ export function formatNotificationTimestamp(
     {
       dateStyle: "medium",
       timeStyle: "short",
+      timeZone: "UTC",
     },
   );
 }

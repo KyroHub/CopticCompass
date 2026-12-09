@@ -2,6 +2,7 @@ const FRONT_VOWELS = ["ⲉ", "ⲏ", "ⲓ", "ⲩ"];
 const VELAR_CONSONANTS = ["ⲅ", "ⲕ", "ⲝ", "ⲭ"];
 const BOHAIRIC_VOWELS = ["ⲁ", "ⲉ", "ⲏ", "ⲓ", "ⲟ", "ⲩ", "ⲱ"];
 const COPTIC_PRONUNCIATION_MARKS = /[\p{M}\u02cb\u0060]/gu;
+const COPTIC_ALTERNATE_KHEI = /[\u03e6\u03e7]/g;
 
 /**
  * Converts Bohairic Coptic text into an English pseudo-phonetic string for
@@ -12,7 +13,10 @@ export function bohairicToPhonetic(text: string): string {
     return "";
   }
 
-  let normalized = text.normalize("NFD").toLowerCase();
+  let normalized = text
+    .normalize("NFD")
+    .toLowerCase()
+    .replace(COPTIC_ALTERNATE_KHEI, "ⳳ");
 
   normalized = normalized.replace(/[=†*~\[\]()⳪]/g, "");
 

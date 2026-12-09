@@ -195,4 +195,27 @@ describe("profile action", () => {
         "Profielinstellingen zijn tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     });
   });
+
+  it("localizes validation and authentication errors in Dutch", async () => {
+    const { updateProfile } = await loadProfileModule({ authContext: null });
+    const unauthForm = createProfileFormData();
+    unauthForm.set("locale", "nl");
+
+    await expect(updateProfile(unauthForm)).resolves.toEqual({
+      success: false,
+      error: "U moet ingelogd zijn.",
+    });
+
+    const { updateProfile: authedUpdateProfile } = await loadProfileModule();
+    const invalidAvatarForm = createProfileFormData({
+      avatar_url:
+        "https://project.supabase.co/storage/v1/object/public/avatars/user-2/avatar.png",
+    });
+    invalidAvatarForm.set("locale", "nl");
+
+    await expect(authedUpdateProfile(invalidAvatarForm)).resolves.toEqual({
+      success: false,
+      error: "Avatar-URL is ongeldig.",
+    });
+  });
 });

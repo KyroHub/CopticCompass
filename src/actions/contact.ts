@@ -65,11 +65,11 @@ const CONTACT_ACTION_COPY: Record<
     rateLimitUnavailable:
       "The contact form is temporarily unavailable. Please try again later.",
     storageUnavailable: "Contact form storage is not configured yet.",
-    success: "Message sent successfully. I'll reply soon!",
+    success: "Message sent successfully. We'll reply soon.",
     successConfirmation:
       "Message sent successfully. Check your inbox to confirm update emails.",
     successConfirmationIssue:
-      "Message sent successfully, but I could not send the update confirmation email just now.",
+      "Message sent successfully, but we could not send the update confirmation email just now.",
     submitFailed: "Failed to send message. Please try again.",
   },
   nl: {
@@ -79,11 +79,11 @@ const CONTACT_ACTION_COPY: Record<
     rateLimitUnavailable:
       "Het contactformulier is tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     storageUnavailable: "De contactopslag is nog niet geconfigureerd.",
-    success: "Bericht succesvol verzonden. Ik antwoord binnenkort!",
+    success: "Bericht succesvol verzonden. We antwoorden binnenkort.",
     successConfirmation:
       "Bericht succesvol verzonden. Controleer uw inbox om e-mailupdates te bevestigen.",
     successConfirmationIssue:
-      "Bericht succesvol verzonden, maar ik kon de bevestigingsmail voor updates nu niet versturen.",
+      "Bericht succesvol verzonden, maar we konden de bevestigingsmail voor updates nu niet versturen.",
     submitFailed:
       "Uw bericht kon nu niet worden verzonden. Probeer het opnieuw.",
   },

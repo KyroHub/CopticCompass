@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { getDashboardPath } from "@/lib/locale";
 import {
   consumeRateLimit,
   getClientRateLimitIdentifier,
@@ -19,18 +20,33 @@ import {
 } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import {
+  getFormLanguage,
   getFormString,
   hasLengthInRange,
   isValidEmail,
   normalizeWhitespace,
 } from "@/lib/validation";
+import type { Language } from "@/types/i18n";
+
+function getDefaultDashboardRedirect(formData?: FormData) {
+  if (!(formData instanceof FormData)) {
+    return "/dashboard";
+  }
+
+  return getFormLanguage(formData) === "nl"
+    ? getDashboardPath("nl")
+    : "/dashboard";
+}
 
 /**
  * Accepts only same-origin path redirects from form submissions and falls back
- * to the dashboard when the target is missing or unsafe.
+ * to the localized dashboard when the target is missing or unsafe.
  */
-function getSafeRedirectTarget(value: FormDataEntryValue | null) {
-  return resolveSafeRedirectPath(value, "/dashboard");
+function getSafeRedirectTarget(
+  value: FormDataEntryValue | null,
+  formData?: FormData,
+) {
+  return resolveSafeRedirectPath(value, getDefaultDashboardRedirect(formData));
 }
 
 async function consumeAuthAttemptRateLimits(options: {
@@ -101,18 +117,51 @@ type DashboardPasswordUpdateState =
       error: string;
     };
 
+const PASSWORD_UPDATE_COPY: Record<
+  Language,
+  {
+    authUnavailable: string;
+    invalidInput: string;
+    mismatch: string;
+    notAuthenticated: string;
+    rateLimited: string;
+    updateError: string;
+  }
+> = {
+  en: {
+    authUnavailable: "Authentication is currently unavailable.",
+    invalidInput: "Password must be at least 8 characters long.",
+    mismatch: "Passwords do not match.",
+    notAuthenticated: "You must be logged in to update your password.",
+    rateLimited: "Too many attempts. Please wait a bit before trying again.",
+    updateError:
+      "Could not update your password. The current session may have expired.",
+  },
+  nl: {
+    authUnavailable: "Authenticatie is momenteel niet beschikbaar.",
+    invalidInput: "Het wachtwoord moet minimaal 8 tekens bevatten.",
+    mismatch: "De wachtwoorden komen niet overeen.",
+    notAuthenticated: "U moet ingelogd zijn om uw wachtwoord bij te werken.",
+    rateLimited: "Te veel pogingen. Wacht even en probeer het opnieuw.",
+    updateError:
+      "Uw wachtwoord kon niet worden bijgewerkt. Uw huidige sessie is mogelijk verlopen.",
+  },
+};
+
 /**
  * Updates the currently authenticated user's password after validating input
  * and enforcing the shared password-update rate limit.
  */
 async function updatePasswordWithResult(
   password: string,
+  language: Language = "en",
 ): Promise<PasswordUpdateResult> {
+  const copy = PASSWORD_UPDATE_COPY[language];
   if (!hasSupabaseRuntimeEnv()) {
     return {
       success: false,
       code: "auth-unavailable",
-      message: "Authentication is currently unavailable.",
+      message: copy.authUnavailable,
     };
   }
 
@@ -120,7 +169,7 @@ async function updatePasswordWithResult(
     return {
       success: false,
       code: "invalid-input",
-      message: "Password must be at least 8 characters long.",
+      message: copy.invalidInput,
     };
   }
 
@@ -128,7 +177,7 @@ async function updatePasswordWithResult(
     return {
       success: false,
       code: "auth-unavailable",
-      message: "Authentication is currently unavailable.",
+      message: copy.authUnavailable,
     };
   }
 
@@ -144,7 +193,7 @@ async function updatePasswordWithResult(
     return {
       success: false,
       code: "rate-limited",
-      message: "Too many attempts. Please wait a bit before trying again.",
+      message: copy.rateLimited,
     };
   }
 
@@ -157,7 +206,7 @@ async function updatePasswordWithResult(
     return {
       success: false,
       code: "not-authenticated",
-      message: "You must be logged in to update your password.",
+      message: copy.notAuthenticated,
     };
   }
 
@@ -167,8 +216,7 @@ async function updatePasswordWithResult(
     return {
       success: false,
       code: "update-error",
-      message:
-        "Could not update your password. The current session may have expired.",
+      message: copy.updateError,
     };
   }
 
@@ -182,7 +230,10 @@ async function updatePasswordWithResult(
  * redirecting to either the requested page or a login-state error.
  */
 export async function login(formData: FormData): Promise<void> {
-  const redirectTo = getSafeRedirectTarget(formData.get("redirectTo"));
+  const redirectTo = getSafeRedirectTarget(
+    formData.get("redirectTo"),
+    formData,
+  );
   const email = getNormalizedEmail(formData);
   const password = getPassword(formData);
 
@@ -239,7 +290,10 @@ export async function login(formData: FormData): Promise<void> {
  * flow or directly to the requested app page when Supabase returns a session.
  */
 export async function signup(formData: FormData): Promise<void> {
-  const redirectTo = getSafeRedirectTarget(formData.get("redirectTo"));
+  const redirectTo = getSafeRedirectTarget(
+    formData.get("redirectTo"),
+    formData,
+  );
 
   if (!hasSupabaseRuntimeEnv()) {
     redirect(getAuthUnavailableLoginPath(redirectTo));
@@ -310,7 +364,7 @@ export async function signup(formData: FormData): Promise<void> {
 export async function logout(formData?: FormData): Promise<void> {
   const redirectTo =
     formData instanceof FormData
-      ? getSafeRedirectTarget(formData.get("redirectTo"))
+      ? getSafeRedirectTarget(formData.get("redirectTo"), formData)
       : "/dashboard";
 
   if (!hasSupabaseRuntimeEnv()) {
@@ -371,8 +425,9 @@ export async function resetPassword(formData: FormData): Promise<void> {
  * each failure state to the corresponding redirect message.
  */
 export async function updatePassword(formData: FormData): Promise<void> {
+  const language = getFormLanguage(formData);
   const password = getPassword(formData);
-  const result = await updatePasswordWithResult(password);
+  const result = await updatePasswordWithResult(password, language);
 
   if (!result.success) {
     if (result.code === "auth-unavailable") {
@@ -394,7 +449,7 @@ export async function updatePassword(formData: FormData): Promise<void> {
     redirect("/update-password?state=update-error&messageType=error");
   }
 
-  redirect("/dashboard");
+  redirect(getDefaultDashboardRedirect(formData));
 }
 
 /**
@@ -404,17 +459,18 @@ export async function updatePassword(formData: FormData): Promise<void> {
 export async function updatePasswordFromDashboard(
   formData: FormData,
 ): Promise<DashboardPasswordUpdateState> {
+  const language = getFormLanguage(formData);
   const password = getPassword(formData);
   const confirmPassword = getFormString(formData, "confirm_password");
 
   if (password !== confirmPassword) {
     return {
       success: false,
-      error: "Passwords do not match.",
+      error: PASSWORD_UPDATE_COPY[language].mismatch,
     };
   }
 
-  const result = await updatePasswordWithResult(password);
+  const result = await updatePasswordWithResult(password, language);
 
   if (!result.success) {
     return {
@@ -431,7 +487,10 @@ export async function updatePasswordFromDashboard(
  * provider authorization URL returned by Supabase.
  */
 export async function signInWithGoogle(formData: FormData): Promise<void> {
-  const redirectTo = getSafeRedirectTarget(formData.get("redirectTo"));
+  const redirectTo = getSafeRedirectTarget(
+    formData.get("redirectTo"),
+    formData,
+  );
 
   if (!hasSupabaseRuntimeEnv()) {
     redirect(getAuthUnavailableLoginPath(redirectTo));

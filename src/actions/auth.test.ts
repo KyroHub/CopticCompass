@@ -189,7 +189,9 @@ async function loadAuthModule(options?: {
 }
 
 function createPasswordUpdateFormData(
-  overrides?: Partial<Record<"password" | "confirm_password", string>>,
+  overrides?: Partial<
+    Record<"confirm_password" | "locale" | "password", string>
+  >,
 ) {
   const formData = new FormData();
   formData.set("password", overrides?.password ?? "password123");
@@ -197,6 +199,9 @@ function createPasswordUpdateFormData(
     "confirm_password",
     overrides?.confirm_password ?? overrides?.password ?? "password123",
   );
+  if (overrides?.locale !== undefined) {
+    formData.set("locale", overrides.locale);
+  }
 
   return formData;
 }
@@ -380,7 +385,7 @@ describe("auth actions", () => {
       ),
     ).rejects.toMatchObject({
       destination:
-        "/login?state=signup-check-email&messageType=success&redirect_to=%2Fdashboard",
+        "/login?state=signup-check-email&messageType=success&redirect_to=%2Fnl%2Fdashboard",
     });
   });
 
@@ -540,6 +545,46 @@ describe("auth actions", () => {
     ).resolves.toEqual({
       success: false,
       error: "You must be logged in to update your password.",
+    });
+  });
+
+  it("preserves Dutch locale redirects and localizes dashboard password errors in Dutch", async () => {
+    const { login, updatePasswordFromDashboard } = await loadAuthModule({
+      user: null,
+    });
+
+    await expect(
+      updatePasswordFromDashboard(
+        createPasswordUpdateFormData({
+          locale: "nl",
+          password: "password123",
+          confirm_password: "password124",
+        }),
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error: "De wachtwoorden komen niet overeen.",
+    });
+
+    await expect(
+      updatePasswordFromDashboard(
+        createPasswordUpdateFormData({
+          locale: "nl",
+        }),
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error: "U moet ingelogd zijn om uw wachtwoord bij te werken.",
+    });
+
+    await expect(
+      login(
+        createLoginFormData({
+          locale: "nl",
+        }),
+      ),
+    ).rejects.toMatchObject({
+      destination: "/nl/dashboard",
     });
   });
 });

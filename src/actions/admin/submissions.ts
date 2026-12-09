@@ -95,7 +95,7 @@ function buildSubmissionReviewNotification(options: {
   return {
     subject:
       options.language === "nl"
-        ? `Je Coptic Compass-feedback is beschikbaar voor ${options.lessonLabel}`
+        ? `Uw Coptic Compass-feedback is beschikbaar voor ${options.lessonLabel}`
         : `Your Coptic Compass feedback is ready for ${options.lessonLabel}`,
     text,
   };

@@ -122,6 +122,7 @@ function formatContentReleaseTimestamp(
     {
       dateStyle: "medium",
       timeStyle: "short",
+      timeZone: "UTC",
     },
   );
 }

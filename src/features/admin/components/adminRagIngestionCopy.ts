@@ -70,7 +70,7 @@ export const adminRagIngestionFormCopy = {
     estimatedTokensTotal: "Geschatte tokens totaal",
     failedJsonSources: "Mislukte JSON-bronnen",
     fileIngest: "Bestand in RAG invoeren",
-    fileIngesting: "Bestand wordt in RAG geindexeerd...",
+    fileIngesting: "Bestand wordt in RAG geïndexeerd...",
     forceOcr: "OCR forceren voor PDF-extractie (native PDF-tekst overslaan)",
     insertBatches: "Invoegbatches",
     liveLogs: "Live logs streamen voor request",

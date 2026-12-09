@@ -31,4 +31,17 @@ describe("coptic search helpers", () => {
     expect(regex?.test("ⲙ̀ⲙⲟ=")).toBe(true);
     expect(regex?.test("ⲙⲙⲟ=")).toBe(true);
   });
+
+  it("strips Coptic-block combining marks U+2CEF..U+2CF1 and folds Greek final sigma", () => {
+    expect(normalizeCopticSearchText("ⲡ\u2cefⲛ\u2cf0ⲟ\u2cf1ⲩⲧⲉ")).toBe(
+      "ⲡⲛⲟⲩⲧⲉ",
+    );
+
+    const copticRegex = buildCopticSearchRegex("ⲡⲛⲟⲩⲧⲉ");
+    expect(copticRegex?.test("ⲡ\u2cefⲛ\u2cf0ⲟ\u2cf1ⲩⲧⲉ")).toBe(true);
+
+    const greekRegex = buildCopticSearchRegex("λογος");
+    expect(greekRegex?.test("λο\u0301γοσ")).toBe(true);
+    expect(greekRegex?.test("λο\u0301γος")).toBe(true);
+  });
 });

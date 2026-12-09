@@ -1,7 +1,8 @@
 const COPTIC_COMBINING_MARKS_REGEX =
-  /[\u0300-\u036f\uFE20-\uFE2F\u0483-\u0489]/g;
+  /[\u0300-\u036f\u0483-\u0489\u2CEF-\u2CF1\uFE20-\uFE2F]/g;
 const COPTIC_ALTERNATE_KHEI_REGEX = /[\u03e6\u03e7]/g;
 const COPTIC_KHEI_REGEX_FRAGMENT = "[\\u03e6\\u03e7Ⳳⳳ]";
+const GREEK_SIGMA_REGEX_FRAGMENT = "[σς]";
 
 function escapeRegExp(value: string) {
   return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -35,12 +36,18 @@ export function buildCopticSearchRegex(query: string): RegExp | null {
     return null;
   }
 
-  const combiningChars = "[\\u0300-\\u036f\\uFE20-\\uFE2F\\u0483-\\u0489]*";
+  const combiningChars =
+    "[\\u0300-\\u036f\\u0483-\\u0489\\u2CEF-\\u2CF1\\uFE20-\\uFE2F]*";
   const pattern = Array.from(normalizedQuery)
-    .map(
-      (char) =>
-        `${char === "ⳳ" ? COPTIC_KHEI_REGEX_FRAGMENT : escapeRegExp(char)}${combiningChars}`,
-    )
+    .map((char) => {
+      if (char === "ⳳ") {
+        return `${COPTIC_KHEI_REGEX_FRAGMENT}${combiningChars}`;
+      }
+      if (char === "σ" || char === "ς") {
+        return `${GREEK_SIGMA_REGEX_FRAGMENT}${combiningChars}`;
+      }
+      return `${escapeRegExp(char)}${combiningChars}`;
+    })
     .join("");
 
   return new RegExp(`(${pattern})`, "iu");

@@ -31,7 +31,7 @@ export const contactMessages = defineMessages({
     "contact.successConfirmation":
       "Message sent successfully. Check your inbox to confirm update emails.",
     "contact.successConfirmationIssue":
-      "Message sent successfully, but I could not send the update confirmation email just now.",
+      "Message sent successfully, but we could not send the update confirmation email just now.",
     "contact.confirm.title": "Email updates",
     "contact.confirm.confirmed":
       "Your selected email updates are now confirmed. You can change or stop them at any time without an account.",
@@ -104,7 +104,7 @@ export const contactMessages = defineMessages({
     "contact.successConfirmation":
       "Bericht succesvol verzonden. Controleer uw inbox om e-mailupdates te bevestigen.",
     "contact.successConfirmationIssue":
-      "Bericht succesvol verzonden, maar ik kon de bevestigingsmail voor updates nu niet versturen.",
+      "Bericht succesvol verzonden, maar we konden de bevestigingsmail voor updates nu niet versturen.",
     "contact.confirm.title": "E-mailupdates",
     "contact.confirm.confirmed":
       "Uw geselecteerde e-mailupdates zijn bevestigd. U kunt ze op elk moment wijzigen of stopzetten zonder account.",

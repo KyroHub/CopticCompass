@@ -16,7 +16,8 @@ export type GrammarAbbreviationTooltips = Partial<Record<string, string>>;
 
 const COPTIC_LEGACY_CHAR_CLASS = "\\u03E2-\\u03EF";
 const COPTIC_CHAR_CLASS = `${COPTIC_LEGACY_CHAR_CLASS}\\u2C80-\\u2CFF`;
-const COPTIC_COMBINING_CLASS = "\\u0300-\\u036f\\uFE20-\\uFE2F\\u0483-\\u0489";
+const COPTIC_COMBINING_CLASS =
+  "\\u0300-\\u036f\\u0483-\\u0489\\u2CEF-\\u2CF1\\uFE20-\\uFE2F";
 const FORM_SYMBOL_PATTERN = /([-=\u2020~])/;
 const LEADING_LABEL_PATTERN = new RegExp(
   `^(${LEADING_GRAMMAR_LABEL_PATTERNS.join("|")})(?: ?\\([^)]*\\))?(?=$|[:., ]|-)`,
@@ -282,12 +283,14 @@ function renderSearchableText(
     );
   }
 
-  const parts = text.split(regex);
+  const parts = text.normalize("NFD").split(regex);
 
   return (
     <span className={className}>
-      {parts.map((part, i) =>
-        i % 2 === 1 ? (
+      {parts.map((rawPart, i) => {
+        const part = rawPart.normalize("NFC");
+
+        return i % 2 === 1 ? (
           <mark
             key={i}
             className="rounded-[2px] bg-accent-soft px-[1px] font-bold text-accent-strong dark:text-accent"
@@ -310,8 +313,8 @@ function renderSearchableText(
               grammarAbbreviationTooltips,
             )}
           </span>
-        ),
-      )}
+        );
+      })}
     </span>
   );
 }

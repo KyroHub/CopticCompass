@@ -23,6 +23,7 @@ import { getAuthenticatedServerContext } from "@/lib/supabase/auth";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
 import {
+  getFormLanguage,
   getFormString,
   hasLengthInRange,
   normalizeMultiline,
@@ -37,8 +38,64 @@ type ExerciseActionState = {
 
 const SUBMISSION_DUPLICATE_WINDOW_MS = 10 * 60 * 1000;
 
+const EXERCISE_ACTION_COPY: Record<
+  Language,
+  {
+    answerLength: string;
+    forbidden: string;
+    incompleteAnswers: string;
+    invalidSubmission: string;
+    notConfigured: string;
+    rateLimited: string;
+    submitFailed: string;
+    unauthorized: string;
+    unavailable: string;
+  }
+> = {
+  en: {
+    answerLength: "Each answer must be between 1 and 500 characters.",
+    forbidden: "Your account does not have permission to submit exercises yet.",
+    incompleteAnswers: "Exercise answers were incomplete or malformed.",
+    invalidSubmission: "Invalid exercise submission.",
+    notConfigured:
+      "Exercise submissions are not configured yet. Please contact the administrator.",
+    rateLimited:
+      "Too many submissions were received for this lesson. Please wait a bit before trying again.",
+    submitFailed: "Failed to submit exercise. Please try again.",
+    unauthorized: "Unauthorized. Please sign in first.",
+    unavailable: "Exercise submission is temporarily unavailable.",
+  },
+  nl: {
+    answerLength: "Elk antwoord moet tussen 1 en 500 tekens bevatten.",
+    forbidden:
+      "Uw account heeft nog geen toestemming om oefeningen in te dienen.",
+    incompleteAnswers:
+      "De antwoorden op de oefening zijn onvolledig of ongeldig.",
+    invalidSubmission: "Ongeldige oefeninlevering.",
+    notConfigured:
+      "Oefeninleveringen zijn nog niet geconfigureerd. Neem contact op met de beheerder.",
+    rateLimited:
+      "Er zijn te veel inzendingen ontvangen voor deze les. Wacht even en probeer het opnieuw.",
+    submitFailed:
+      "Het indienen van de oefening is mislukt. Probeer het opnieuw.",
+    unauthorized: "Niet aangemeld. Log eerst in.",
+    unavailable: "Oefeningen indienen is tijdelijk niet beschikbaar.",
+  },
+};
+
 function isExerciseLanguage(value: string): value is Language {
   return value === "en" || value === "nl";
+}
+
+function resolveExerciseFeedbackLanguage(formData: FormData): Language {
+  const rawExerciseLanguage = normalizeWhitespace(
+    getFormString(formData, "exerciseLanguage"),
+  );
+  if (isExerciseLanguage(rawExerciseLanguage)) {
+    return rawExerciseLanguage;
+  }
+
+  return getFormLanguage(formData);
 }
 
 type GrammarExerciseDocument = NonNullable<
@@ -81,6 +138,7 @@ function extractAndValidateExerciseAnswers(
   exerciseDefinition: GrammarExerciseDocument,
   exerciseLanguage: Language,
 ): { error: string } | { answers: ValidatedExerciseSubmission["answers"] } {
+  const copy = EXERCISE_ACTION_COPY[exerciseLanguage];
   const expectedAnswerKeys = new Set(
     exerciseDefinition.items.map((question) => `answer_${question.id}`),
   );
@@ -93,7 +151,7 @@ function extractAndValidateExerciseAnswers(
     Array.from(providedAnswerKeys).some((key) => !expectedAnswerKeys.has(key))
   ) {
     return {
-      error: "Exercise answers were incomplete or malformed.",
+      error: copy.incompleteAnswers,
     };
   }
 
@@ -119,7 +177,7 @@ function extractAndValidateExerciseAnswers(
     )
   ) {
     return {
-      error: "Each answer must be between 1 and 500 characters.",
+      error: copy.answerLength,
     };
   }
 
@@ -132,6 +190,7 @@ function extractAndValidateExerciseAnswers(
  */
 function parseExerciseSubmission(
   formData: FormData,
+  feedbackLanguage: Language,
 ): { error: string } | { values: ValidatedExerciseSubmission } {
   const lessonSlug = normalizeWhitespace(getFormString(formData, "lessonSlug"));
   const exerciseId = normalizeWhitespace(getFormString(formData, "exerciseId"));
@@ -151,7 +210,7 @@ function parseExerciseSubmission(
     !isExerciseLanguage(exerciseLanguage) ||
     !hasLengthInRange(submissionIntentId, { min: 16, max: 200 })
   ) {
-    return { error: "Invalid exercise submission." };
+    return { error: EXERCISE_ACTION_COPY[feedbackLanguage].invalidSubmission };
   }
 
   const answerResult = extractAndValidateExerciseAnswers(
@@ -212,9 +271,11 @@ function handleExerciseSubmissionError(options: {
     message: string;
   };
   exerciseId: string;
+  language: Language;
   lessonSlug: string;
   userId: string;
 }): ExerciseActionState {
+  const copy = EXERCISE_ACTION_COPY[options.language];
   console.error("Error submitting exercise:", {
     code: options.error.code,
     message: options.error.message,
@@ -228,15 +289,14 @@ function handleExerciseSubmissionError(options: {
   if (isMissingSupabaseTableError(options.error)) {
     return {
       success: false,
-      error:
-        "Exercise submissions are not configured yet. Please contact the administrator.",
+      error: copy.notConfigured,
     };
   }
 
   if (options.error.code === "42501") {
     return {
       success: false,
-      error: "Your account does not have permission to submit exercises yet.",
+      error: copy.forbidden,
     };
   }
 
@@ -247,7 +307,7 @@ function handleExerciseSubmissionError(options: {
 
   return {
     success: false,
-    error: "Failed to submit exercise. Please try again.",
+    error: copy.submitFailed,
   };
 }
 
@@ -369,10 +429,11 @@ async function storeExerciseSubmission(
     return { success: true };
   }
 
+  const copy = EXERCISE_ACTION_COPY[context.exerciseLanguage];
   if (!hasAvailableRateLimitProtection()) {
     return {
       success: false,
-      error: "Exercise submission is temporarily unavailable.",
+      error: copy.unavailable,
     };
   }
 
@@ -387,8 +448,7 @@ async function storeExerciseSubmission(
     context.scalabilityMetadata.rateLimited = true;
     return {
       success: false,
-      error:
-        "Too many submissions were received for this lesson. Please wait a bit before trying again.",
+      error: copy.rateLimited,
     };
   }
 
@@ -413,6 +473,7 @@ async function storeExerciseSubmission(
     return handleExerciseSubmissionError({
       error,
       exerciseId: context.exerciseId,
+      language: context.exerciseLanguage,
       lessonSlug: context.lessonSlug,
       userId: context.user.id,
     });
@@ -450,20 +511,23 @@ export async function submitExercise(
   return withScalabilityTimer(
     "action.exercise.submit_exercise",
     async () => {
+      const feedbackLanguage = resolveExerciseFeedbackLanguage(formData);
+      const copy = EXERCISE_ACTION_COPY[feedbackLanguage];
+
       if (!hasSupabaseRuntimeEnv()) {
         return {
           success: false,
-          error: "Exercise submission is temporarily unavailable.",
+          error: copy.unavailable,
         };
       }
 
       const authContext = await getAuthenticatedServerContext();
       if (!authContext) {
-        return { success: false, error: "Unauthorized. Please sign in first." };
+        return { success: false, error: copy.unauthorized };
       }
 
       const { supabase, user } = authContext;
-      const parseResult = parseExerciseSubmission(formData);
+      const parseResult = parseExerciseSubmission(formData, feedbackLanguage);
       if ("error" in parseResult) {
         return { success: false, error: parseResult.error };
       }

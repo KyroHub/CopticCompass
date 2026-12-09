@@ -15,4 +15,11 @@ describe("bohairicToPhonetic", () => {
     expect(bohairicToPhonetic("ⲟⲩⲟⲓⲛⲓ")).toBe("woynee");
     expect(bohairicToPhonetic("ϯⲟⲩ")).toBe("tee-oo");
   });
+
+  it("pronounces canonical Bohairic khei (Ⳳ/ⳳ) and normalizes alternate keyboard input as kh", () => {
+    expect(bohairicToPhonetic("ⳳⲉⲛ")).toBe("khehn");
+    expect(bohairicToPhonetic("ⳲⲈⲚ")).toBe("khehn");
+    expect(bohairicToPhonetic("\u03e7ⲉⲛ")).toBe("khehn");
+    expect(bohairicToPhonetic("\u03e6ⲈⲚ")).toBe("khehn");
+  });
 });

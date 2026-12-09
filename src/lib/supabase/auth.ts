@@ -2,6 +2,7 @@ import "server-only";
 
 import { redirect } from "next/navigation";
 
+import { getDashboardPath, getPublicLocaleFromPathname } from "@/lib/locale";
 import { getAuthenticatedUser } from "@/lib/supabase/authQueries";
 import {
   getAuthUnavailableLoginPath,
@@ -84,7 +85,8 @@ export async function requireAdminPageSession(
   const role = await getProfileRole(authContext.supabase, authContext.user.id);
 
   if (role !== "admin") {
-    redirect("/dashboard");
+    const locale = getPublicLocaleFromPathname(redirectTo);
+    redirect(getDashboardPath(locale ?? undefined));
   }
 
   return authContext;

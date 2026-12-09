@@ -77,4 +77,29 @@ describe("CopticText", () => {
     expect(markup).not.toContain("sta:");
     expect(markup).not.toContain("ABFLOS,");
   });
+
+  it("highlights precomposed NFC Greek text for unaccented queries while rendering NFC glyphs", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CopticText, {
+        query: "λογος",
+        text: "λόγος",
+      }),
+    );
+
+    expect(html).toContain("<mark");
+    expect(html).toContain("λόγος");
+  });
+
+  it("keeps Coptic-block combining marks U+2CEF..U+2CF1 inside Coptic font runs and highlights", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CopticText, {
+        query: "ⳳⲉⲛ",
+        text: "ⳳ\u2cefⲉⲛ",
+      }),
+    );
+
+    expect(html).toContain("<mark");
+    expect(html).toContain("font-coptic");
+    expect(html).toContain("ⳳ\u2cefⲉⲛ");
+  });
 });

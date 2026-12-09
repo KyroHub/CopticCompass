@@ -60,6 +60,7 @@ export function AdminSystemHealthSummary({
       ? new Date(timestamp).toLocaleString(timestampLocale, {
           dateStyle: "medium",
           timeStyle: "short",
+          timeZone: "UTC",
         })
       : copy.noneLabel;
   const formatNotificationSignal = (
