@@ -1,7 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-
 import {
   getGrammarExerciseDocumentById,
   getGrammarLessonDocumentBySlug,
@@ -18,7 +16,10 @@ import {
   type ScalabilityMetadata,
   withScalabilityTimer,
 } from "@/lib/server/observability";
-import { revalidateDashboardPaths } from "@/lib/server/revalidation";
+import {
+  revalidateDashboardPaths,
+  revalidateGrammarLessonPaths,
+} from "@/lib/server/revalidation";
 import { getAuthenticatedServerContext } from "@/lib/supabase/auth";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
@@ -255,7 +256,7 @@ function parseExerciseSubmission(
 
 function revalidateExercisePaths(lessonSlug: string) {
   revalidateDashboardPaths();
-  revalidatePath(`/grammar/${lessonSlug}`);
+  revalidateGrammarLessonPaths(lessonSlug);
 }
 
 /**
@@ -333,6 +334,7 @@ async function hasRecentDuplicateExerciseSubmission(options: {
       .eq("lesson_slug", options.lessonSlug)
       .eq("exercise_id", options.exerciseId)
       .eq("submitted_text", options.normalizedSubmittedText)
+      .is("deleted_at", null)
       .gte("created_at", duplicateThreshold)
       .order("created_at", { ascending: false })
       .limit(1)

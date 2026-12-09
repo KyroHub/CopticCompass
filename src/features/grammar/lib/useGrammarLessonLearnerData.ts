@@ -1,41 +1,36 @@
 "use client";
 
-import { useEffect, useState, type Dispatch, type SetStateAction } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import type { GrammarLessonBundle } from "@/content/grammar/schema";
 import { createClient, hasSupabaseEnv } from "@/lib/supabase/client";
 import { loadBrowserUser } from "@/lib/supabase/clientAuth";
 
 import {
-  createEmptyGrammarLessonLearnerRecords,
+  createInitialLearnerWorkspaceState,
+  reduceLearnerWorkspaceState,
+  shouldReloadLearnerForAuthChange,
+  type LearnerWorkspaceEvent,
+  type LearnerWorkspaceState,
+} from "./grammarLearnerWorkspaceState";
+import {
   loadGrammarLessonLearnerRecords,
   syncGrammarLessonProgress,
-  type GrammarLessonLearnerRecords,
 } from "./grammarLessonLearnerClient";
 
 import type { User } from "@supabase/supabase-js";
 
-export type GrammarLessonLearnerStatus =
-  | "loading"
-  | "ready"
-  | "signed-out"
-  | "unavailable";
-
 type UseGrammarLessonLearnerDataResult = {
-  errorMessage: string | null;
-  noteText: string;
-  records: GrammarLessonLearnerRecords;
-  setErrorMessage: Dispatch<SetStateAction<string | null>>;
-  setNoteText: Dispatch<SetStateAction<string>>;
-  setRecords: Dispatch<SetStateAction<GrammarLessonLearnerRecords>>;
-  setStatus: Dispatch<SetStateAction<GrammarLessonLearnerStatus>>;
-  status: GrammarLessonLearnerStatus;
+  dispatch: (event: LearnerWorkspaceEvent) => LearnerWorkspaceState;
+  getLatestState: () => LearnerWorkspaceState;
+  state: LearnerWorkspaceState;
   user: User | null;
 };
 
 /**
  * Loads the current browser user together with the persisted learner records
- * for one lesson and keeps that state synchronized with auth changes.
+ * for one lesson, ignoring background token-refresh events when the user ID has
+ * not changed so unsaved drafts and UI layout remain stable.
  */
 export function useGrammarLessonLearnerData(
   lessonBundle: GrammarLessonBundle,
@@ -46,15 +41,22 @@ export function useGrammarLessonLearnerData(
   );
   const lesson = lessonBundle.lesson;
   const lessonSectionOrderKey = lesson.sectionOrder.join("|");
-  const [status, setStatus] = useState<GrammarLessonLearnerStatus>(
-    supabase ? "loading" : "unavailable",
-  );
+  const initialState = createInitialLearnerWorkspaceState(Boolean(supabase));
+  const [state, setState] = useState<LearnerWorkspaceState>(initialState);
   const [user, setUser] = useState<User | null>(null);
-  const [records, setRecords] = useState<GrammarLessonLearnerRecords>(
-    createEmptyGrammarLessonLearnerRecords(),
-  );
-  const [noteText, setNoteText] = useState("");
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const latestStateRef = useRef<LearnerWorkspaceState>(initialState);
+
+  const dispatch = useCallback((event: LearnerWorkspaceEvent) => {
+    const nextState = reduceLearnerWorkspaceState(
+      latestStateRef.current,
+      event,
+    );
+    latestStateRef.current = nextState;
+    setState(nextState);
+    return nextState;
+  }, []);
+
+  const getLatestState = useCallback(() => latestStateRef.current, []);
 
   useEffect(() => {
     if (!supabaseAvailable || !supabase) {
@@ -62,34 +64,36 @@ export function useGrammarLessonLearnerData(
     }
 
     let isMounted = true;
+    let activeAuthUserId: string | null | undefined;
+    let loadEpoch = 0;
 
-    const applySignedOutState = () => {
-      if (!isMounted) {
+    const loadLearnerState = async (
+      currentUser: User | null,
+      forceLessonReload = false,
+    ) => {
+      const nextUserId = currentUser?.id ?? null;
+
+      if (
+        !forceLessonReload &&
+        activeAuthUserId !== undefined &&
+        activeAuthUserId === nextUserId &&
+        !shouldReloadLearnerForAuthChange(latestStateRef.current, nextUserId)
+      ) {
+        if (isMounted && currentUser) {
+          setUser(currentUser);
+        }
         return;
       }
 
-      setUser(null);
-      setRecords(createEmptyGrammarLessonLearnerRecords());
-      setNoteText("");
-      setErrorMessage(null);
-      setStatus("signed-out");
-    };
+      activeAuthUserId = nextUserId;
+      const requestEpoch = ++loadEpoch;
 
-    const applyUnavailableState = (currentUser: User | null) => {
-      if (!isMounted) {
-        return;
-      }
-
-      setUser(currentUser);
-      setRecords(createEmptyGrammarLessonLearnerRecords());
-      setNoteText("");
-      setErrorMessage(null);
-      setStatus("unavailable");
-    };
-
-    const loadLearnerState = async (currentUser: User | null) => {
       if (!currentUser) {
-        applySignedOutState();
+        if (!isMounted) {
+          return;
+        }
+        setUser(null);
+        dispatch({ type: "AUTH_SIGNED_OUT" });
         return;
       }
 
@@ -98,8 +102,7 @@ export function useGrammarLessonLearnerData(
       }
 
       setUser(currentUser);
-      setErrorMessage(null);
-      setStatus("loading");
+      dispatch({ type: "LOAD_STARTED", userId: currentUser.id });
 
       const loadResult = await loadGrammarLessonLearnerRecords(
         supabase,
@@ -107,19 +110,21 @@ export function useGrammarLessonLearnerData(
         lesson.id,
       );
 
-      if (!isMounted) {
+      if (!isMounted || requestEpoch !== loadEpoch) {
         return;
       }
 
       if (loadResult.isUnavailable) {
-        applyUnavailableState(currentUser);
+        dispatch({ type: "AUTH_UNAVAILABLE", userId: currentUser.id });
         return;
       }
 
-      setRecords(loadResult.records);
-      setNoteText(loadResult.records.lessonNote?.note_text ?? "");
-      setErrorMessage(loadResult.errorMessage);
-      setStatus("ready");
+      dispatch({
+        type: "LOAD_SUCCEEDED",
+        userId: currentUser.id,
+        records: loadResult.records,
+        errorMessage: loadResult.errorMessage,
+      });
 
       const progressResult = await syncGrammarLessonProgress(supabase, {
         completedSections: loadResult.records.sectionProgressRows.length,
@@ -129,36 +134,30 @@ export function useGrammarLessonLearnerData(
         userId: currentUser.id,
       });
 
-      if (!isMounted) {
+      if (!isMounted || requestEpoch !== loadEpoch) {
         return;
       }
 
       if (progressResult.isUnavailable) {
-        applyUnavailableState(currentUser);
+        dispatch({ type: "AUTH_UNAVAILABLE", userId: currentUser.id });
         return;
       }
 
-      if (progressResult.errorMessage) {
-        setErrorMessage(progressResult.errorMessage);
-        return;
-      }
-
-      if (progressResult.data) {
-        setRecords((currentRecords) => ({
-          ...currentRecords,
-          lessonProgress: progressResult.data,
-        }));
-      }
+      dispatch({
+        type: "LESSON_PROGRESS_SYNCED",
+        lessonProgress: progressResult.data,
+        errorMessage: progressResult.errorMessage,
+      });
     };
 
     void loadBrowserUser(supabase)
-      .then((nextUser) => loadLearnerState(nextUser))
-      .catch(() => loadLearnerState(null));
+      .then((nextUser) => loadLearnerState(nextUser, true))
+      .catch(() => loadLearnerState(null, true));
 
     const {
       data: { subscription },
     } = supabase.auth.onAuthStateChange((_event, session) => {
-      void loadLearnerState(session?.user ?? null);
+      void loadLearnerState(session?.user ?? null, false);
     });
 
     return () => {
@@ -166,6 +165,7 @@ export function useGrammarLessonLearnerData(
       subscription.unsubscribe();
     };
   }, [
+    dispatch,
     lesson,
     lesson.id,
     lesson.slug,
@@ -175,14 +175,9 @@ export function useGrammarLessonLearnerData(
   ]);
 
   return {
-    errorMessage,
-    noteText,
-    records,
-    setErrorMessage,
-    setNoteText,
-    setRecords,
-    setStatus,
-    status,
+    dispatch,
+    getLatestState,
+    state,
     user,
   };
 }

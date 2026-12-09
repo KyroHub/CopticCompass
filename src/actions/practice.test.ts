@@ -11,6 +11,7 @@ type PracticeActionModuleContext = {
   getUserPracticeItemByIdMock: ReturnType<typeof vi.fn>;
   hasSupabaseRuntimeEnvMock: ReturnType<typeof vi.fn>;
   recordUserPracticeReviewMock: ReturnType<typeof vi.fn>;
+  revalidatePathMock: ReturnType<typeof vi.fn>;
   submitPracticeReview: typeof import("./practice").submitPracticeReview;
 };
 
@@ -132,6 +133,7 @@ async function loadPracticeActionModule(options?: {
 }) {
   vi.resetModules();
 
+  const revalidatePathMock = vi.fn();
   const practiceItemRow = createPracticeItemRow();
   const reviewRow = {
     id: REVIEW_ID,
@@ -191,6 +193,9 @@ async function loadPracticeActionModule(options?: {
     },
   );
 
+  vi.doMock("next/cache", () => ({
+    revalidatePath: revalidatePathMock,
+  }));
   vi.doMock("@/features/dictionary/lib/dictionary", () => ({
     getDictionaryEntryById: getDictionaryEntryByIdMock,
   }));
@@ -216,6 +221,7 @@ async function loadPracticeActionModule(options?: {
     getUserPracticeItemByIdMock,
     hasSupabaseRuntimeEnvMock,
     recordUserPracticeReviewMock,
+    revalidatePathMock,
   } satisfies PracticeActionModuleContext;
 }
 
@@ -377,6 +383,7 @@ describe("practice actions", () => {
     const {
       getUserPracticeItemByIdMock,
       recordUserPracticeReviewMock,
+      revalidatePathMock,
       submitPracticeReview,
     } = await loadPracticeActionModule();
 
@@ -402,6 +409,9 @@ describe("practice actions", () => {
       expect.objectContaining({ id: PRACTICE_ITEM_ID }),
       "good",
     );
+    expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
   });
 
   it("returns not found when the practice item is not owned by the user", async () => {

@@ -92,6 +92,7 @@ async function loadExercisesModule(options?: {
   const duplicateLookupQuery = {
     eq: vi.fn(() => duplicateLookupQuery),
     gte: vi.fn(() => duplicateLookupQuery),
+    is: vi.fn(() => duplicateLookupQuery),
     limit: vi.fn(() => duplicateLookupQuery),
     maybeSingle: duplicateLookupMaybeSingleMock,
     order: vi.fn(() => duplicateLookupQuery),
@@ -308,6 +309,8 @@ describe("exercise submission action", () => {
     expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
   });
 
   it("fails closed when shared rate limiting is unavailable", async () => {
@@ -379,6 +382,8 @@ describe("exercise submission action", () => {
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
   });
 
   it("returns success even if the owner alert email fails after the submission is stored", async () => {
@@ -423,6 +428,8 @@ describe("exercise submission action", () => {
     expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
   });
 
   it("returns a permission-specific message when the database denies submission", async () => {

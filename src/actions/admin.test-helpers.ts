@@ -20,6 +20,7 @@ type AdminModuleContext = {
   sendContentReleasePreview: typeof import("./admin").sendContentReleasePreview;
   submissionSelectMock: ReturnType<typeof vi.fn>;
   submissionUpdateEqMock: ReturnType<typeof vi.fn>;
+  submissionUpdateIsMock: ReturnType<typeof vi.fn>;
   submissionUpdateMock: ReturnType<typeof vi.fn>;
   submitFeedback: typeof import("./admin").submitFeedback;
   syncAudienceContactsWithResend: typeof import("./admin").syncAudienceContactsWithResend;
@@ -340,9 +341,19 @@ function createDefaultAudienceContacts(): AudienceContactFixture[] {
 }
 
 function createSupabaseMocks(options: AdminHarnessOptions = {}) {
-  const submissionUpdateEqMock = vi.fn().mockResolvedValue({
+  const submissionUpdateResult = {
     error: options.submissionUpdateError ?? null,
-  });
+  };
+  const submissionUpdateIsMock = vi
+    .fn()
+    .mockResolvedValue(submissionUpdateResult);
+  const submissionUpdateEqMock = vi.fn(() => ({
+    is: submissionUpdateIsMock,
+    then: (
+      resolve: (value: typeof submissionUpdateResult) => unknown,
+      reject?: (reason: unknown) => unknown,
+    ) => Promise.resolve(submissionUpdateResult).then(resolve, reject),
+  }));
   const reportUpdateEqMock = vi.fn().mockResolvedValue({
     error: options.reportUpdateError ?? null,
   });
@@ -393,10 +404,12 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     data: options.submission ?? createDefaultSubmission(),
     error: null,
   });
+  const submissionSelectEqChain = {
+    is: vi.fn(() => submissionSelectEqChain),
+    maybeSingle: submissionMaybeSingleMock,
+  };
   const submissionSelectMock = vi.fn(() => ({
-    eq: vi.fn(() => ({
-      maybeSingle: submissionMaybeSingleMock,
-    })),
+    eq: vi.fn(() => submissionSelectEqChain),
   }));
   const profileMaybeSingleMock = vi.fn().mockResolvedValue({
     data: options.profile ?? {
@@ -574,6 +587,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     reportUpdateEqMock,
     submissionSelectMock,
     submissionUpdateEqMock,
+    submissionUpdateIsMock,
     submissionUpdateMock,
     supabase,
   };
@@ -698,6 +712,7 @@ export async function loadAdminModule(
     reportUpdateEqMock: supabaseMocks.reportUpdateEqMock,
     submissionSelectMock: supabaseMocks.submissionSelectMock,
     submissionUpdateEqMock: supabaseMocks.submissionUpdateEqMock,
+    submissionUpdateIsMock: supabaseMocks.submissionUpdateIsMock,
     submissionUpdateMock: supabaseMocks.submissionUpdateMock,
   } satisfies AdminModuleContext;
 }

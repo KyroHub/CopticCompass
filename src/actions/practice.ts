@@ -23,6 +23,7 @@ import {
 } from "@/features/practice/lib/server/persistence";
 import type { FlashcardReviewRating } from "@/features/practice/types";
 import type { Language } from "@/lib/i18n";
+import { revalidateDashboardPaths } from "@/lib/server/revalidation";
 import { getAuthenticatedServerContext } from "@/lib/supabase/auth";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
@@ -345,6 +346,8 @@ export async function submitPracticeReview(
       },
     });
   }
+
+  revalidateDashboardPaths();
 
   return {
     dueAt: reviewResult.data.dueAt,

@@ -1,12 +1,17 @@
 import "server-only";
 
-import { revalidatePath } from "next/cache";
+import { createHash } from "node:crypto";
 
 import type { SubmissionUpdate } from "@/features/submissions/types";
 import { formatLessonSlug } from "@/features/submissions/utils";
 import { queueLoggedNotificationEmail } from "@/lib/notifications/events";
-import { revalidateDashboardPaths } from "@/lib/server/revalidation";
 import {
+  revalidateAdminPaths,
+  revalidateDashboardPaths,
+  revalidateGrammarLessonPaths,
+} from "@/lib/server/revalidation";
+import {
+  getFormLanguage,
   getFormString,
   hasLengthInRange,
   isUuid,
@@ -17,6 +22,8 @@ import {
 import type { Language } from "@/types/i18n";
 
 import { getValidatedAdminContext } from "./shared";
+
+import type { SubmissionAdminMutationState } from "./states";
 
 type AdminSupabaseClient = NonNullable<
   Awaited<ReturnType<typeof getValidatedAdminContext>>
@@ -35,6 +42,50 @@ type SubmissionReviewNotificationContext = {
   text: string;
   userId: string;
 };
+
+const SUBMISSION_ADMIN_COPY: Record<
+  Language,
+  {
+    deleteError: string;
+    deleteInvalid: string;
+    deleteSaved: string;
+    feedbackError: string;
+    feedbackInvalid: string;
+    feedbackSaved: string;
+    unauthorized: string;
+  }
+> = {
+  en: {
+    deleteError: "Could not remove this submission right now.",
+    deleteInvalid: "Invalid submission removal request.",
+    deleteSaved: "Submission removed.",
+    feedbackError: "Could not save feedback right now.",
+    feedbackInvalid: "Please provide a valid score (1-5) and instructor notes.",
+    feedbackSaved: "Feedback saved and student notified.",
+    unauthorized: "Instructor authorization is required.",
+  },
+  nl: {
+    deleteError: "Deze inzending kon nu niet worden verwijderd.",
+    deleteInvalid: "Ongeldig verzoek om deze inzending te verwijderen.",
+    deleteSaved: "Inzending verwijderd.",
+    feedbackError: "De feedback kon nu niet worden opgeslagen.",
+    feedbackInvalid: "Geef een geldige score (1-5) en docentnotities op.",
+    feedbackSaved: "Feedback opgeslagen en student op de hoogte gebracht.",
+    unauthorized: "Docentautorisatie is vereist.",
+  },
+};
+
+function buildSubmissionReviewDedupeKey(
+  submissionId: string,
+  rating: number,
+  feedback: string,
+): string {
+  const digest = createHash("sha256")
+    .update(`${submissionId}:${rating}:${feedback}`)
+    .digest("hex")
+    .slice(0, 24);
+  return `submission_reviewed:${submissionId}:${digest}`;
+}
 
 /**
  * Builds the localized student email sent after an exercise submission has
@@ -103,8 +154,8 @@ function buildSubmissionReviewNotification(options: {
 
 /**
  * Loads the submission and student profile data needed to notify the student
- * after review. Missing data short-circuits notification without blocking the
- * persisted review outcome.
+ * after review. Missing or soft-deleted data short-circuits notification
+ * without blocking the persisted review outcome.
  */
 async function loadSubmissionReviewNotificationContext(options: {
   feedback: string;
@@ -117,6 +168,7 @@ async function loadSubmissionReviewNotificationContext(options: {
     .from("submissions")
     .select("exercise_id, lesson_slug, rating, submitted_language, user_id")
     .eq("id", options.submissionId)
+    .is("deleted_at", null)
     .maybeSingle();
 
   if (submissionError || !submission) {
@@ -174,30 +226,68 @@ async function loadSubmissionReviewNotificationContext(options: {
   };
 }
 
-/**
- * Persists an admin review on a submission, updates dashboard/admin views, and
- * then sends a best-effort review notification to the student.
- */
-export async function submitFeedback(formData: FormData): Promise<void> {
+async function notifyStudentOfReviewedSubmission(options: {
+  feedback: string;
+  rating: number;
+  reviewerId: string;
+  submissionId: string;
+  supabase: AdminSupabaseClient;
+}): Promise<void> {
+  const notificationContext =
+    await loadSubmissionReviewNotificationContext(options);
+  if (!notificationContext) {
+    return;
+  }
+
+  revalidateGrammarLessonPaths(notificationContext.payload.lesson_slug);
+
+  const notificationResult = await queueLoggedNotificationEmail({
+    aggregateId: options.submissionId,
+    aggregateType: "submission",
+    dedupeKey: buildSubmissionReviewDedupeKey(
+      options.submissionId,
+      options.rating,
+      options.feedback,
+    ),
+    eventType: "submission_reviewed",
+    payload: notificationContext.payload,
+    to: notificationContext.studentEmail,
+    subject: notificationContext.subject,
+    text: notificationContext.text,
+  });
+
+  if (!notificationResult.success) {
+    console.error(
+      "Failed to send reviewed submission notification to student",
+      {
+        error: notificationResult.error,
+        submissionId: options.submissionId,
+        userId: notificationContext.userId,
+      },
+    );
+  }
+}
+
+async function executeSubmitFeedback(
+  formData: FormData,
+): Promise<SubmissionAdminMutationState> {
+  const language = getFormLanguage(formData);
+  const copy = SUBMISSION_ADMIN_COPY[language];
   const adminContext = await getValidatedAdminContext();
   if (!adminContext) {
     console.warn(
       "Admin feedback submission skipped because Supabase is not configured.",
     );
-    return;
+    return { success: false, error: copy.unauthorized };
   }
 
   const { supabase, user } = adminContext;
-
   const submissionId = normalizeWhitespace(
     getFormString(formData, "submission_id"),
   );
   const rating = parseBoundedInteger(
     normalizeWhitespace(getFormString(formData, "rating")),
-    {
-      min: 1,
-      max: 5,
-    },
+    { min: 1, max: 5 },
   );
   const feedback = normalizeMultiline(getFormString(formData, "feedback"));
 
@@ -212,7 +302,7 @@ export async function submitFeedback(formData: FormData): Promise<void> {
       rating,
       feedbackLength: feedback.length,
     });
-    return;
+    return { success: false, error: copy.feedbackInvalid };
   }
 
   const updates: SubmissionUpdate = {
@@ -226,16 +316,17 @@ export async function submitFeedback(formData: FormData): Promise<void> {
   const { error } = await supabase
     .from("submissions")
     .update(updates)
-    .eq("id", submissionId);
+    .eq("id", submissionId)
+    .is("deleted_at", null);
 
   if (error) {
     console.error("Error submitting feedback:", error);
-    return;
+    return { success: false, error: copy.feedbackError };
   }
 
-  revalidatePath("/admin");
+  revalidateAdminPaths();
   revalidateDashboardPaths();
-  const notificationContext = await loadSubmissionReviewNotificationContext({
+  await notifyStudentOfReviewedSubmission({
     feedback,
     rating,
     reviewerId: user.id,
@@ -243,47 +334,23 @@ export async function submitFeedback(formData: FormData): Promise<void> {
     supabase,
   });
 
-  if (!notificationContext) {
-    return;
-  }
-
-  const notificationResult = await queueLoggedNotificationEmail({
-    aggregateId: submissionId,
-    aggregateType: "submission",
-    eventType: "submission_reviewed",
-    payload: notificationContext.payload,
-    to: notificationContext.studentEmail,
-    subject: notificationContext.subject,
-    text: notificationContext.text,
-  });
-
-  if (!notificationResult.success) {
-    console.error(
-      "Failed to send reviewed submission notification to student",
-      {
-        error: notificationResult.error,
-        submissionId,
-        userId: notificationContext.userId,
-      },
-    );
-  }
+  return { success: true, message: copy.feedbackSaved };
 }
 
-/**
- * Soft-deletes a submission for admin workflows while keeping the record in
- * storage for audit history and related dashboard reporting.
- */
-export async function deleteSubmission(formData: FormData): Promise<void> {
+async function executeDeleteSubmission(
+  formData: FormData,
+): Promise<SubmissionAdminMutationState> {
+  const language = getFormLanguage(formData);
+  const copy = SUBMISSION_ADMIN_COPY[language];
   const adminContext = await getValidatedAdminContext();
   if (!adminContext) {
     console.warn(
       "Admin submission deletion skipped because Supabase is not configured.",
     );
-    return;
+    return { success: false, error: copy.unauthorized };
   }
 
   const { supabase, user } = adminContext;
-
   const submissionId = normalizeWhitespace(
     getFormString(formData, "submission_id"),
   );
@@ -303,7 +370,7 @@ export async function deleteSubmission(formData: FormData): Promise<void> {
       submissionId,
       deletionReason,
     });
-    return;
+    return { success: false, error: copy.deleteInvalid };
   }
 
   const updates: SubmissionUpdate = {
@@ -315,16 +382,41 @@ export async function deleteSubmission(formData: FormData): Promise<void> {
   const { error } = await supabase
     .from("submissions")
     .update(updates)
-    .eq("id", submissionId);
+    .eq("id", submissionId)
+    .is("deleted_at", null);
 
   if (error) {
     console.error("Error soft deleting submission:", error);
-    return;
+    return { success: false, error: copy.deleteError };
   }
 
-  revalidatePath("/admin");
+  revalidateAdminPaths();
   if (lessonSlug.length > 0) {
-    revalidatePath(`/grammar/${lessonSlug}`);
+    revalidateGrammarLessonPaths(lessonSlug);
   }
   revalidateDashboardPaths();
+
+  return { success: true, message: copy.deleteSaved };
+}
+
+/**
+ * Persists an admin review on a submission, updates dashboard/admin views, and
+ * then sends a best-effort review notification to the student.
+ */
+export async function submitFeedback(
+  _prevState: SubmissionAdminMutationState | null,
+  formData: FormData,
+): Promise<SubmissionAdminMutationState> {
+  return executeSubmitFeedback(formData);
+}
+
+/**
+ * Soft-deletes a submission for admin workflows while keeping the record in
+ * storage for audit history and related dashboard reporting.
+ */
+export async function deleteSubmission(
+  _prevState: SubmissionAdminMutationState | null,
+  formData: FormData,
+): Promise<SubmissionAdminMutationState> {
+  return executeDeleteSubmission(formData);
 }

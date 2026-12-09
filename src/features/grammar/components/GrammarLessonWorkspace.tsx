@@ -11,6 +11,7 @@ import {
 import { Button, controlButtonClassName } from "@/components/Button";
 import { SurfacePanel, surfacePanelClassName } from "@/components/SurfacePanel";
 import { GrammarLessonOutline } from "@/features/grammar/components/GrammarLessonPrimitives";
+import type { LessonLayoutState } from "@/features/grammar/lib/lessonLayoutState";
 import { cx } from "@/lib/classes";
 
 import type { ReactNode } from "react";
@@ -23,44 +24,28 @@ type RailLabels = {
   expand: string;
 };
 
-type StudyWorkspaceProps = {
+type LessonOutlineSection = {
+  id: string;
+  title: string;
+};
+
+type GrammarLessonWorkspaceProps = {
   activeSectionId: string | null;
   conceptSummary: ReactNode;
-  hasSemanticSidebar: boolean;
-  isLeftRailCollapsed: boolean;
-  isRightRailCollapsed: boolean;
+  layout: LessonLayoutState;
   learnerPanel: ReactNode;
   leftRailLabels: RailLabels;
   lessonBottomNavigation: ReactNode;
   lessonDocument: ReactNode;
   lessonNotes: ReactNode;
   lessonOutlineEyebrow: string;
-  lessonOutlineSections: Array<{
-    id: string;
-    title: string;
-  }>;
+  lessonOutlineSections: LessonOutlineSection[];
   lessonOutlineTitle: string;
+  lessonToolsTitle: string;
   navigationPanel: ReactNode;
   onLeftRailToggle: () => void;
   onRightRailToggle: () => void;
   rightRailLabels: RailLabels;
-};
-
-type ReadingWorkspaceProps = {
-  activeSectionId: string | null;
-  conceptSummary: ReactNode;
-  hasSemanticSidebar: boolean;
-  learnerPanel: ReactNode;
-  lessonBottomNavigation: ReactNode;
-  lessonDocument: ReactNode;
-  lessonNotes: ReactNode;
-  lessonOutlineEyebrow: string;
-  lessonOutlineSections: Array<{
-    id: string;
-    title: string;
-  }>;
-  lessonOutlineTitle: string;
-  lessonToolsTitle: string;
 };
 
 function getStudyWorkspaceGridClass({
@@ -174,7 +159,16 @@ function MobileLessonTools({
   lessonOutlineSections,
   lessonOutlineTitle,
   lessonToolsTitle,
-}: ReadingWorkspaceProps) {
+}: {
+  activeSectionId: string | null;
+  conceptSummary: ReactNode;
+  hasSemanticSidebar: boolean;
+  learnerPanel: ReactNode;
+  lessonOutlineEyebrow: string;
+  lessonOutlineSections: LessonOutlineSection[];
+  lessonOutlineTitle: string;
+  lessonToolsTitle: string;
+}) {
   return (
     <details
       className={surfacePanelClassName({
@@ -218,12 +212,86 @@ function MobileLessonTools({
   );
 }
 
-export function GrammarLessonStudyWorkspace({
+function ReadingWorkspaceHeader({
   activeSectionId,
   conceptSummary,
   hasSemanticSidebar,
-  isLeftRailCollapsed,
-  isRightRailCollapsed,
+  learnerPanel,
+  lessonOutlineEyebrow,
+  lessonOutlineSections,
+  lessonOutlineTitle,
+  lessonToolsTitle,
+}: {
+  activeSectionId: string | null;
+  conceptSummary: ReactNode;
+  hasSemanticSidebar: boolean;
+  learnerPanel: ReactNode;
+  lessonOutlineEyebrow: string;
+  lessonOutlineSections: LessonOutlineSection[];
+  lessonOutlineTitle: string;
+  lessonToolsTitle: string;
+}) {
+  if (hasSemanticSidebar) {
+    return (
+      <>
+        <MobileLessonTools
+          activeSectionId={activeSectionId}
+          conceptSummary={conceptSummary}
+          hasSemanticSidebar
+          learnerPanel={learnerPanel}
+          lessonOutlineEyebrow={lessonOutlineEyebrow}
+          lessonOutlineSections={lessonOutlineSections}
+          lessonOutlineTitle={lessonOutlineTitle}
+          lessonToolsTitle={lessonToolsTitle}
+        />
+        <div className="mb-8 hidden gap-6 xl:grid xl:grid-cols-[minmax(0,1.5fr)_minmax(19rem,1fr)]">
+          <GrammarLessonOutline
+            activeSectionId={activeSectionId}
+            eyebrow={lessonOutlineEyebrow}
+            title={lessonOutlineTitle}
+            sections={lessonOutlineSections}
+          />
+          <div className="space-y-4">
+            {learnerPanel}
+            {conceptSummary}
+          </div>
+        </div>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <MobileLessonTools
+        activeSectionId={activeSectionId}
+        conceptSummary={conceptSummary}
+        hasSemanticSidebar={false}
+        learnerPanel={learnerPanel}
+        lessonOutlineEyebrow={lessonOutlineEyebrow}
+        lessonOutlineSections={lessonOutlineSections}
+        lessonOutlineTitle={lessonOutlineTitle}
+        lessonToolsTitle={lessonToolsTitle}
+      />
+      <GrammarLessonOutline
+        activeSectionId={activeSectionId}
+        className="mb-8 hidden xl:block"
+        eyebrow={lessonOutlineEyebrow}
+        title={lessonOutlineTitle}
+        sections={lessonOutlineSections}
+      />
+    </>
+  );
+}
+
+/**
+ * Single-mounted grammar lesson workspace shell. Keeping `lessonDocument` at
+ * one stable fiber slot across reading, study, and PDF-capture layouts avoids
+ * duplicate DOM section IDs and preserves in-progress exercise answers.
+ */
+export function GrammarLessonWorkspace({
+  activeSectionId,
+  conceptSummary,
+  layout,
   learnerPanel,
   leftRailLabels,
   lessonBottomNavigation,
@@ -232,70 +300,113 @@ export function GrammarLessonStudyWorkspace({
   lessonOutlineEyebrow,
   lessonOutlineSections,
   lessonOutlineTitle,
+  lessonToolsTitle,
   navigationPanel,
   onLeftRailToggle,
   onRightRailToggle,
   rightRailLabels,
-}: StudyWorkspaceProps) {
-  const studyGridClassName = getStudyWorkspaceGridClass({
-    hasSemanticSidebar,
-    isLeftRailCollapsed,
-    isRightRailCollapsed,
-  });
+}: GrammarLessonWorkspaceProps) {
+  const isStudy = layout.mode === "web_study";
+  const hasSemanticSidebar =
+    layout.mode === "pdf_capture" ? false : layout.hasSemanticSidebar;
+  const studyGridClassName = isStudy
+    ? getStudyWorkspaceGridClass({
+        hasSemanticSidebar: layout.hasSemanticSidebar,
+        isLeftRailCollapsed: layout.isLeftRailCollapsed,
+        isRightRailCollapsed: layout.isRightRailCollapsed,
+      })
+    : undefined;
 
   return (
-    <div className="relative hidden 2xl:block">
-      <div className="relative left-1/2 right-1/2 -ml-[50vw] -mr-[50vw] w-screen px-6 3xl:px-8">
-        <div className={cx("grid items-start gap-6", studyGridClassName)}>
-          <div className="sticky top-[var(--app-rail-sticky-offset)] z-20 self-start">
-            <div className="flex flex-col gap-2">
-              {isLeftRailCollapsed ? (
-                <CollapsedRailCard
-                  collapsedLabel={leftRailLabels.compact}
-                  expandLabel={leftRailLabels.expand}
-                  onToggle={onLeftRailToggle}
-                  side="left"
-                />
-              ) : (
-                <>
-                  <div className="flex justify-end">
-                    <DesktopRailToggle
-                      collapsed={false}
-                      expandLabel={leftRailLabels.expand}
-                      collapseLabel={leftRailLabels.collapse}
-                      onToggle={onLeftRailToggle}
-                      side="left"
-                    />
-                  </div>
-                  <div className="max-h-[calc(100vh-var(--app-rail-sticky-offset)-4rem)] overflow-y-auto pr-1">
-                    <GrammarLessonOutline
-                      activeSectionId={activeSectionId}
-                      eyebrow={lessonOutlineEyebrow}
-                      title={lessonOutlineTitle}
-                      sections={lessonOutlineSections}
-                    />
-                  </div>
-                </>
-              )}
+    <div className={cx(isStudy && "relative")}>
+      <div
+        className={cx(
+          isStudy &&
+            "2xl:relative 2xl:left-1/2 2xl:right-1/2 2xl:-ml-[50vw] 2xl:-mr-[50vw] 2xl:w-screen 2xl:px-6 3xl:px-8",
+        )}
+      >
+        <div
+          className={cx(
+            isStudy && "2xl:grid 2xl:items-start 2xl:gap-6",
+            studyGridClassName,
+          )}
+        >
+          {isStudy ? (
+            <div className="sticky top-[var(--app-rail-sticky-offset)] z-20 hidden self-start 2xl:block">
+              <div className="flex flex-col gap-2">
+                {layout.isLeftRailCollapsed ? (
+                  <CollapsedRailCard
+                    collapsedLabel={leftRailLabels.compact}
+                    expandLabel={leftRailLabels.expand}
+                    onToggle={onLeftRailToggle}
+                    side="left"
+                  />
+                ) : (
+                  <>
+                    <div className="flex justify-end">
+                      <DesktopRailToggle
+                        collapsed={false}
+                        expandLabel={leftRailLabels.expand}
+                        collapseLabel={leftRailLabels.collapse}
+                        onToggle={onLeftRailToggle}
+                        side="left"
+                      />
+                    </div>
+                    <div className="max-h-[calc(100vh-var(--app-rail-sticky-offset)-4rem)] overflow-y-auto pr-1">
+                      <GrammarLessonOutline
+                        activeSectionId={activeSectionId}
+                        eyebrow={lessonOutlineEyebrow}
+                        title={lessonOutlineTitle}
+                        sections={lessonOutlineSections}
+                      />
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
+          ) : null}
+
+          <div className="min-w-0">
+            <SurfacePanel
+              rounded="lg"
+              variant="elevated"
+              className={cx(
+                isStudy
+                  ? "px-6 py-6 sm:px-8 md:px-10"
+                  : "p-4 transition-colors duration-300 sm:p-5 md:p-10",
+              )}
+            >
+              {!isStudy ? (
+                <ReadingWorkspaceHeader
+                  activeSectionId={activeSectionId}
+                  conceptSummary={conceptSummary}
+                  hasSemanticSidebar={hasSemanticSidebar}
+                  learnerPanel={learnerPanel}
+                  lessonOutlineEyebrow={lessonOutlineEyebrow}
+                  lessonOutlineSections={lessonOutlineSections}
+                  lessonOutlineTitle={lessonOutlineTitle}
+                  lessonToolsTitle={lessonToolsTitle}
+                />
+              ) : null}
+
+              <div
+                className={cx(isStudy && "mx-auto w-full max-w-4xl space-y-6")}
+              >
+                {lessonDocument}
+                {lessonBottomNavigation}
+                {isStudy ? lessonNotes : null}
+              </div>
+            </SurfacePanel>
+
+            {!isStudy && lessonNotes ? (
+              <div className="mt-6">{lessonNotes}</div>
+            ) : null}
           </div>
 
-          <SurfacePanel
-            rounded="lg"
-            variant="elevated"
-            className="px-6 py-6 sm:px-8 md:px-10"
-          >
-            <div className="mx-auto w-full max-w-4xl space-y-6">
-              {lessonDocument}
-              {lessonBottomNavigation}
-              {lessonNotes}
-            </div>
-          </SurfacePanel>
-
-          {hasSemanticSidebar ? (
-            <div className="sticky top-[var(--app-rail-sticky-offset)] z-20 self-start">
+          {isStudy && layout.hasSemanticSidebar ? (
+            <div className="sticky top-[var(--app-rail-sticky-offset)] z-20 hidden self-start 2xl:block">
               <div className="flex flex-col gap-2">
-                {isRightRailCollapsed ? (
+                {layout.isRightRailCollapsed ? (
                   <CollapsedRailCard
                     collapsedLabel={rightRailLabels.compact}
                     expandLabel={rightRailLabels.expand}
@@ -325,88 +436,6 @@ export function GrammarLessonStudyWorkspace({
           ) : null}
         </div>
       </div>
-    </div>
-  );
-}
-
-export function GrammarLessonReadingWorkspace({
-  activeSectionId,
-  conceptSummary,
-  hasSemanticSidebar,
-  learnerPanel,
-  lessonBottomNavigation,
-  lessonDocument,
-  lessonNotes,
-  lessonOutlineEyebrow,
-  lessonOutlineSections,
-  lessonOutlineTitle,
-  lessonToolsTitle,
-}: ReadingWorkspaceProps) {
-  return (
-    <div>
-      <SurfacePanel
-        rounded="lg"
-        variant="elevated"
-        className="p-4 transition-colors duration-300 sm:p-5 md:p-10"
-      >
-        {hasSemanticSidebar ? (
-          <>
-            <MobileLessonTools
-              activeSectionId={activeSectionId}
-              conceptSummary={conceptSummary}
-              hasSemanticSidebar={hasSemanticSidebar}
-              learnerPanel={learnerPanel}
-              lessonBottomNavigation={lessonBottomNavigation}
-              lessonDocument={lessonDocument}
-              lessonNotes={lessonNotes}
-              lessonOutlineEyebrow={lessonOutlineEyebrow}
-              lessonOutlineSections={lessonOutlineSections}
-              lessonOutlineTitle={lessonOutlineTitle}
-              lessonToolsTitle={lessonToolsTitle}
-            />
-            <div className="mb-8 hidden gap-6 xl:grid xl:grid-cols-[minmax(0,1.5fr)_minmax(19rem,1fr)]">
-              <GrammarLessonOutline
-                activeSectionId={activeSectionId}
-                eyebrow={lessonOutlineEyebrow}
-                title={lessonOutlineTitle}
-                sections={lessonOutlineSections}
-              />
-              <div className="space-y-4">
-                {learnerPanel}
-                {conceptSummary}
-              </div>
-            </div>
-          </>
-        ) : (
-          <>
-            <MobileLessonTools
-              activeSectionId={activeSectionId}
-              conceptSummary={conceptSummary}
-              hasSemanticSidebar={hasSemanticSidebar}
-              learnerPanel={learnerPanel}
-              lessonBottomNavigation={lessonBottomNavigation}
-              lessonDocument={lessonDocument}
-              lessonNotes={lessonNotes}
-              lessonOutlineEyebrow={lessonOutlineEyebrow}
-              lessonOutlineSections={lessonOutlineSections}
-              lessonOutlineTitle={lessonOutlineTitle}
-              lessonToolsTitle={lessonToolsTitle}
-            />
-            <GrammarLessonOutline
-              activeSectionId={activeSectionId}
-              className="mb-8 hidden xl:block"
-              eyebrow={lessonOutlineEyebrow}
-              title={lessonOutlineTitle}
-              sections={lessonOutlineSections}
-            />
-          </>
-        )}
-
-        {lessonDocument}
-        {lessonBottomNavigation}
-      </SurfacePanel>
-
-      {lessonNotes ? <div className="mt-6">{lessonNotes}</div> : null}
     </div>
   );
 }

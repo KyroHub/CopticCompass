@@ -25,3 +25,9 @@ export type SyncAudienceContactsState = {
   message?: string;
   success: boolean;
 };
+
+export type SubmissionAdminMutationState = {
+  error?: string;
+  message?: string;
+  success: boolean;
+};
