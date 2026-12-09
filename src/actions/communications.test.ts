@@ -188,4 +188,30 @@ describe("communication preferences action", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
   });
+
+  it("uses verified auth.user.email instead of mutable profile.email", async () => {
+    const { applyAudiencePreferencesMock, updateCommunicationPreferences } =
+      await loadCommunicationsModule({
+        profile: {
+          email: "victim@example.com",
+          full_name: "Attacker Name",
+        },
+      });
+
+    await expect(
+      updateCommunicationPreferences(
+        createCommunicationFormData({
+          generalUpdatesOptIn: true,
+        }),
+      ),
+    ).resolves.toMatchObject({
+      success: true,
+    });
+
+    expect(applyAudiencePreferencesMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        email: "user@example.com",
+      }),
+    );
+  });
 });

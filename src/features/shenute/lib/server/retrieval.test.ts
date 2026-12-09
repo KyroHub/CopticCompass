@@ -100,7 +100,9 @@ describe("searchCopticDocuments", () => {
     expect(client.rpc).toHaveBeenCalledWith(
       "match_coptic_documents",
       expect.objectContaining({
-        filter_metadata: {},
+        filter_metadata: {
+          embeddingModel: "hf-test-model",
+        },
         match_count: 20,
         query_text: "father",
       }),

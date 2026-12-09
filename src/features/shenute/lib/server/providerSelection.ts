@@ -39,6 +39,15 @@ export function toOptionalInferenceProvider(
 export function toRagInferenceProvider(
   value: InferenceProvider,
 ): RagInferenceProvider {
+  const configuredRagProvider = process.env.RAG_EMBEDDING_PROVIDER?.trim();
+  if (
+    configuredRagProvider === "gemini" ||
+    configuredRagProvider === "hf" ||
+    configuredRagProvider === "openrouter"
+  ) {
+    return configuredRagProvider;
+  }
+
   if (value === "thoth") {
     return "openrouter";
   }

@@ -24,11 +24,6 @@ type MatchDocumentsRpcArgs = {
   query_text: string;
 };
 
-type MatchDocumentsRpcResult = {
-  data: CopticDocumentMatch[] | null;
-  error: { message: string } | null;
-};
-
 /**
  * Lists Coptic document metadata rows for a source title, used before replacing
  * an existing RAG source.
@@ -78,18 +73,23 @@ export async function insertCopticDocumentRows(
 }
 
 /**
- * Runs the vector-search RPC with a bound Supabase client context.
+ * Runs the vector-search RPC with the typed 4-argument signature.
  */
 export async function matchCopticDocuments(
   supabase: AppSupabaseClient,
   args: MatchDocumentsRpcArgs,
 ) {
-  const matchDocuments = supabase.rpc.bind(supabase) as unknown as (
-    fn: "match_coptic_documents",
-    args: MatchDocumentsRpcArgs,
-  ) => Promise<MatchDocumentsRpcResult>;
+  const { data, error } = await supabase.rpc("match_coptic_documents", {
+    filter_metadata: args.filter_metadata as Json,
+    match_count: args.match_count,
+    query_embedding: args.query_embedding,
+    query_text: args.query_text,
+  });
 
-  return matchDocuments("match_coptic_documents", args);
+  return {
+    data: (data ?? null) as CopticDocumentMatch[] | null,
+    error,
+  };
 }
 
 /**

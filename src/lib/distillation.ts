@@ -54,6 +54,18 @@ async function getOrCreateDistillRunId(
       .single();
 
     if (createError) {
+      if (createError.code === "23505") {
+        const { data: concurrentRun } = await supabase
+          .from("distill_runs")
+          .select("id")
+          .eq("metadata->>type", "online_distillation")
+          .eq("status", "running")
+          .limit(1)
+          .single();
+
+        return concurrentRun?.id;
+      }
+
       console.error("Failed to create online distillation run:", createError);
       return undefined;
     }

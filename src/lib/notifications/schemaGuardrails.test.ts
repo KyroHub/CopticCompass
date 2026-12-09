@@ -443,4 +443,113 @@ describe("mailing system schema guardrails", () => {
       | undefined
     >();
   });
+
+  it("keeps full schema parity, RLS invariants, and pgvector cosine alignment across migrations, setup.sql, and TypeScript types", () => {
+    const hardeningMigration = readProjectFile(
+      "supabase/migrations/20261209233000_harden_rls_and_align_pgvector.sql",
+    );
+    const setup = readProjectFile("supabase/setup.sql");
+
+    for (const table of [
+      "profiles",
+      "submissions",
+      "contact_messages",
+      "notification_events",
+      "notification_deliveries",
+      "notification_email_jobs",
+      "notification_email_job_audit_events",
+      "audience_contacts",
+      "audience_contact_sync_state",
+      "audience_opt_in_requests",
+      "audience_preference_requests",
+      "audience_consent_events",
+      "audience_suppressions",
+      "provider_webhook_events",
+      "content_releases",
+      "content_release_items",
+      "content_release_targets",
+      "lesson_progress",
+      "section_progress",
+      "lesson_bookmarks",
+      "lesson_notes",
+      "entry_favorites",
+      "entry_reports",
+      "chat_feedback_events",
+      "coptic_documents",
+      "practice_items",
+      "practice_reviews",
+      "chat_sessions",
+      "chat_messages",
+      "distill_runs",
+      "distill_examples",
+      "distill_preferences",
+      "distill_eval_cases",
+      "distill_eval_results",
+    ]) {
+      expect(setup, table).toContain(
+        `create table if not exists public.${table}`,
+      );
+    }
+
+    for (const fn of [
+      "handle_new_user",
+      "is_admin",
+      "protect_profile_role",
+      "enqueue_notification_email_job",
+      "queue_content_release_delivery_with_targets",
+      "claim_notification_email_jobs",
+      "retry_notification_email_job",
+      "run_mailing_retention",
+      "apply_audience_preferences",
+      "confirm_audience_opt_in_request",
+      "apply_audience_preference_request",
+      "match_coptic_documents",
+      "invoke_notification_email_worker",
+      "invoke_profile_signup_alert",
+    ]) {
+      expect(setup, fn).toContain(`create or replace function public.${fn}`);
+    }
+
+    for (const source of [hardeningMigration, setup]) {
+      const protectFn = extractFunction(source, "protect_profile_role");
+      expect(protectFn).toContain("new.email is distinct from old.email");
+      expect(protectFn).toContain(
+        "new.avatar_url is distinct from old.avatar_url",
+      );
+
+      const submissionsPolicy = extractPolicy(
+        source,
+        "Users can insert their own submissions",
+      );
+      expect(submissionsPolicy).toContain("status = 'pending'");
+      expect(submissionsPolicy).toContain("rating is null");
+      expect(submissionsPolicy).toContain("deleted_at is null");
+
+      const feedbackPolicy = extractPolicy(
+        source,
+        "Users can insert their own chat feedback events",
+      );
+      expect(feedbackPolicy).toContain(
+        "not is_admin_feedback or public.is_admin()",
+      );
+
+      expect(source).toContain("using hnsw (embedding vector_cosine_ops)");
+      expect(source).toContain(
+        "order by document.embedding <=> query_embedding asc",
+      );
+    }
+
+    expect(hardeningMigration).toContain(
+      "drop function if exists public.match_coptic_documents(\n  vector(768),\n  double precision,\n  integer\n);",
+    );
+
+    type MatchDocsArgs =
+      Database["public"]["Functions"]["match_coptic_documents"]["Args"];
+    expectTypeOf<MatchDocsArgs>().toEqualTypeOf<{
+      filter_metadata?: Json;
+      match_count?: number;
+      query_embedding: string;
+      query_text: string;
+    }>();
+  });
 });

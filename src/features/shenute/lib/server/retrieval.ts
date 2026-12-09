@@ -1,10 +1,7 @@
 import "server-only";
 
 import { generateTextEmbeddings } from "@/lib/ai/embeddings";
-import {
-  DEFAULT_RAG_VECTOR_DIMENSIONS,
-  getRagVectorRuntimeConfig,
-} from "@/lib/ai/ragRuntimeConfig";
+import { getRagVectorRuntimeConfig } from "@/lib/ai/ragRuntimeConfig";
 import {
   matchCopticDocuments,
   searchCopticVocabularyDocumentsByContentFilters,
@@ -16,8 +13,10 @@ import {
   normalizeEmbeddingDimensions,
 } from "@/lib/vector";
 
-const { geminiEmbeddingOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION } =
-  getRagVectorRuntimeConfig(process.env);
+const {
+  geminiEmbeddingOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION,
+  vectorDimensions: RAG_VECTOR_DIMENSIONS,
+} = getRagVectorRuntimeConfig(process.env);
 
 const embeddingFailureMessages = {
   gemini: "Gemini embedding failed",
@@ -32,9 +31,10 @@ const embeddingFailureMessages = {
 async function generateQueryEmbedding(
   provider: "hf" | "gemini" | "openrouter",
   query: string,
-): Promise<number[]> {
-  const { embeddings } = await generateTextEmbeddings({
+): Promise<{ embedding: number[]; model: string }> {
+  const { embeddings, model } = await generateTextEmbeddings({
     provider,
+    taskType: "RETRIEVAL_QUERY",
     values: [query],
     geminiOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION,
   });
@@ -43,7 +43,7 @@ async function generateQueryEmbedding(
     throw new Error(embeddingFailureMessages[provider]);
   }
 
-  return embedding;
+  return { embedding, model };
 }
 
 function sanitizeKeywordForIlike(keyword: string): string {
@@ -86,24 +86,30 @@ export async function searchCopticDocuments(
   }
 
   const boundedMatchCount = clampMatchCount(matchCount);
-  const rawEmbedding = await generateQueryEmbedding(provider, boundedQuery);
+  const { embedding: rawEmbedding, model: embeddingModel } =
+    await generateQueryEmbedding(provider, boundedQuery);
 
   const queryEmbedding = normalizeEmbeddingDimensions(
     rawEmbedding,
-    DEFAULT_RAG_VECTOR_DIMENSIONS,
+    RAG_VECTOR_DIMENSIONS,
   );
+  const safeMetadataFilter =
+    typeof metadataFilter === "object" &&
+    metadataFilter !== null &&
+    !Array.isArray(metadataFilter)
+      ? metadataFilter
+      : {};
+  const effectiveMetadataFilter =
+    "embeddingModel" in safeMetadataFilter
+      ? safeMetadataFilter
+      : { ...safeMetadataFilter, embeddingModel };
 
   const supabase = createServiceRoleClient();
   const { data, error } = await matchCopticDocuments(supabase, {
     query_embedding: createVectorLiteral(queryEmbedding),
     query_text: boundedQuery,
     match_count: boundedMatchCount,
-    filter_metadata:
-      typeof metadataFilter === "object" &&
-      metadataFilter !== null &&
-      !Array.isArray(metadataFilter)
-        ? metadataFilter
-        : {},
+    filter_metadata: effectiveMetadataFilter,
   });
 
   if (error) {
