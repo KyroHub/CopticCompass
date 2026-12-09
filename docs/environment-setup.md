@@ -95,6 +95,7 @@ unexpected query parameters and form fields instead of forwarding them upstream.
 - `UPSTASH_REDIS_REST_TOKEN`
 - `KV_REST_API_URL`
 - `KV_REST_API_TOKEN`
+- `TRUST_CF_CONNECTING_IP` (optional; default `false` so `x-vercel-forwarded-for` takes precedence on Vercel unless origin ingress is firewall-restricted to Cloudflare)
 
 Use either the Upstash Redis names or the Vercel KV-compatible aliases. In
 production, protected routes fail closed when no shared backend is configured.
@@ -108,6 +109,7 @@ production, protected routes fail closed when no shared backend is configured.
 - `RAG_DB_INSERT_MAX_RETRIES`
 - `RAG_RETRY_BASE_MS`
 - `RAG_VECTOR_DIMENSIONS`
+- `RAG_EMBEDDING_PROVIDER` (optional; pins `"hf"`, `"gemini"`, or `"openrouter"` across Shenute retrieval)
 - `RAG_THOTH_ENABLED`
 - `RAG_THOTH_PROOFCHECK_REQUIRED`
 - `RAG_THOTH_CHUNK_INPUT_LIMIT`
@@ -129,6 +131,7 @@ production, protected routes fail closed when no shared backend is configured.
 - `CHAT_FEEDBACK_THOTH_INPUT_LIMIT`
 - `NMT_TRANSLATOR_SPACE`
 - `NMT_TRANSLATOR_TIMEOUT_MS`
+- `SHENUTE_ONLINE_DISTILLATION_ENABLED` (optional; default `false`)
 
 ### Distillation Pipeline
 

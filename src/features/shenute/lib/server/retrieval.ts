@@ -66,6 +66,18 @@ function clampMatchCount(matchCount: number): number {
   );
 }
 
+function isCompatibleWithEmbeddingModel(
+  doc: CopticDocumentMatch,
+  expectedModel: string,
+): boolean {
+  const rawModel = doc.metadata?.embeddingModel;
+  if (typeof rawModel !== "string" || rawModel.trim().length === 0) {
+    return true;
+  }
+
+  return rawModel.trim() === expectedModel;
+}
+
 /**
  * Runs semantic RAG retrieval through the `match_coptic_documents` RPC with an
  * optional metadata filter for grammar-only or source-specific searches.
@@ -99,14 +111,15 @@ export async function searchCopticDocuments(
     !Array.isArray(metadataFilter)
       ? metadataFilter
       : {};
-  const effectiveMetadataFilter =
-    "embeddingModel" in safeMetadataFilter
-      ? safeMetadataFilter
-      : { ...safeMetadataFilter, embeddingModel };
+  const hasCallerEmbeddingModel = "embeddingModel" in safeMetadataFilter;
+  const effectiveMetadataFilter = hasCallerEmbeddingModel
+    ? safeMetadataFilter
+    : { ...safeMetadataFilter, embeddingModel };
+  const queryEmbeddingLiteral = createVectorLiteral(queryEmbedding);
 
   const supabase = createServiceRoleClient();
   const { data, error } = await matchCopticDocuments(supabase, {
-    query_embedding: createVectorLiteral(queryEmbedding),
+    query_embedding: queryEmbeddingLiteral,
     query_text: boundedQuery,
     match_count: boundedMatchCount,
     filter_metadata: effectiveMetadataFilter,
@@ -116,7 +129,28 @@ export async function searchCopticDocuments(
     throw new Error(`Vector search failed: ${error.message}`);
   }
 
-  return data ?? [];
+  if ((data?.length ?? 0) > 0 || hasCallerEmbeddingModel) {
+    return data ?? [];
+  }
+
+  // Compatibility fallback when querying a database that has not yet applied
+  // the legacy-exempt `embeddingModel` RPC clause: retry without the model key
+  // and keep untagged legacy chunks while excluding incompatible model spaces.
+  const { data: fallbackData, error: fallbackError } =
+    await matchCopticDocuments(supabase, {
+      query_embedding: queryEmbeddingLiteral,
+      query_text: boundedQuery,
+      match_count: boundedMatchCount,
+      filter_metadata: safeMetadataFilter,
+    });
+
+  if (fallbackError) {
+    throw new Error(`Vector search failed: ${fallbackError.message}`);
+  }
+
+  return (fallbackData ?? []).filter((doc) =>
+    isCompatibleWithEmbeddingModel(doc, embeddingModel),
+  );
 }
 
 /**

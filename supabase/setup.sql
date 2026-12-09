@@ -3233,7 +3233,7 @@ begin
     and (
       filter_metadata is null
       or not (filter_metadata ? 'embeddingModel')
-      or not (document.metadata ? 'embeddingModel')
+      or nullif(btrim(document.metadata ->> 'embeddingModel'), '') is null
       or document.metadata ->> 'embeddingModel' = filter_metadata ->> 'embeddingModel'
     )
   order by document.embedding <=> query_embedding asc

@@ -204,14 +204,18 @@ function extractFirstHeaderIp(headerValue: string | null): string {
 
 /**
  * Builds a privacy-preserving identifier for anonymous clients from trusted
- * platform IP headers. Caller-controlled headers such as User-Agent and
- * Accept-Language are intentionally excluded so rotating headers cannot bypass
- * rate-limit buckets.
+ * platform IP headers. `x-vercel-forwarded-for` takes precedence by default so
+ * direct requests to Vercel cannot spoof `cf-connecting-ip` to rotate buckets;
+ * `cf-connecting-ip` is trusted first only when `TRUST_CF_CONNECTING_IP=true`
+ * indicates origin ingress is firewall-restricted to Cloudflare.
  */
 export async function getClientRateLimitIdentifier() {
   const headerList = await headers();
+  const trustCloudflareHeader = process.env.TRUST_CF_CONNECTING_IP === "true";
   const ip =
-    extractFirstHeaderIp(headerList.get("cf-connecting-ip")) ||
+    (trustCloudflareHeader
+      ? extractFirstHeaderIp(headerList.get("cf-connecting-ip"))
+      : "") ||
     extractFirstHeaderIp(headerList.get("x-vercel-forwarded-for")) ||
     extractFirstHeaderIp(headerList.get("x-real-ip")) ||
     extractFirstHeaderIp(headerList.get("x-forwarded-for"));
