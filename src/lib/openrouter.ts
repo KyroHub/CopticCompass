@@ -1,3 +1,5 @@
+import "server-only";
+
 type OpenRouterChatMessage = {
   content: string;
   role: "assistant" | "system" | "user";

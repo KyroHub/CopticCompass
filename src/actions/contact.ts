@@ -24,9 +24,11 @@ import {
   hasAvailableRateLimitProtection,
 } from "@/lib/rateLimit";
 import { withScalabilityTimer } from "@/lib/server/observability";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
-import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
+import {
+  createServiceRoleClient,
+  hasSupabaseServiceRoleEnv,
+} from "@/lib/supabase/serviceRole";
 import {
   getFormLanguage,
   getFormString,

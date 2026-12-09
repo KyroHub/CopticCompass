@@ -1,3 +1,5 @@
+import "server-only";
+
 import { assertServerOnly } from "@/lib/server/assertServerOnly";
 import type { AppSupabaseClient } from "@/lib/supabase/queryTypes";
 
@@ -21,7 +23,7 @@ type CopticDocumentVectorStatusDependencies = {
 };
 
 async function getDefaultHasServiceRoleEnv() {
-  const { hasSupabaseServiceRoleEnv } = await import("./config");
+  const { hasSupabaseServiceRoleEnv } = await import("./serviceRole");
 
   return hasSupabaseServiceRoleEnv;
 }

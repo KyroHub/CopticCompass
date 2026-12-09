@@ -36,7 +36,7 @@ import {
   revalidateDashboardPaths,
 } from "@/lib/server/revalidation";
 import { getAuthenticatedServerContext } from "@/lib/supabase/auth";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/config";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/serviceRole";
 import {
   getFormLanguage,
   getFormString,

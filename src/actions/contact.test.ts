@@ -130,11 +130,9 @@ async function loadContactModule(options?: {
       () => options?.hasRateLimitProtection ?? true,
     ),
   }));
-  vi.doMock("@/lib/supabase/config", () => ({
-    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
-  }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
+    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
   }));
   vi.doMock("@/features/communications/lib/server/optInRequests", () => ({
     buildAudienceOptInConfirmationUrl: buildAudienceOptInConfirmationUrlMock,

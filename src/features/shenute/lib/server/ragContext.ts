@@ -1,3 +1,5 @@
+import "server-only";
+
 import { generateText } from "ai";
 
 import {
@@ -143,19 +145,21 @@ function recordTranslationDistillationExample(options: {
     return null;
   }
 
-  recordDistillationExample({
-    taskType: "translation",
-    prompt: translationTarget.text,
-    teacherAnswer: translationTarget.expertTranslation,
-    studentTarget: nmtSuggestion
-      ? formatNMTForDistillation(nmtSuggestion)
-      : undefined,
-    metadata: {
-      direction: translationTarget.direction,
-      dialect: translationTarget.dialect,
-      original_prompt: latestMessageText,
-    },
-  }).catch((err) => console.error("Distillation recording failed:", err));
+  if (process.env.SHENUTE_ONLINE_DISTILLATION_ENABLED === "true") {
+    recordDistillationExample({
+      taskType: "translation",
+      prompt: translationTarget.text,
+      teacherAnswer: translationTarget.expertTranslation,
+      studentTarget: nmtSuggestion
+        ? formatNMTForDistillation(nmtSuggestion)
+        : undefined,
+      metadata: {
+        direction: translationTarget.direction,
+        dialect: translationTarget.dialect,
+        original_prompt: latestMessageText,
+      },
+    }).catch((err) => console.error("Distillation recording failed:", err));
+  }
 
   return translationTarget.text;
 }
@@ -321,7 +325,19 @@ export async function buildShenuteRagContext(options: {
       `[RAG DEBUG] Retrieved ${vectorDocs?.length || 0} documents from vector search using ${options.inferenceProvider}.`,
     );
     if (vectorDocs && vectorDocs.length > 0) {
-      contextChunks.push(...vectorDocs);
+      const trustedVectorDocs = vectorDocs.filter((doc) => {
+        const metadata = doc.metadata;
+        if (
+          metadata &&
+          typeof metadata === "object" &&
+          metadata.type === "shenute_feedback_signal"
+        ) {
+          return metadata.isAdminFeedback === true;
+        }
+
+        return true;
+      });
+      contextChunks.push(...trustedVectorDocs);
     }
 
     return buildContextText(contextChunks);

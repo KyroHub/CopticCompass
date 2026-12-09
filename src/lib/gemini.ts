@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createGoogleGenerativeAI } from "@ai-sdk/google";
 
 const GEMINI_CHAT_MODEL = process.env.GEMINI_CHAT_MODEL ?? "gemma-3-27b-it";

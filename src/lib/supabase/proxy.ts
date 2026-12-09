@@ -6,7 +6,11 @@ import {
   getLoginPath,
   getSupabaseRuntimeEnv,
 } from "@/lib/supabase/config";
-import { requiresAuthSessionProxy } from "@/lib/supabase/proxyRoutes";
+import {
+  hasSupabaseAuthCookies,
+  requiresAuthSessionProxy,
+  usesOptionalAuthSessionProxy,
+} from "@/lib/supabase/proxyRoutes";
 import type { Database } from "@/types/supabase";
 
 /**
@@ -21,9 +25,28 @@ function createForwardedResponse(requestHeaders: Headers) {
   });
 }
 
+function resolveSessionProxyMode(
+  request: NextRequest,
+): "none" | "optional" | "required" {
+  const { pathname } = request.nextUrl;
+  if (requiresAuthSessionProxy(pathname)) {
+    return "required";
+  }
+
+  if (
+    usesOptionalAuthSessionProxy(pathname) &&
+    hasSupabaseAuthCookies(request.cookies.getAll())
+  ) {
+    return "optional";
+  }
+
+  return "none";
+}
+
 /**
- * Refreshes the Supabase auth session for routes that require it and returns
- * either the forwarded response or the appropriate login redirect.
+ * Refreshes the Supabase auth session for routes that require or optionally
+ * consume server auth state, returning either the forwarded response (with
+ * refreshed cookies attached) or the appropriate login redirect.
  */
 export async function updateSession(
   request: NextRequest,
@@ -32,18 +55,21 @@ export async function updateSession(
   const forwardedRequestHeaders =
     requestHeaders ?? new Headers(request.headers);
   let supabaseResponse = createForwardedResponse(forwardedRequestHeaders);
-  const { pathname } = request.nextUrl;
-  const requiresAuthSession = requiresAuthSessionProxy(pathname);
+  const proxyMode = resolveSessionProxyMode(request);
 
-  if (!requiresAuthSession) {
+  if (proxyMode === "none") {
     return supabaseResponse;
   }
 
+  const { pathname } = request.nextUrl;
+  const requiresAuthSession = proxyMode === "required";
   const env = getSupabaseRuntimeEnv();
   if (!env) {
-    return NextResponse.redirect(
-      new URL(getAuthUnavailableLoginPath(pathname), request.url),
-    );
+    return requiresAuthSession
+      ? NextResponse.redirect(
+          new URL(getAuthUnavailableLoginPath(pathname), request.url),
+        )
+      : supabaseResponse;
   }
 
   const supabase = createServerClient<Database>(env.url, env.anonKey, {
@@ -64,14 +90,14 @@ export async function updateSession(
   });
 
   /**
-   * Refreshes the auth session before route gating so redirects use current
-   * cookie state instead of stale middleware data.
+   * Refreshes the auth session before route gating so redirects and downstream
+   * Server Components use current cookie state instead of rotated tokens.
    */
   const {
     data: { user },
   } = await supabase.auth.getUser();
 
-  if (!user) {
+  if (!user && requiresAuthSession) {
     return NextResponse.redirect(new URL(getLoginPath(pathname), request.url));
   }
 

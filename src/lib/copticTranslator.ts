@@ -1,3 +1,5 @@
+import "server-only";
+
 type GradioLikeClient = {
   predict(endpoint: string, payload: Record<string, unknown>): Promise<unknown>;
 };

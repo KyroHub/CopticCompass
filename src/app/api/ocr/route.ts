@@ -2,8 +2,10 @@ import { jsonErrorResponse } from "@/lib/errors";
 import {
   consumeOcrRateLimit,
   getOcrContentLengthFailure,
+  getOcrUploadFileTypeFailure,
   getOcrUploadSizeFailure,
   getRetryAfterSeconds,
+  resolveSafeOcrResponseContentType,
 } from "@/lib/server/ocrProtection";
 import {
   buildOcrTargetUrl,
@@ -103,6 +105,15 @@ export async function POST(request: Request) {
       });
     }
 
+    const uploadTypeFailure = getOcrUploadFileTypeFailure(fileEntry.file);
+    if (uploadTypeFailure) {
+      return createOcrErrorResponse({
+        code: uploadTypeFailure.code,
+        error: uploadTypeFailure.message,
+        status: uploadTypeFailure.status,
+      });
+    }
+
     const targetUrl = buildOcrTargetUrl({
       formData,
       ocrServiceUrl,
@@ -133,6 +144,10 @@ export async function POST(request: Request) {
         upstreamResponse = await fetch(targetUrl.toString(), {
           method: "POST",
           body: upstreamFormData,
+          signal: AbortSignal.any([
+            request.signal,
+            AbortSignal.timeout(30_000),
+          ]),
         });
       } catch (error) {
         console.error("OCR upstream request failed:", error);
@@ -160,12 +175,15 @@ export async function POST(request: Request) {
         return createOcrErrorResponse(lastFailure);
       }
 
-      const responseHeaders = new Headers();
-      const contentType = upstreamResponse.headers.get("content-type");
-      if (contentType) {
-        responseHeaders.set("content-type", contentType);
-      }
-      responseHeaders.set("x-ocr-proxy", "coptic-compass");
+      const responseHeaders = new Headers({
+        "cache-control": "no-store",
+        "content-security-policy": "default-src 'none'; sandbox",
+        "content-type": resolveSafeOcrResponseContentType(
+          upstreamResponse.headers.get("content-type"),
+        ),
+        "x-content-type-options": "nosniff",
+        "x-ocr-proxy": "coptic-compass",
+      });
 
       const responseBody = await upstreamResponse.arrayBuffer();
       return new Response(responseBody, {

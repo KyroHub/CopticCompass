@@ -1,3 +1,5 @@
+import "server-only";
+
 type HfChatMessage = {
   content: string;
   role: "assistant" | "system" | "user";

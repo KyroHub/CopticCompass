@@ -90,7 +90,7 @@ async function loadCommunicationsModule(options?: {
   vi.doMock("@/lib/supabase/auth", () => ({
     getAuthenticatedServerContext: getAuthenticatedServerContextMock,
   }));
-  vi.doMock("@/lib/supabase/config", () => ({
+  vi.doMock("@/lib/supabase/serviceRole", () => ({
     hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
   }));
   vi.doMock("@/features/profile/lib/server/queries", () => ({

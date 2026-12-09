@@ -48,9 +48,14 @@ const delegatedRouteContracts = [
     expectedImports: ["@/features/admin/lib/server/ragJsonSourcesRoute"],
     route: "src/app/api/admin/rag/ingest-json-sources/route.ts",
   },
+  {
+    expectedImports: ["@/features/communications/lib/server/resendWebhooks"],
+    route: "src/app/api/resend/webhook/route.ts",
+  },
 ] as const;
 
 const retiredFeatureModulePaths = [
+  "src/actions/vectorSearch.ts",
   "src/components/FloatingAiAssistant.tsx",
   "src/components/FloatingAiAssistantPanel.tsx",
   "src/features/shenute/components/FloatingAiAssistant.tsx",
@@ -71,6 +76,13 @@ const featureOwnedModules = [
 ] as const;
 
 const privilegedServerOnlyModules = [
+  "src/actions/admin/audience.ts",
+  "src/actions/admin/moderation.ts",
+  "src/actions/admin/notifications.ts",
+  "src/actions/admin/releasePersistence.ts",
+  "src/actions/admin/releases.ts",
+  "src/actions/admin/shared.ts",
+  "src/actions/admin/submissions.ts",
   "src/features/admin/lib/ragChunking.ts",
   "src/features/admin/lib/ragEmbeddings.ts",
   "src/features/admin/lib/ragIngestion.ts",
@@ -90,16 +102,42 @@ const privilegedServerOnlyModules = [
   "src/features/admin/lib/server/ragStatusRoute.ts",
   "src/features/communications/lib/server/audience.ts",
   "src/features/communications/lib/server/optInRequests.ts",
+  "src/features/communications/lib/server/preferenceRequests.ts",
   "src/features/communications/lib/server/resend.ts",
+  "src/features/communications/lib/server/resendWebhooks.ts",
+  "src/features/shenute/lib/server/assistantResponses.ts",
+  "src/features/shenute/lib/server/chatRoute.ts",
   "src/features/shenute/lib/server/feedbackIngestion.ts",
+  "src/features/shenute/lib/server/feedbackRoute.ts",
+  "src/features/shenute/lib/server/historyRoute.ts",
+  "src/features/shenute/lib/server/ragContext.ts",
   "src/features/shenute/lib/server/retrieval.ts",
+  "src/lib/ai/chatCompletions.ts",
+  "src/lib/ai/embeddings.ts",
+  "src/lib/copticTranslator.ts",
+  "src/lib/distillation.ts",
+  "src/lib/gemini.ts",
+  "src/lib/hf.ts",
   "src/lib/notifications/config.ts",
   "src/lib/notifications/email.ts",
   "src/lib/notifications/events.ts",
+  "src/lib/notifications/worker.ts",
+  "src/lib/openrouter.ts",
+  "src/lib/rateLimit.ts",
+  "src/lib/server/csp.ts",
   "src/lib/server/ocrProtection.ts",
   "src/lib/server/ocrService.ts",
+  "src/lib/server/revalidation.ts",
+  "src/lib/supabase/auth.ts",
+  "src/lib/supabase/chatFeedback.ts",
+  "src/lib/supabase/chatHistory.ts",
+  "src/lib/supabase/copticDocuments.ts",
+  "src/lib/supabase/copticDocumentVectorStatus.ts",
   "src/lib/supabase/functions.ts",
+  "src/lib/supabase/profileRole.ts",
+  "src/lib/supabase/server.ts",
   "src/lib/supabase/serviceRole.ts",
+  "src/lib/thoth.ts",
 ] as const;
 
 describe("Coptic Compass architecture guardrails", () => {
@@ -138,5 +176,12 @@ describe("Coptic Compass architecture guardrails", () => {
 
       expect(source, relativePath).toContain('import "server-only";');
     }
+  });
+
+  it("keeps service-role environment accessors out of client-safe supabase config", () => {
+    const configSource = readProjectFile("src/lib/supabase/config.ts");
+
+    expect(configSource).not.toContain("SUPABASE_SERVICE_ROLE_KEY");
+    expect(configSource).not.toContain("getSupabaseServiceRoleEnv");
   });
 });

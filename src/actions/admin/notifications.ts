@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { getValidatedAdminContext } from "@/actions/admin/shared";
 import { wakeNotificationEmailWorker } from "@/lib/notifications/worker";

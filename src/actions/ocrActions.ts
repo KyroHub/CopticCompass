@@ -2,6 +2,7 @@
 
 import {
   consumeOcrRateLimit,
+  getOcrUploadFileTypeFailure,
   getOcrUploadSizeFailure,
 } from "@/lib/server/ocrProtection";
 import {
@@ -16,6 +17,11 @@ export async function processOCRImage(formData: FormData): Promise<string> {
   const uploadSizeFailure = getOcrUploadSizeFailure(file.size);
   if (uploadSizeFailure) {
     throw new Error(uploadSizeFailure.message);
+  }
+
+  const uploadTypeFailure = getOcrUploadFileTypeFailure(file);
+  if (uploadTypeFailure) {
+    throw new Error(uploadTypeFailure.message);
   }
 
   const rateLimitFailure = await consumeOcrRateLimit();

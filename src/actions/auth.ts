@@ -6,8 +6,10 @@ import { redirect } from "next/navigation";
 import {
   consumeRateLimit,
   getClientRateLimitIdentifier,
+  getSensitiveRateLimitIdentifier,
   hasAvailableRateLimitProtection,
 } from "@/lib/rateLimit";
+import { resolveSafeRedirectPath } from "@/lib/safeRedirect";
 import { revalidateDashboardPaths } from "@/lib/server/revalidation";
 import { getSiteUrl } from "@/lib/site";
 import {
@@ -28,15 +30,35 @@ import {
  * to the dashboard when the target is missing or unsafe.
  */
 function getSafeRedirectTarget(value: FormDataEntryValue | null) {
-  if (
-    typeof value !== "string" ||
-    !value.startsWith("/") ||
-    value.startsWith("//")
-  ) {
-    return "/dashboard";
+  return resolveSafeRedirectPath(value, "/dashboard");
+}
+
+async function consumeAuthAttemptRateLimits(options: {
+  email: string;
+  limit: number;
+  namespace: string;
+  windowMs: number;
+}) {
+  const clientIdentifier = await getClientRateLimitIdentifier();
+  const clientLimit = await consumeRateLimit({
+    identifier: clientIdentifier,
+    limit: options.limit,
+    namespace: options.namespace,
+    windowMs: options.windowMs,
+  });
+
+  if (!clientLimit.ok) {
+    return false;
   }
 
-  return value;
+  const emailLimit = await consumeRateLimit({
+    identifier: getSensitiveRateLimitIdentifier(options.email),
+    limit: options.limit,
+    namespace: `${options.namespace}:email`,
+    windowMs: options.windowMs,
+  });
+
+  return emailLimit.ok;
 }
 
 /**
@@ -181,15 +203,14 @@ export async function login(formData: FormData): Promise<void> {
     redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const loginRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const loginAllowed = await consumeAuthAttemptRateLimits({
+    email,
     limit: 5,
     namespace: "auth:login",
     windowMs: 10 * 60 * 1000,
   });
 
-  if (!loginRateLimit.ok) {
+  if (!loginAllowed) {
     redirect(
       `/login?state=login-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
     );
@@ -244,15 +265,14 @@ export async function signup(formData: FormData): Promise<void> {
     redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const signupRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const signupAllowed = await consumeAuthAttemptRateLimits({
+    email,
     limit: 3,
     namespace: "auth:signup",
     windowMs: 60 * 60 * 1000,
   });
 
-  if (!signupRateLimit.ok) {
+  if (!signupAllowed) {
     redirect(
       `/login?state=signup-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
     );
@@ -321,15 +341,14 @@ export async function resetPassword(formData: FormData): Promise<void> {
     redirect(getAuthUnavailableLoginPath());
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const resetRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const resetAllowed = await consumeAuthAttemptRateLimits({
+    email,
     limit: 3,
     namespace: "auth:reset",
     windowMs: 60 * 60 * 1000,
   });
 
-  if (!resetRateLimit.ok) {
+  if (!resetAllowed) {
     redirect("/forgot-password?state=forgot-rate-limited&messageType=error");
   }
 
@@ -420,6 +439,20 @@ export async function signInWithGoogle(formData: FormData): Promise<void> {
 
   if (!hasAvailableRateLimitProtection()) {
     redirect(getAuthUnavailableLoginPath(redirectTo));
+  }
+
+  const clientIdentifier = await getClientRateLimitIdentifier();
+  const oauthRateLimit = await consumeRateLimit({
+    identifier: clientIdentifier,
+    limit: 10,
+    namespace: "auth:oauth",
+    windowMs: 10 * 60 * 1000,
+  });
+
+  if (!oauthRateLimit.ok) {
+    redirect(
+      `/login?state=login-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
+    );
   }
 
   const supabase = await createClient();

@@ -1,3 +1,5 @@
+import "server-only";
+
 type ThothChatResponse = {
   answer?: string;
   conversation_id?: string;

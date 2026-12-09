@@ -50,6 +50,22 @@ function sanitizeKeywordForIlike(keyword: string): string {
   return keyword.replace(/[^\p{L}\p{N}\s-]/gu, "").trim();
 }
 
+const MIN_RAG_MATCH_COUNT = 1;
+const MAX_RAG_MATCH_COUNT = 20;
+const MAX_RAG_QUERY_LENGTH = 8_000;
+const MAX_RAG_KEYWORDS = 16;
+
+function clampMatchCount(matchCount: number): number {
+  if (!Number.isFinite(matchCount)) {
+    return 5;
+  }
+
+  return Math.min(
+    MAX_RAG_MATCH_COUNT,
+    Math.max(MIN_RAG_MATCH_COUNT, Math.trunc(matchCount)),
+  );
+}
+
 /**
  * Runs semantic RAG retrieval through the `match_coptic_documents` RPC with an
  * optional metadata filter for grammar-only or source-specific searches.
@@ -60,7 +76,17 @@ export async function searchCopticDocuments(
   metadataFilter: Record<string, unknown> = {},
   provider: "hf" | "gemini" | "openrouter" = "hf",
 ): Promise<CopticDocumentMatch[]> {
-  const rawEmbedding = await generateQueryEmbedding(provider, query);
+  if (typeof query !== "string") {
+    return [];
+  }
+
+  const boundedQuery = query.trim().slice(0, MAX_RAG_QUERY_LENGTH);
+  if (!boundedQuery) {
+    return [];
+  }
+
+  const boundedMatchCount = clampMatchCount(matchCount);
+  const rawEmbedding = await generateQueryEmbedding(provider, boundedQuery);
 
   const queryEmbedding = normalizeEmbeddingDimensions(
     rawEmbedding,
@@ -70,9 +96,14 @@ export async function searchCopticDocuments(
   const supabase = createServiceRoleClient();
   const { data, error } = await matchCopticDocuments(supabase, {
     query_embedding: createVectorLiteral(queryEmbedding),
-    query_text: query,
-    match_count: matchCount,
-    filter_metadata: metadataFilter,
+    query_text: boundedQuery,
+    match_count: boundedMatchCount,
+    filter_metadata:
+      typeof metadataFilter === "object" &&
+      metadataFilter !== null &&
+      !Array.isArray(metadataFilter)
+        ? metadataFilter
+        : {},
   });
 
   if (error) {
@@ -89,11 +120,13 @@ export async function searchCopticDocuments(
 export async function searchVocabularyByKeywords(
   keywords: string[],
 ): Promise<CopticDocumentMatch[]> {
-  if (!keywords || keywords.length === 0) {
+  if (!Array.isArray(keywords) || keywords.length === 0) {
     return [];
   }
 
   const sanitizedKeywords = keywords
+    .filter((keyword): keyword is string => typeof keyword === "string")
+    .slice(0, MAX_RAG_KEYWORDS)
     .map((keyword) => sanitizeKeywordForIlike(keyword))
     .filter(Boolean);
   if (sanitizedKeywords.length === 0) {

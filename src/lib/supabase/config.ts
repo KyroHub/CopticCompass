@@ -1,3 +1,5 @@
+import { getSafeInternalRedirectPath } from "@/lib/safeRedirect";
+
 const AUTH_UNAVAILABLE_STATE = "auth-unavailable";
 
 /**
@@ -5,15 +7,7 @@ const AUTH_UNAVAILABLE_STATE = "auth-unavailable";
  * application paths.
  */
 function getSafeRedirectTarget(redirectTo?: string) {
-  if (
-    !redirectTo ||
-    !redirectTo.startsWith("/") ||
-    redirectTo.startsWith("//")
-  ) {
-    return null;
-  }
-
-  return redirectTo;
+  return getSafeInternalRedirectPath(redirectTo);
 }
 
 /**
@@ -36,31 +30,6 @@ export function getSupabaseRuntimeEnv() {
  */
 export function hasSupabaseRuntimeEnv() {
   return getSupabaseRuntimeEnv() !== null;
-}
-
-/**
- * Returns the service-role Supabase environment only when both the public
- * runtime values and the private service-role key are configured.
- */
-export function getSupabaseServiceRoleEnv() {
-  const runtimeEnv = getSupabaseRuntimeEnv();
-  const serviceRoleKey = process.env.SUPABASE_SERVICE_ROLE_KEY;
-
-  if (!runtimeEnv || !serviceRoleKey) {
-    return null;
-  }
-
-  return {
-    url: runtimeEnv.url,
-    serviceRoleKey,
-  };
-}
-
-/**
- * Reports whether privileged Supabase service-role access is configured.
- */
-export function hasSupabaseServiceRoleEnv() {
-  return getSupabaseServiceRoleEnv() !== null;
 }
 
 /**

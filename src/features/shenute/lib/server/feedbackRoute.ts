@@ -1,3 +1,5 @@
+import "server-only";
+
 import { jsonErrorResponse, type AppErrorCode } from "@/lib/errors";
 import {
   consumeRateLimit,
@@ -146,26 +148,28 @@ export async function handleShenuteFeedbackPost(request: Request) {
     let ragIngested = false;
     let ragWarning = false;
 
-    try {
-      await ingestShenuteFeedbackLearningSignal({
-        assistantMessageId,
-        assistantResponse,
-        shenuteSessionId,
-        feedbackText,
-        inferenceProvider,
-        pageContext,
-        prompt,
-        signal,
-        userId: user.id,
-        userMessageId,
-      });
-      ragIngested = true;
-    } catch (ragIngestionError) {
-      ragWarning = true;
-      console.error(
-        "Failed to ingest Shenute feedback into RAG:",
-        ragIngestionError,
-      );
+    if (isAdmin && signal === "admin_feedback") {
+      try {
+        await ingestShenuteFeedbackLearningSignal({
+          assistantMessageId,
+          assistantResponse,
+          shenuteSessionId,
+          feedbackText,
+          inferenceProvider,
+          pageContext,
+          prompt,
+          signal,
+          userId: user.id,
+          userMessageId,
+        });
+        ragIngested = true;
+      } catch (ragIngestionError) {
+        ragWarning = true;
+        console.error(
+          "Failed to ingest Shenute feedback into RAG:",
+          ragIngestionError,
+        );
+      }
     }
 
     return Response.json(

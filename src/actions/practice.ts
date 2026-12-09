@@ -33,7 +33,7 @@ import {
   normalizeWhitespace,
 } from "@/lib/validation";
 
-export type PracticeActionState = {
+type PracticeActionState = {
   dueAt?: string;
   error?: string;
   practiceItemId?: string;

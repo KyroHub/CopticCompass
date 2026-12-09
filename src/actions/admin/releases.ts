@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { getContentReleaseCandidateMap } from "@/features/communications/lib/releaseCandidates";
 import {

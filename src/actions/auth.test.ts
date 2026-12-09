@@ -150,6 +150,7 @@ async function loadAuthModule(options?: {
   vi.doMock("@/lib/rateLimit", () => ({
     consumeRateLimit: consumeRateLimitMock,
     getClientRateLimitIdentifier: getClientRateLimitIdentifierMock,
+    getSensitiveRateLimitIdentifier: vi.fn((value: string) => `email:${value}`),
     hasAvailableRateLimitProtection: vi.fn(
       () => options?.hasRateLimitProtection ?? true,
     ),
@@ -290,18 +291,24 @@ describe("auth actions", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/", "layout");
   });
 
-  it("rejects scheme-relative redirect targets during login", async () => {
+  it("rejects scheme-relative and backslash redirect targets during login", async () => {
     const { login } = await loadAuthModule();
 
-    await expect(
-      login(
-        createLoginFormData({
-          redirectTo: "//evil.example",
-        }),
-      ),
-    ).rejects.toMatchObject({
-      destination: "/dashboard",
-    });
+    for (const unsafeRedirect of [
+      "//evil.example",
+      "/\\evil.example",
+      "/\t/evil.example",
+    ]) {
+      await expect(
+        login(
+          createLoginFormData({
+            redirectTo: unsafeRedirect,
+          }),
+        ),
+      ).rejects.toMatchObject({
+        destination: "/dashboard",
+      });
+    }
   });
 
   it("rejects invalid signup input before contacting Supabase", async () => {
@@ -446,6 +453,32 @@ describe("auth actions", () => {
     });
 
     expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith("/dashboard");
+    expect(createClientMock).not.toHaveBeenCalled();
+    expect(signInWithOAuthMock).not.toHaveBeenCalled();
+  });
+
+  it("rate limits Google OAuth sign-in attempts before contacting Supabase", async () => {
+    const {
+      consumeRateLimitMock,
+      createClientMock,
+      signInWithGoogle,
+      signInWithOAuthMock,
+    } = await loadAuthModule({
+      rateLimitOk: false,
+    });
+
+    await expect(
+      signInWithGoogle(createLoginFormData({ redirectTo: "/en/practice" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=login-rate-limited&messageType=error&redirect_to=%2Fen%2Fpractice",
+    });
+
+    expect(consumeRateLimitMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        namespace: "auth:oauth",
+      }),
+    );
     expect(createClientMock).not.toHaveBeenCalled();
     expect(signInWithOAuthMock).not.toHaveBeenCalled();
   });

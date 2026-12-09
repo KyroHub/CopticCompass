@@ -1,13 +1,14 @@
 import { describe, expect, it, vi } from "vitest";
 
-type VectorSearchModuleContext = {
+type RetrievalModuleContext = {
   createServiceRoleClientMock: ReturnType<typeof vi.fn>;
   fromMock: ReturnType<typeof vi.fn>;
-  searchCopticDocuments: typeof import("./vectorSearch").searchCopticDocuments;
-  searchVocabularyByKeywords: typeof import("./vectorSearch").searchVocabularyByKeywords;
+  generateHFEmbeddingsMock: ReturnType<typeof vi.fn>;
+  searchCopticDocuments: typeof import("./retrieval").searchCopticDocuments;
+  searchVocabularyByKeywords: typeof import("./retrieval").searchVocabularyByKeywords;
 };
 
-async function loadVectorSearchModule(): Promise<VectorSearchModuleContext> {
+async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
   vi.resetModules();
 
   const rpcMock = vi.fn(function (
@@ -51,13 +52,14 @@ async function loadVectorSearchModule(): Promise<VectorSearchModuleContext> {
     rest: {},
     rpc: rpcMock,
   });
+  const generateHFEmbeddingsMock = vi.fn().mockResolvedValue([[0.1, 0.2, 0.3]]);
 
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
   }));
   vi.doMock("@/lib/hf", () => ({
     HF_EMBEDDING_MODEL: "hf-test-model",
-    generateHFEmbeddings: vi.fn().mockResolvedValue([[0.1, 0.2, 0.3]]),
+    generateHFEmbeddings: generateHFEmbeddingsMock,
   }));
   vi.doMock("@/lib/openrouter", () => ({
     OPENROUTER_EMBEDDING_MODEL: "openrouter-test-model",
@@ -68,22 +70,23 @@ async function loadVectorSearchModule(): Promise<VectorSearchModuleContext> {
     getGeminiEmbeddingModel: vi.fn(),
   }));
 
-  const vectorSearchModule = await import("./vectorSearch");
+  const retrievalModule = await import("./retrieval");
 
   return {
     createServiceRoleClientMock,
     fromMock,
-    searchCopticDocuments: vectorSearchModule.searchCopticDocuments,
-    searchVocabularyByKeywords: vectorSearchModule.searchVocabularyByKeywords,
+    generateHFEmbeddingsMock,
+    searchCopticDocuments: retrievalModule.searchCopticDocuments,
+    searchVocabularyByKeywords: retrievalModule.searchVocabularyByKeywords,
   };
 }
 
 describe("searchCopticDocuments", () => {
-  it("calls the RPC with the bound Supabase client context", async () => {
+  it("calls the RPC with the bound Supabase client context and clamps matchCount", async () => {
     const { createServiceRoleClientMock, searchCopticDocuments } =
-      await loadVectorSearchModule();
+      await loadRetrievalModule();
 
-    await expect(searchCopticDocuments("father")).resolves.toEqual([
+    await expect(searchCopticDocuments("father", 10_000)).resolves.toEqual([
       {
         content: "Dictionary chunk",
         metadata: { sourceName: "test" },
@@ -98,17 +101,29 @@ describe("searchCopticDocuments", () => {
       "match_coptic_documents",
       expect.objectContaining({
         filter_metadata: {},
-        match_count: 5,
+        match_count: 20,
         query_text: "father",
       }),
     );
   });
+
+  it("returns empty without calling embedding providers for blank queries", async () => {
+    const {
+      createServiceRoleClientMock,
+      generateHFEmbeddingsMock,
+      searchCopticDocuments,
+    } = await loadRetrievalModule();
+
+    await expect(searchCopticDocuments("   ")).resolves.toEqual([]);
+    expect(generateHFEmbeddingsMock).not.toHaveBeenCalled();
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  });
 });
 
 describe("searchVocabularyByKeywords", () => {
-  it("keeps Coptic script while stripping punctuation from keyword lookups", async () => {
+  it("keeps Coptic script while stripping punctuation and bounding keyword count", async () => {
     const { fromMock, searchVocabularyByKeywords } =
-      await loadVectorSearchModule();
+      await loadRetrievalModule();
 
     await expect(
       searchVocabularyByKeywords([
@@ -137,7 +152,7 @@ describe("searchVocabularyByKeywords", () => {
 
   it("returns early when every keyword sanitizes to empty", async () => {
     const { fromMock, searchVocabularyByKeywords } =
-      await loadVectorSearchModule();
+      await loadRetrievalModule();
 
     await expect(searchVocabularyByKeywords(["!!!", "%%%"])).resolves.toEqual(
       [],
