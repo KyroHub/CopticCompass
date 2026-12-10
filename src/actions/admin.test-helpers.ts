@@ -14,13 +14,11 @@ type AdminModuleContext = {
   dispatchLoggedNotificationEmailMock: ReturnType<typeof vi.fn>;
   getAdminServerContextMock: ReturnType<typeof vi.fn>;
   invokeSupabaseEdgeFunctionMock: ReturnType<typeof vi.fn>;
-  profileMaybeSingleMock: ReturnType<typeof vi.fn>;
   queueLoggedNotificationEmailMock: ReturnType<typeof vi.fn>;
   revalidatePathMock: ReturnType<typeof vi.fn>;
   reportUpdateEqMock: ReturnType<typeof vi.fn>;
   sendContentRelease: typeof import("./admin").sendContentRelease;
   sendContentReleasePreview: typeof import("./admin").sendContentReleasePreview;
-  submissionSelectMock: ReturnType<typeof vi.fn>;
   submissionUpdateEqMock: ReturnType<typeof vi.fn>;
   submissionUpdateIsMock: ReturnType<typeof vi.fn>;
   submissionUpdateMock: ReturnType<typeof vi.fn>;
@@ -41,21 +39,10 @@ type AdminHarnessOptions = {
     topic_id: string;
   }>;
   audienceContacts?: AudienceContactFixture[];
-  contactUpdateError?: { message?: string } | null;
-  existingReleaseEvents?: {
-    payload?: object | null;
-    recipient: string;
-    status?: string;
-  }[];
   contentReleaseDeleteResult?: {
     data: { id: string } | null;
     error: { message?: string } | null;
   };
-  contentReleaseInsertError?: { message?: string } | null;
-  contentReleaseItems?: ContentReleaseItemFixture[];
-  contentReleaseItemsInsertError?: { message?: string } | null;
-  contentReleaseQueueError?: { message?: string } | null;
-  contentReleaseUpdateError?: { message?: string } | null;
   feedbackNotificationResult?:
     | { error: string; success: false }
     | { eventId: string; jobId: string; success: true };
@@ -68,24 +55,7 @@ type AdminHarnessOptions = {
   isAdmin?: boolean;
   profile?: { email: string | null; full_name: string | null } | null;
   release?: ContentReleaseFixture | null;
-  releaseNotificationResult?:
-    | { error: string; success: false }
-    | { id: string | null; success: true };
-  reportUpdateError?: { message?: string } | null;
-  resendAudienceSyncResult?:
-    | {
-        contact: Record<string, unknown>;
-        success: true;
-        syncState?: Record<string, unknown> | null;
-      }
-    | {
-        contact: Record<string, unknown>;
-        error: string;
-        success: false;
-        syncState?: Record<string, unknown> | null;
-      };
   submission?: SubmissionFixture | null;
-  submissionUpdateError?: { message?: string } | null;
   user?: { id: string } | null;
 };
 
@@ -351,7 +321,7 @@ function createDefaultAudienceContacts(): AudienceContactFixture[] {
 
 function createSupabaseMocks(options: AdminHarnessOptions = {}) {
   const submissionUpdateResult = {
-    error: options.submissionUpdateError ?? null,
+    error: null,
   };
   const submissionUpdateIsMock = vi
     .fn()
@@ -364,13 +334,13 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     ) => Promise.resolve(submissionUpdateResult).then(resolve, reject),
   }));
   const reportUpdateEqMock = vi.fn().mockResolvedValue({
-    error: options.reportUpdateError ?? null,
+    error: null,
   });
   const contactUpdateEqMock = vi.fn().mockResolvedValue({
-    error: options.contactUpdateError ?? null,
+    error: null,
   });
   const contentReleaseUpdateResult = {
-    error: options.contentReleaseUpdateError ?? null,
+    error: null,
   };
   const contentReleaseUpdateInMock = vi
     .fn()
@@ -394,7 +364,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
         total_recipient_count: 1,
       },
     ],
-    error: options.contentReleaseQueueError ?? null,
+    error: null,
   });
   const contentReleaseDeleteMaybeSingleMock = vi.fn().mockResolvedValue(
     options.contentReleaseDeleteResult ?? {
@@ -412,7 +382,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
   }));
   const contentReleaseSingleMock = vi.fn().mockResolvedValue({
     data: { id: "release_123" },
-    error: options.contentReleaseInsertError ?? null,
+    error: null,
   });
   const contentReleaseInsertMock = vi.fn(() => ({
     select: vi.fn(() => ({
@@ -420,7 +390,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     })),
   }));
   const contentReleaseItemInsertMock = vi.fn().mockResolvedValue({
-    error: options.contentReleaseItemsInsertError ?? null,
+    error: null,
   });
   const submissionMaybeSingleMock = vi.fn().mockResolvedValue({
     data: options.submission ?? createDefaultSubmission(),
@@ -450,7 +420,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     error: null,
   });
   const contentReleaseItemsSelectEqOrderMock = vi.fn().mockResolvedValue({
-    data: options.contentReleaseItems ?? createDefaultReleaseItems(),
+    data: createDefaultReleaseItems(),
     error: null,
   });
   const audienceContacts =
@@ -499,15 +469,6 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
       return query;
     },
   );
-  const notificationEventsEqStatusMock = vi.fn().mockResolvedValue({
-    data:
-      options.existingReleaseEvents?.map((event) => ({
-        payload: event.payload ?? {},
-        recipient: event.recipient,
-        status: event.status ?? "sent",
-      })) ?? [],
-    error: null,
-  });
 
   const supabase = {
     from: vi.fn((table: string) => {
@@ -585,20 +546,6 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
         };
       }
 
-      if (table === "notification_events") {
-        return {
-          select: vi.fn(() => ({
-            eq: vi.fn(() => ({
-              eq: vi.fn(() => ({
-                eq: vi.fn(() => ({
-                  eq: notificationEventsEqStatusMock,
-                })),
-              })),
-            })),
-          })),
-        };
-      }
-
       throw new Error(`Unexpected table requested in test: ${table}`);
     }),
     rpc: vi.fn((functionName: string, args: Record<string, unknown>) => {
@@ -618,9 +565,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     contentReleaseUpdateEqMock,
     contentReleaseUpdateInMock,
     contentReleaseUpdateMock,
-    profileMaybeSingleMock,
     reportUpdateEqMock,
-    submissionSelectMock,
     submissionUpdateEqMock,
     submissionUpdateIsMock,
     submissionUpdateMock,
@@ -633,12 +578,10 @@ function mockAdminDependencies(
   mocks: ReturnType<typeof createSupabaseMocks>,
 ) {
   const revalidatePathMock = vi.fn();
-  const dispatchLoggedNotificationEmailMock = vi.fn().mockResolvedValue(
-    options.releaseNotificationResult ?? {
-      success: true,
-      id: "email_789",
-    },
-  );
+  const dispatchLoggedNotificationEmailMock = vi.fn().mockResolvedValue({
+    success: true,
+    id: "email_789",
+  });
   const queueLoggedNotificationEmailMock = vi.fn().mockResolvedValue(
     options.feedbackNotificationResult ?? {
       eventId: "event_123",
@@ -658,14 +601,13 @@ function mockAdminDependencies(
       success: true,
     },
   );
-  const syncStoredAudienceContactToResendMock = vi.fn().mockImplementation(
-    async (contact: Record<string, unknown>) =>
-      options.resendAudienceSyncResult ?? {
-        contact,
-        success: true,
-        syncState: null,
-      },
-  );
+  const syncStoredAudienceContactToResendMock = vi
+    .fn()
+    .mockImplementation(async (contact: Record<string, unknown>) => ({
+      contact,
+      success: true,
+      syncState: null,
+    }));
   const getAdminServerContextMock = vi.fn().mockResolvedValue(
     options.isAdmin === false || options.user === null
       ? null
@@ -745,9 +687,7 @@ export async function loadAdminModule(
     contentReleaseUpdateInMock: supabaseMocks.contentReleaseUpdateInMock,
     contentReleaseUpdateMock: supabaseMocks.contentReleaseUpdateMock,
     deleteContentReleaseDraft: mod.deleteContentReleaseDraft,
-    profileMaybeSingleMock: supabaseMocks.profileMaybeSingleMock,
     reportUpdateEqMock: supabaseMocks.reportUpdateEqMock,
-    submissionSelectMock: supabaseMocks.submissionSelectMock,
     submissionUpdateEqMock: supabaseMocks.submissionUpdateEqMock,
     submissionUpdateIsMock: supabaseMocks.submissionUpdateIsMock,
     submissionUpdateMock: supabaseMocks.submissionUpdateMock,

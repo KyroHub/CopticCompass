@@ -154,7 +154,7 @@ describe("admin RAG ingestion route response helpers", () => {
           success: true,
           chunksInserted: 5,
           message: "Ingested 5 chunks.",
-          sourceName: "lexicon.pdf",
+          sourceName: "lexicon.docx",
         },
       }),
     ).toEqual({
@@ -164,7 +164,7 @@ describe("admin RAG ingestion route response helpers", () => {
         embeddingProvider: "hf",
         ingestId: "file-1",
         message: "Ingested 5 chunks.",
-        sourceName: "lexicon.pdf",
+        sourceName: "lexicon.docx",
       },
     });
   });

@@ -37,8 +37,8 @@ describe("securityHeaders", () => {
     expect(getDirectiveValue(policy, "connect-src")).toBe(
       "'self' https://project.supabase.co",
     );
-    expect(getDirectiveValue(policy, "img-src")).toContain(
-      "https://project.supabase.co",
+    expect(getDirectiveValue(policy, "img-src")).toBe(
+      "'self' data: blob: https://project.supabase.co",
     );
     expect(policy).toContain("upgrade-insecure-requests");
   });
@@ -120,7 +120,7 @@ describe("securityHeaders", () => {
     });
 
     expect(getDirectiveValue(policy, "connect-src")).toBe("'self'");
-    expect(getDirectiveValue(policy, "img-src")).not.toContain("not a url");
+    expect(getDirectiveValue(policy, "img-src")).toBe("'self' data: blob:");
   });
 
   it("only emits HSTS in production", () => {

@@ -20,6 +20,8 @@ const CONTENT_RELEASE_TARGETS_LINT_FIX_MIGRATION_PATH =
   "supabase/migrations/20260714134000_fix_content_release_target_conflict_lint.sql";
 const DELIVERY_FEEDBACK_MIGRATION_PATH =
   "supabase/migrations/20260709120000_delivery_feedback_operational_state.sql";
+const CONTENT_RELEASE_RETRY_HARDENING_MIGRATION_PATH =
+  "supabase/migrations/20261210120000_harden_content_release_retry_idempotency.sql";
 
 function readProjectFile(relativePath: string) {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
@@ -237,6 +239,32 @@ describe("mailing system schema guardrails", () => {
       );
       expect(lintFixQueueFunction).toContain(
         "on conflict on constraint content_release_targets_release_id_language_segment_id_topi_key do update",
+      );
+    }
+
+    const retryHardeningMigration = readProjectFile(
+      CONTENT_RELEASE_RETRY_HARDENING_MIGRATION_PATH,
+    );
+    for (const source of [retryHardeningMigration, setup]) {
+      const hardenedQueueFunction = extractFunction(
+        source,
+        "queue_content_release_delivery_with_targets",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "v_release.status = 'sending'\n       and v_release.delivery_started_at is not null\n       and v_release.delivery_started_at <= v_now - interval '15 minutes'",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "Only approved, partially failed, or stale sending releases can be queued",
+      );
+      expect(hardenedQueueFunction).toContain("v_sent_recipient_count");
+      expect(hardenedQueueFunction).toContain(
+        "'processed_recipient_count', v_sent_recipient_count",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "'remaining_recipient_count', greatest(v_total_recipient_count - v_sent_recipient_count, 0)",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "'sent_count', v_sent_recipient_count",
       );
     }
   });
