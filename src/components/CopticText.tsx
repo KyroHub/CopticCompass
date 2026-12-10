@@ -7,6 +7,7 @@ import {
   LEADING_GRAMMAR_LABEL_PATTERNS,
 } from "@/features/dictionary/grammarRegistry";
 import { buildCopticSearchRegex } from "@/lib/copticSearch";
+import { stripHtmlTags } from "@/lib/text";
 
 import type { ReactNode } from "react";
 
@@ -356,9 +357,7 @@ export default function CopticText({
   grammarAbbreviationTooltips?: GrammarAbbreviationTooltips;
   symbolTooltips?: FormSymbolTooltips;
 }) {
-  const safeText = normalizeMeaningDisplayPunctuation(
-    text.replace(/<[^>]+>/g, ""),
-  );
+  const safeText = normalizeMeaningDisplayPunctuation(stripHtmlTags(text));
   const labelSplit = emphasizeLeadingLabel ? splitLeadingLabel(safeText) : null;
 
   if (!labelSplit) {

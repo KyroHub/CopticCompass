@@ -102,4 +102,16 @@ describe("CopticText", () => {
     expect(html).toContain("font-coptic");
     expect(html).toContain("ⳳ\u2cefⲉⲛ");
   });
+
+  it("strips nested angle-bracket markup fragments completely before rendering", () => {
+    const html = renderToStaticMarkup(
+      React.createElement(CopticText, {
+        query: "",
+        text: "<scr<script>ipt>ⲡⲉ</scr</script>ipt>",
+      }),
+    );
+
+    expect(html).not.toContain("script");
+    expect(html).toContain("ⲡⲉ");
+  });
 });
