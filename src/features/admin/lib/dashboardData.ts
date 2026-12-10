@@ -1,8 +1,5 @@
 import type { AdminWorkspaceMode } from "@/features/admin/lib/workspaceMode";
-import {
-  hasAudienceSubscriptions,
-  type AdminAudienceContactRow,
-} from "@/features/communications/lib/communications";
+import type { AdminAudienceContactRow } from "@/features/communications/lib/communications";
 import { listContentReleaseCandidates } from "@/features/communications/lib/releaseCandidates";
 import type {
   AdminContentRelease,
@@ -469,37 +466,6 @@ async function getPendingSubmissionCount(supabase: AppSupabaseClient) {
 }
 
 /**
- * Derives the audience metrics shown in the communications workspace from the
- * loaded admin contact rows and their sync-state metadata.
- */
-export function buildAdminAudienceMetrics(
-  contacts: readonly Pick<
-    AdminAudienceContactRow,
-    "books_opt_in" | "general_updates_opt_in" | "lessons_opt_in" | "syncState"
-  >[],
-): AdminAudienceMetrics {
-  return {
-    bookAudienceCount: contacts.filter((contact) => contact.books_opt_in)
-      .length,
-    generalAudienceCount: contacts.filter(
-      (contact) => contact.general_updates_opt_in,
-    ).length,
-    lessonAudienceCount: contacts.filter((contact) => contact.lessons_opt_in)
-      .length,
-    resendSyncErrorCount: contacts.filter((contact) =>
-      Boolean(contact.syncState?.last_error),
-    ).length,
-    resendSyncedAudienceCount: contacts.filter((contact) =>
-      Boolean(contact.syncState?.last_synced_at),
-    ).length,
-    subscribedAudienceContactsCount: contacts.filter((contact) =>
-      hasAudienceSubscriptions(contact),
-    ).length,
-    totalAudienceContactsCount: contacts.length,
-  };
-}
-
-/**
  * Derives the notification summary cards from the recent admin notification
  * event list.
  */
@@ -580,37 +546,6 @@ export function countActionableContentReleases(
       release.status === "queued" ||
       release.status === "sending",
   ).length;
-}
-
-/**
- * Builds the top-level admin workspace overview counts from the already loaded
- * dashboard sections and derived metrics.
- */
-export function buildAdminWorkspaceOverview(
-  data: Pick<
-    AdminDashboardData,
-    | "audience"
-    | "contactMessages"
-    | "contentReleases"
-    | "entryReports"
-    | "notifications"
-    | "submissions"
-  >,
-): AdminWorkspaceOverview {
-  return {
-    actionableReleaseCount: countActionableContentReleases(
-      data.contentReleases.items,
-    ),
-    audienceSyncErrorCount: data.audience.metrics.resendSyncErrorCount,
-    failedNotificationCount: data.notifications.metrics.failedNotificationCount,
-    openContactMessageCount: countOpenContactMessages(
-      data.contactMessages.items,
-    ),
-    openEntryReportCount: countOpenEntryReports(
-      data.entryReports.items.map((item) => item.report),
-    ),
-    pendingSubmissionCount: countPendingSubmissions(data.submissions.items),
-  };
 }
 
 /**

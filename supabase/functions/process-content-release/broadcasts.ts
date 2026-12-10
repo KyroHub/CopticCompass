@@ -828,7 +828,10 @@ function summarizeBroadcastTargets(options: {
   for (const target of options.targets) {
     totalCount += target.recipient_count_snapshot;
 
-    if (target.status === "accepted" && target.provider_broadcast_id) {
+    if (
+      (target.status === "accepted" || Boolean(target.accepted_at)) &&
+      target.provider_broadcast_id
+    ) {
       sentCount += target.recipient_count_snapshot;
       broadcasts[target.language] = {
         id: target.provider_broadcast_id,
@@ -972,7 +975,7 @@ export async function deliverReleaseByBroadcast(options: {
   let firstFailure: string | null = null;
 
   for (const target of targets) {
-    if (target.status === "accepted") {
+    if (target.status === "accepted" || Boolean(target.accepted_at)) {
       continue;
     }
 

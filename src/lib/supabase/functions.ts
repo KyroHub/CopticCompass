@@ -1,6 +1,7 @@
 import "server-only";
+
 import { assertServerOnly } from "@/lib/server/assertServerOnly";
-import { getSupabaseServiceRoleEnv } from "@/lib/supabase/config";
+import { getSupabaseServiceRoleEnv } from "@/lib/supabase/serviceRole";
 import type { Json } from "@/types/supabase";
 
 export type InvokeSupabaseEdgeFunctionResult<T = unknown> =

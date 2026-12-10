@@ -8,6 +8,9 @@ export const sharedMessages = defineMessages({
     "lang.toggle": "Toggle language",
     "lang.switchToDutch": "Switch to Dutch",
     "lang.switchToEnglish": "Switch to English",
+    "theme.toggle": "Toggle theme",
+    "theme.switchToDark": "Switch to dark theme",
+    "theme.switchToLight": "Switch to light theme",
 
     "shared.contents": "Contents",
 
@@ -83,6 +86,9 @@ export const sharedMessages = defineMessages({
     "lang.toggle": "Taal wisselen",
     "lang.switchToDutch": "Overschakelen naar het Nederlands",
     "lang.switchToEnglish": "Overschakelen naar het Engels",
+    "theme.toggle": "Thema wisselen",
+    "theme.switchToDark": "Overschakelen naar donker thema",
+    "theme.switchToLight": "Overschakelen naar licht thema",
 
     "shared.contents": "Inhoud",
 

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AdminRagStatusResponse } from "@/lib/admin/ragDashboard";
+import type { AdminRagStatusResponse } from "@/features/admin/lib/ragDashboard";
 
 import {
   createAdminRagFileIngestionRequest,
@@ -124,6 +124,29 @@ describe("admin RAG dashboard client API", () => {
     );
   });
 
+  it("forwards an AbortSignal when polling live RAG logs", async () => {
+    const controller = new AbortController();
+    const fetcher = vi.fn(async () =>
+      createJsonResponse({ logs: [], success: true }),
+    );
+
+    await expect(
+      requestAdminRagLiveLogs({
+        fetcher: fetcher as unknown as typeof fetch,
+        signal: controller.signal,
+        targets: [{ ingestId: "file-1", prefix: false }],
+      }),
+    ).resolves.toEqual([]);
+    expect(fetcher).toHaveBeenCalledWith(
+      "/api/admin/rag/logs?ingestId=file-1&prefix=0",
+      {
+        cache: "no-store",
+        method: "GET",
+        signal: controller.signal,
+      },
+    );
+  });
+
   it("posts bulk JSON ingestion requests and marks successful runs refreshable", async () => {
     const payload = {
       chunksInserted: 12,
@@ -207,8 +230,8 @@ describe("admin RAG dashboard client API", () => {
       embeddingProvider: "hf",
       ingestId: "file-1",
       message: "File ingested.",
-      ocrUsed: true,
-      sourceName: "lexicon.pdf",
+      ocrUsed: false,
+      sourceName: "lexicon.docx",
       success: true,
     };
     const fetcher = vi.fn(async () => createJsonResponse(payload));

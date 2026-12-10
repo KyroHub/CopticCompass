@@ -4,8 +4,9 @@ Use this guide when reviewing Dependabot PRs or making manual package updates.
 
 ## Dependabot Cadence
 
-Dependabot checks the root npm workspace weekly on Monday at 08:00 Europe/Brussels
-time. Version-update PRs are grouped for the areas that usually move together:
+Dependabot checks the root npm workspace and GitHub Actions workflows monthly at
+08:00 Europe/Brussels time. Version-update PRs are grouped for the areas that
+usually move together:
 
 - Supabase packages
 - AI SDK packages

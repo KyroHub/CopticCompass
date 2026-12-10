@@ -1,4 +1,4 @@
-import { useCallback, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, type FormEvent } from "react";
 
 import { processOCRImage } from "@/actions/ocrActions";
 import type { ShenuteHandoffPageContext } from "@/features/shenute/handoff";
@@ -28,6 +28,7 @@ type ComposeShenutePageOcrPrompt = (
 ) => ReturnType<typeof composeShenuteOcrPrompt>;
 
 export type SubmitShenutePageComposerOptions = {
+  abortSignal?: AbortSignal;
   accessRequiredMessage: string;
   clearSelectedImage: () => void;
   closeOpenResponseDetails: () => void;
@@ -42,6 +43,7 @@ export type SubmitShenutePageComposerOptions = {
   isShenuteAccessBlocked: boolean;
   language: Language;
   noTextExtractedMessage: string;
+  onBeforeSendMessage?: () => void;
   processImage?: ProcessShenuteOcrImage;
   requestAnimationFrame?: typeof window.requestAnimationFrame;
   scrollTranscriptToBottom: (behavior: ScrollBehavior) => void;
@@ -55,12 +57,14 @@ export type SubmitShenutePageComposerOptions = {
   setOcrError: (value: string | null) => void;
   setOcrPending: (value: boolean) => void;
   setShenuteAccessError: (value: string | null) => void;
+  submissionLockRef?: { current: boolean };
 };
 
 type SubmitShenutePageComposerResult =
   | {
       reason:
         | "access_blocked"
+        | "cancelled"
         | "composer_disabled"
         | "no_prompt_content"
         | "no_text_extracted"
@@ -74,6 +78,7 @@ type SubmitShenutePageComposerResult =
     };
 
 export async function submitShenutePageComposer({
+  abortSignal,
   accessRequiredMessage,
   clearSelectedImage,
   closeOpenResponseDetails,
@@ -88,6 +93,7 @@ export async function submitShenutePageComposer({
   isShenuteAccessBlocked,
   language,
   noTextExtractedMessage,
+  onBeforeSendMessage,
   processImage = processOCRImage,
   requestAnimationFrame = window.requestAnimationFrame,
   scrollTranscriptToBottom,
@@ -101,6 +107,7 @@ export async function submitShenutePageComposer({
   setOcrError,
   setOcrPending,
   setShenuteAccessError,
+  submissionLockRef,
 }: SubmitShenutePageComposerOptions): Promise<SubmitShenutePageComposerResult> {
   if (isShenuteAccessBlocked) {
     setShenuteAccessError(accessRequiredMessage);
@@ -113,65 +120,90 @@ export async function submitShenutePageComposer({
     return { reason: "no_prompt_content", submitted: false };
   }
 
-  if (isComposerDisabled) {
+  if (isComposerDisabled || submissionLockRef?.current) {
     return { reason: "composer_disabled", submitted: false };
   }
 
-  let composedPrompt = inputValue.trim();
+  if (submissionLockRef) {
+    submissionLockRef.current = true;
+  }
 
-  if (selectedImage) {
-    setOcrPending(true);
-    setOcrError(null);
+  try {
+    let composedPrompt = inputValue.trim();
 
-    const ocrPrompt = await composeOcrPrompt({
-      basePrompt: composedPrompt,
-      image: selectedImage,
-      imageContextLabel,
-      language,
-      maxOcrCharacters: SHENUTE_PAGE_OCR_CHARACTER_LIMIT,
-      processImage,
-    });
-    setOcrPending(false);
+    if (selectedImage) {
+      setOcrPending(true);
+      setOcrError(null);
 
-    if (!ocrPrompt.success) {
-      setOcrError(ocrPrompt.error);
-      return { reason: "ocr_failed", submitted: false };
+      try {
+        const ocrPrompt = await composeOcrPrompt({
+          ...(abortSignal ? { abortSignal } : {}),
+          basePrompt: composedPrompt,
+          image: selectedImage,
+          imageContextLabel,
+          language,
+          maxOcrCharacters: SHENUTE_PAGE_OCR_CHARACTER_LIMIT,
+          processImage,
+        });
+
+        if (!ocrPrompt.success) {
+          if ("cancelled" in ocrPrompt && ocrPrompt.cancelled) {
+            setOcrError(null);
+            return { reason: "cancelled", submitted: false };
+          }
+
+          setOcrError(ocrPrompt.error);
+          return { reason: "ocr_failed", submitted: false };
+        }
+
+        composedPrompt = ocrPrompt.prompt;
+      } finally {
+        setOcrPending(false);
+      }
     }
 
-    composedPrompt = ocrPrompt.prompt;
-  }
+    if (abortSignal?.aborted) {
+      setOcrError(null);
+      return { reason: "cancelled", submitted: false };
+    }
 
-  if (!composedPrompt.trim()) {
-    setOcrError(noTextExtractedMessage);
-    return { reason: "no_text_extracted", submitted: false };
-  }
+    if (!composedPrompt.trim()) {
+      setOcrError(noTextExtractedMessage);
+      return { reason: "no_text_extracted", submitted: false };
+    }
 
-  setIsTranscriptAtBottom(true);
-  setIsUtilityChromeCollapsed(false);
-  setMobileUtilitySheet(null);
-  setIsAnswerStylePanelOpen(false);
-  closeOpenUtilityDetails();
-  closeOpenResponseDetails();
-  sendMessage(
-    { text: composedPrompt },
-    {
-      body: {
-        inferenceProvider,
-        pageContext: handoffPageContext ?? undefined,
+    onBeforeSendMessage?.();
+    setIsTranscriptAtBottom(true);
+    setIsUtilityChromeCollapsed(false);
+    setMobileUtilitySheet(null);
+    setIsAnswerStylePanelOpen(false);
+    closeOpenUtilityDetails();
+    closeOpenResponseDetails();
+    sendMessage(
+      { text: composedPrompt },
+      {
+        body: {
+          inferenceProvider,
+          pageContext: handoffPageContext ?? undefined,
+        },
       },
-    },
-  );
-  setInputValue("");
-  clearSelectedImage();
-  requestAnimationFrame(() => {
-    scrollTranscriptToBottom("smooth");
-  });
+    );
+    setInputValue("");
+    clearSelectedImage();
+    requestAnimationFrame(() => {
+      scrollTranscriptToBottom("smooth");
+    });
 
-  return {
-    pageContext: handoffPageContext ?? undefined,
-    prompt: composedPrompt,
-    submitted: true,
-  };
+    return {
+      pageContext: handoffPageContext ?? undefined,
+      prompt: composedPrompt,
+      submitted: true,
+    };
+  } finally {
+    if (submissionLockRef) {
+      submissionLockRef.current = false;
+    }
+  }
 }
 
 export function useShenutePageComposerSubmit({
@@ -188,6 +220,7 @@ export function useShenutePageComposerSubmit({
   isShenuteAccessBlocked,
   language,
   noTextExtractedMessage,
+  onBeforeSendMessage,
   scrollTranscriptToBottom,
   selectedImage,
   sendMessage,
@@ -201,38 +234,73 @@ export function useShenutePageComposerSubmit({
   setShenuteAccessError,
 }: Omit<
   SubmitShenutePageComposerOptions,
-  "composeOcrPrompt" | "processImage" | "requestAnimationFrame"
+  | "abortSignal"
+  | "composeOcrPrompt"
+  | "processImage"
+  | "requestAnimationFrame"
+  | "submissionLockRef"
 >) {
-  return useCallback(
+  const submissionLockRef = useRef(false);
+  const activeAbortRef = useRef<AbortController | null>(null);
+
+  const cancelPendingOcrSubmission = useCallback(() => {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+    };
+  }, []);
+
+  const handleFormSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
 
-      await submitShenutePageComposer({
-        accessRequiredMessage,
-        clearSelectedImage,
-        closeOpenResponseDetails,
-        closeOpenUtilityDetails,
-        handoffPageContext,
-        hasPromptContent,
-        imageContextLabel,
-        inferenceProvider,
-        inputValue,
-        isComposerDisabled,
-        isShenuteAccessBlocked,
-        language,
-        noTextExtractedMessage,
-        scrollTranscriptToBottom,
-        selectedImage,
-        sendMessage,
-        setInputValue,
-        setIsAnswerStylePanelOpen,
-        setIsTranscriptAtBottom,
-        setIsUtilityChromeCollapsed,
-        setMobileUtilitySheet,
-        setOcrError,
-        setOcrPending,
-        setShenuteAccessError,
-      });
+      if (submissionLockRef.current) {
+        return;
+      }
+
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+
+      try {
+        await submitShenutePageComposer({
+          abortSignal: controller.signal,
+          accessRequiredMessage,
+          clearSelectedImage,
+          closeOpenResponseDetails,
+          closeOpenUtilityDetails,
+          handoffPageContext,
+          hasPromptContent,
+          imageContextLabel,
+          inferenceProvider,
+          inputValue,
+          isComposerDisabled,
+          isShenuteAccessBlocked,
+          language,
+          noTextExtractedMessage,
+          onBeforeSendMessage,
+          scrollTranscriptToBottom,
+          selectedImage,
+          sendMessage,
+          setInputValue,
+          setIsAnswerStylePanelOpen,
+          setIsTranscriptAtBottom,
+          setIsUtilityChromeCollapsed,
+          setMobileUtilitySheet,
+          setOcrError,
+          setOcrPending,
+          setShenuteAccessError,
+          submissionLockRef,
+        });
+      } finally {
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = null;
+        }
+      }
     },
     [
       accessRequiredMessage,
@@ -248,6 +316,7 @@ export function useShenutePageComposerSubmit({
       isShenuteAccessBlocked,
       language,
       noTextExtractedMessage,
+      onBeforeSendMessage,
       scrollTranscriptToBottom,
       selectedImage,
       sendMessage,
@@ -261,4 +330,9 @@ export function useShenutePageComposerSubmit({
       setShenuteAccessError,
     ],
   );
+
+  return {
+    cancelPendingOcrSubmission,
+    handleFormSubmit,
+  };
 }

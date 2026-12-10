@@ -9,6 +9,10 @@ import {
 } from "@/features/admin/lib/server/ragIngestionRouteResponses";
 import { requireAdminRagRouteAccess } from "@/features/admin/lib/server/ragRouteGuards";
 
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store",
+} as const;
+
 export async function handleAdminRagLogsGet(request: Request) {
   try {
     const access = await requireAdminRagRouteAccess(
@@ -16,15 +20,18 @@ export async function handleAdminRagLogsGet(request: Request) {
     );
 
     if (!access.success) {
-      return NextResponse.json(access.response.payload, access.response.init);
+      return NextResponse.json(access.response.payload, {
+        ...access.response.init,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      });
     }
 
     const parsedQuery = parseAdminRagLogsQuery(request.url);
     if (!parsedQuery.success) {
-      return NextResponse.json(
-        parsedQuery.response.payload,
-        parsedQuery.response.init,
-      );
+      return NextResponse.json(parsedQuery.response.payload, {
+        ...parsedQuery.response.init,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      });
     }
 
     const logs = getRagIngestionLogs({
@@ -37,7 +44,10 @@ export async function handleAdminRagLogsGet(request: Request) {
       logs,
     });
 
-    return NextResponse.json(response.payload, response.init);
+    return NextResponse.json(response.payload, {
+      ...response.init,
+      headers: PRIVATE_NO_STORE_HEADERS,
+    });
   } catch (error) {
     return NextResponse.json(
       {
@@ -45,7 +55,7 @@ export async function handleAdminRagLogsGet(request: Request) {
         error:
           error instanceof Error ? error.message : "Could not load RAG logs.",
       },
-      { status: 500 },
+      { headers: PRIVATE_NO_STORE_HEADERS, status: 500 },
     );
   }
 }

@@ -60,7 +60,6 @@
     "@ai-sdk/react": "^3.0.207",
     "@gradio/client": "^2.2.1",
     "@huggingface/inference": "^4.13.18",
-    "@opentelemetry/api": "^1.9.1",
     "@radix-ui/react-dialog": "^1.1.16",
     "@radix-ui/react-dropdown-menu": "^2.1.17",
     "@radix-ui/react-popover": "^1.1.16",
@@ -118,7 +117,7 @@
     }
   },
   "lint-staged": {
-    "*.{js,ts,jsx,tsx}": [
+    "*.{js,mjs,ts,mts,jsx,tsx}": [
       "eslint --max-warnings=0",
       "prettier --write"
     ],

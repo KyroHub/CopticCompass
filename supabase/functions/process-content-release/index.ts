@@ -33,6 +33,11 @@ type ReleaseDeliveryOptions = {
   supabaseUrl: string;
 };
 
+function getFallbackReleaseStatusOnFailure(release: ContentReleaseRecord) {
+  const summary = getContentReleaseDeliverySummary(release);
+  return (summary.sent_count ?? 0) > 0 ? "partially_failed" : "approved";
+}
+
 /**
  * Delivers a release through Resend Broadcasts only. Missing Segment, Topic, or
  * full-access API configuration fails closed before any direct Email API send.
@@ -46,7 +51,7 @@ async function deliverReleaseBatch(options: ReleaseDeliveryOptions) {
         "Resend Broadcast delivery requires full-access API, Segment, and Topic configuration.",
       releaseId: options.release.id,
       serviceRoleKey: options.serviceRoleKey,
-      status: "approved",
+      status: getFallbackReleaseStatusOnFailure(options.release),
       summary: getContentReleaseDeliverySummary(options.release),
       supabaseUrl: options.supabaseUrl,
     });
@@ -155,7 +160,7 @@ async function handleUnexpectedWorkerFailure(options: {
         : "The release worker failed unexpectedly.",
     releaseId: options.release.id,
     serviceRoleKey: options.serviceRoleKey,
-    status: "approved",
+    status: getFallbackReleaseStatusOnFailure(options.release),
     summary: getContentReleaseDeliverySummary(options.release),
     supabaseUrl: options.supabaseUrl,
   });

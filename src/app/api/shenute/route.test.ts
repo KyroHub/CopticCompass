@@ -100,10 +100,10 @@ async function loadShenuteRoute(options?: LoadShenuteRouteOptions) {
     searchCopticDocuments: vi.fn().mockResolvedValue([]),
     searchVocabularyByKeywords: vi.fn().mockResolvedValue([]),
   }));
-  vi.doMock("@/lib/copticTranslator", () => ({
+  vi.doMock("@/features/shenute/lib/server/copticTranslator", () => ({
     requestNMTTranslation: vi.fn().mockResolvedValue(null),
   }));
-  vi.doMock("@/lib/distillation", () => ({
+  vi.doMock("@/features/shenute/lib/server/distillation", () => ({
     formatNMTForDistillation: vi.fn(),
     recordDistillationExample: vi.fn().mockResolvedValue(undefined),
   }));

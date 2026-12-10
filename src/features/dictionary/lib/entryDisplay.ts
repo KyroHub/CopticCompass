@@ -461,21 +461,6 @@ export function getAllPluralForms(entry: EntryDisplayCandidate) {
   return collectInflectionForms(entry, "plural");
 }
 
-/**
- * Returns dialect-specific structured imperative forms for their dedicated
- * entry section.
- */
-export function getDialectImperativeForms(
-  entry: EntryDisplayCandidate,
-  dialect: DictionaryDialectCode,
-  options: { includeUnscoped?: boolean } = {},
-) {
-  return collectInflectionForms(entry, "imperative", {
-    dialect,
-    includeUnscoped: options.includeUnscoped,
-  });
-}
-
 export function getDialectPrimaryImperativeForms(
   entry: EntryDisplayCandidate,
   dialect: DictionaryDialectCode,

@@ -25,11 +25,9 @@ import {
 } from "@/features/grammar/components/GrammarLessonLearnerPanel";
 import { GrammarLessonRenderProvider } from "@/features/grammar/components/GrammarLessonRenderContext";
 import { GrammarLessonConceptSummary } from "@/features/grammar/components/GrammarLessonSemantics";
-import {
-  GrammarLessonReadingWorkspace,
-  GrammarLessonStudyWorkspace,
-} from "@/features/grammar/components/GrammarLessonWorkspace";
+import { GrammarLessonWorkspace } from "@/features/grammar/components/GrammarLessonWorkspace";
 import { getGrammarLessonAbbreviationSectionId } from "@/features/grammar/lib/grammarPresentation";
+import { resolveLessonLayoutState } from "@/features/grammar/lib/lessonLayoutState";
 import {
   useActiveLessonSectionId,
   usePersistentLessonRailState,
@@ -122,15 +120,24 @@ export function GrammarLessonPageClient({
   const isInteractiveLessonView = renderMode === "web";
   const isStudyMode =
     isInteractiveLessonView && hasSemanticSidebar && workspaceMode === "study";
-  const isStudyLayoutActive = isStudyMode && canUseStudyMode;
 
   const activeSectionId = useActiveLessonSectionId(lessonOutlineSectionIds);
   const [isLeftRailCollapsed, setIsLeftRailCollapsed] =
     usePersistentLessonRailState(lesson.id, "left", false);
   const [isRightRailCollapsed, setIsRightRailCollapsed] =
     usePersistentLessonRailState(lesson.id, "right", false);
-  const leftRailCollapsed = isStudyLayoutActive && isLeftRailCollapsed;
-  const rightRailCollapsed = isStudyLayoutActive && isRightRailCollapsed;
+  const layoutState = resolveLessonLayoutState({
+    canUseStudyMode,
+    hasSemanticSidebar,
+    isLeftRailCollapsed,
+    isRightRailCollapsed,
+    renderMode,
+    workspaceMode,
+  });
+  const leftRailCollapsed =
+    layoutState.mode === "web_study" && layoutState.isLeftRailCollapsed;
+  const rightRailCollapsed =
+    layoutState.mode === "web_study" && layoutState.isRightRailCollapsed;
   const leftRailLabels =
     language === "en"
       ? {
@@ -177,7 +184,9 @@ export function GrammarLessonPageClient({
                   isCompleted={learnerState.completedSectionIds.includes(
                     section.id,
                   )}
-                  isPending={learnerState.pendingSectionId === section.id}
+                  isPending={Boolean(
+                    learnerState.pendingSectionIds[section.id],
+                  )}
                   language={language}
                   onToggle={() => learnerState.toggleSectionComplete(section)}
                 />
@@ -190,7 +199,7 @@ export function GrammarLessonPageClient({
   const lessonNotes =
     renderMode === "web" ? (
       <GrammarLessonNotesPanel
-        errorMessage={learnerState.errorMessage}
+        errorMessage={learnerState.noteErrorMessage}
         hasUnsavedNoteChanges={learnerState.hasUnsavedNoteChanges}
         isNotePending={learnerState.isNotePending}
         language={language}
@@ -212,7 +221,7 @@ export function GrammarLessonPageClient({
   const learnerPanel =
     renderMode === "web" ? (
       <GrammarLessonLearnerPanel
-        errorMessage={learnerState.errorMessage}
+        errorMessage={learnerState.progressErrorMessage}
         isBookmarkPending={learnerState.isBookmarkPending}
         language={language}
         onToggleBookmark={learnerState.toggleBookmark}
@@ -332,47 +341,28 @@ export function GrammarLessonPageClient({
               className="mb-6 md:mb-10"
             />
 
-            {isStudyLayoutActive ? (
-              <GrammarLessonStudyWorkspace
-                activeSectionId={activeSectionId}
-                conceptSummary={conceptSummary}
-                hasSemanticSidebar={hasSemanticSidebar}
-                isLeftRailCollapsed={leftRailCollapsed}
-                isRightRailCollapsed={rightRailCollapsed}
-                learnerPanel={learnerPanel}
-                leftRailLabels={leftRailLabels}
-                lessonBottomNavigation={lessonBottomNavigation}
-                lessonDocument={lessonDocument}
-                lessonNotes={lessonNotes}
-                lessonOutlineEyebrow={lessonOutlineEyebrow}
-                lessonOutlineSections={lessonOutlineSections}
-                lessonOutlineTitle={lessonOutlineTitle}
-                navigationPanel={navigationPanel}
-                onLeftRailToggle={() =>
-                  setIsLeftRailCollapsed(!leftRailCollapsed)
-                }
-                onRightRailToggle={() =>
-                  setIsRightRailCollapsed(!rightRailCollapsed)
-                }
-                rightRailLabels={rightRailLabels}
-              />
-            ) : null}
-
-            <div className={cx(isStudyLayoutActive && "2xl:hidden")}>
-              <GrammarLessonReadingWorkspace
-                activeSectionId={activeSectionId}
-                conceptSummary={conceptSummary}
-                hasSemanticSidebar={hasSemanticSidebar}
-                learnerPanel={learnerPanel}
-                lessonBottomNavigation={lessonBottomNavigation}
-                lessonDocument={lessonDocument}
-                lessonNotes={lessonNotes}
-                lessonOutlineEyebrow={lessonOutlineEyebrow}
-                lessonOutlineSections={lessonOutlineSections}
-                lessonOutlineTitle={lessonOutlineTitle}
-                lessonToolsTitle={lessonToolsTitle}
-              />
-            </div>
+            <GrammarLessonWorkspace
+              activeSectionId={activeSectionId}
+              conceptSummary={conceptSummary}
+              layout={layoutState}
+              learnerPanel={learnerPanel}
+              leftRailLabels={leftRailLabels}
+              lessonBottomNavigation={lessonBottomNavigation}
+              lessonDocument={lessonDocument}
+              lessonNotes={lessonNotes}
+              lessonOutlineEyebrow={lessonOutlineEyebrow}
+              lessonOutlineSections={lessonOutlineSections}
+              lessonOutlineTitle={lessonOutlineTitle}
+              lessonToolsTitle={lessonToolsTitle}
+              navigationPanel={navigationPanel}
+              onLeftRailToggle={() =>
+                setIsLeftRailCollapsed(!leftRailCollapsed)
+              }
+              onRightRailToggle={() =>
+                setIsRightRailCollapsed(!rightRailCollapsed)
+              }
+              rightRailLabels={rightRailLabels}
+            />
           </div>
         </GrammarLessonRenderProvider>
       </div>

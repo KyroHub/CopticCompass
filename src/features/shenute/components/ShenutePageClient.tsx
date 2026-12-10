@@ -6,7 +6,7 @@ import {
   MessageSquarePlus,
   MoreHorizontal,
 } from "lucide-react";
-import { useCallback, useRef, useState } from "react";
+import { useCallback, useMemo, useReducer, useRef, useState } from "react";
 
 import { BreadcrumbTrail } from "@/components/BreadcrumbTrail";
 import { buttonClassName } from "@/components/Button";
@@ -16,6 +16,11 @@ import { surfacePanelClassName } from "@/components/SurfacePanel";
 import { useSpeech } from "@/features/dictionary/hooks/useSpeech";
 import type { ShenuteHandoffPageContext } from "@/features/shenute/handoff";
 import type { SavedChatSession } from "@/features/shenute/lib/client/shenuteClientApi";
+import {
+  createInitialShenuteSessionMachineState,
+  getPersistableShenuteHistoryMessages,
+  reduceShenuteSessionMachineState,
+} from "@/features/shenute/lib/shenuteSessionMachine";
 import { cx } from "@/lib/classes";
 import { getLocalizedHomePath } from "@/lib/locale";
 import { useOptionalAuthGate } from "@/lib/supabase/useOptionalAuthGate";
@@ -103,7 +108,13 @@ export default function ShenutePageClient() {
     useShenutePageCopyFallbackChrome({
       textareaRef: copyFallbackTextareaRef,
     });
-  const shenuteSessionIdRef = useRef(crypto.randomUUID());
+  const [initialSessionId] = useState(() => crypto.randomUUID());
+  const shenuteSessionIdRef = useRef(initialSessionId);
+  const [sessionMachineState, dispatchSessionMachine] = useReducer(
+    reduceShenuteSessionMachineState,
+    initialSessionId,
+    createInitialShenuteSessionMachineState,
+  );
   const {
     cameraError,
     cameraOpen,
@@ -186,9 +197,30 @@ export default function ShenutePageClient() {
     sendMessage,
     setHistoryMessages,
     status,
-    stopChatResponse,
+    stopChatResponse: stopRuntimeChatResponse,
     typedMessages,
-  } = useShenutePageChatRuntime();
+  } = useShenutePageChatRuntime(sessionMachineState.sessionId);
+
+  const stopChatResponse = useCallback(() => {
+    const cancelledAssistantId = stopRuntimeChatResponse();
+    dispatchSessionMachine({
+      assistantMessageId: cancelledAssistantId,
+      type: "ASSISTANT_TURN_CANCELLED",
+    });
+  }, [stopRuntimeChatResponse]);
+
+  const persistableMessages = useMemo(
+    () =>
+      getPersistableShenuteHistoryMessages(
+        typedMessages,
+        sessionMachineState.cancelledAssistantMessageIds,
+      ),
+    [sessionMachineState.cancelledAssistantMessageIds, typedMessages],
+  );
+  const persistableMessageSignature = useMemo(
+    () => getShenutePageMessageSignature(persistableMessages),
+    [persistableMessages],
+  );
 
   const {
     speakMixed,
@@ -223,7 +255,6 @@ export default function ShenutePageClient() {
     composerStateLabel,
     composerStateMeta,
     composerSubmitLabel,
-    currentMessageSignature,
     forceUtilityChromeExpanded,
     handoffContextLabel,
     hasPromptContent,
@@ -308,6 +339,40 @@ export default function ShenutePageClient() {
     attachmentMenuDetailsRef,
     onOpen: handleAttachmentMenuOpen,
   });
+  const { cancelPendingOcrSubmission, handleFormSubmit } =
+    useShenutePageComposerSubmit({
+      accessRequiredMessage: copy.accessRequired,
+      clearSelectedImage,
+      closeOpenResponseDetails,
+      closeOpenUtilityDetails,
+      handoffPageContext,
+      hasPromptContent,
+      imageContextLabel: copy.imageOcrContext,
+      inferenceProvider,
+      inputValue,
+      isComposerDisabled,
+      isShenuteAccessBlocked,
+      language,
+      noTextExtractedMessage: copy.noTextExtracted,
+      onBeforeSendMessage: () => {
+        dispatchSessionMachine({ type: "LOCAL_TURN_RECORDED" });
+      },
+      scrollTranscriptToBottom,
+      selectedImage,
+      sendMessage,
+      setInputValue,
+      setIsAnswerStylePanelOpen,
+      setIsTranscriptAtBottom,
+      setIsUtilityChromeCollapsed,
+      setMobileUtilitySheet,
+      setOcrError,
+      setOcrPending,
+      setShenuteAccessError,
+    });
+  const handleStopTurn = useCallback(() => {
+    cancelPendingOcrSubmission();
+    stopChatResponse();
+  }, [cancelPendingOcrSubmission, stopChatResponse]);
   const handleStopResponseFromComposer = useShenutePageStopResponse({
     closeOpenResponseDetails,
     closeOpenUtilityDetails,
@@ -315,38 +380,12 @@ export default function ShenutePageClient() {
     setIsAnswerStylePanelOpen,
     setIsUtilityChromeCollapsed,
     setMobileUtilitySheet,
-    stopChatResponse,
-  });
-  const handleFormSubmit = useShenutePageComposerSubmit({
-    accessRequiredMessage: copy.accessRequired,
-    clearSelectedImage,
-    closeOpenResponseDetails,
-    closeOpenUtilityDetails,
-    handoffPageContext,
-    hasPromptContent,
-    imageContextLabel: copy.imageOcrContext,
-    inferenceProvider,
-    inputValue,
-    isComposerDisabled,
-    isShenuteAccessBlocked,
-    language,
-    noTextExtractedMessage: copy.noTextExtracted,
-    scrollTranscriptToBottom,
-    selectedImage,
-    sendMessage,
-    setInputValue,
-    setIsAnswerStylePanelOpen,
-    setIsTranscriptAtBottom,
-    setIsUtilityChromeCollapsed,
-    setMobileUtilitySheet,
-    setOcrError,
-    setOcrPending,
-    setShenuteAccessError,
+    stopChatResponse: handleStopTurn,
   });
   const {
     handleContinueConversation,
     handleMessageInputFocus,
-    handleRegenerateMessage,
+    handleRegenerateMessage: handleRawRegenerateMessage,
     handleStarterPrompt,
     scrollToLatestMessage,
   } = useShenutePageConversationActions({
@@ -366,6 +405,16 @@ export default function ShenutePageClient() {
     shenuteAccessError,
     typedMessagesLength: typedMessages.length,
   });
+  const handleRegenerateMessage = useCallback(
+    (message: (typeof typedMessages)[number]) => {
+      dispatchSessionMachine({
+        assistantMessageId: message.id,
+        type: "ASSISTANT_TURN_REGENERATED",
+      });
+      handleRawRegenerateMessage(message);
+    },
+    [handleRawRegenerateMessage],
+  );
 
   useShenuteTextareaAutosize({
     inputValue,
@@ -376,12 +425,16 @@ export default function ShenutePageClient() {
     textareaRef: messageInputRef,
   });
 
+  const hasPersistableUnsavedChanges =
+    persistableMessages.length > 0 &&
+    persistableMessageSignature !== lastSavedMessageSignature;
+
   const { handleSaveHistory } = useShenutePageHistoryPersistence({
     autosaveStatusMessage: copy.autosaveStatus,
-    currentMessageSignature,
+    currentMessageSignature: persistableMessageSignature,
     failureMessage: copy.saveHistoryFailed,
     hasRestoredHistory,
-    hasUnsavedConversationChanges,
+    hasUnsavedConversationChanges: hasPersistableUnsavedChanges,
     isAuthenticated,
     isHistorySaving,
     isLoading,
@@ -395,8 +448,18 @@ export default function ShenutePageClient() {
     setSessions,
     setTemporaryHistoryActionStatus,
     shenuteSessionIdRef,
-    typedMessages,
+    typedMessages: persistableMessages,
   });
+  const handleSessionSynchronized = useCallback(
+    (nextSessionId: string) => {
+      cancelPendingOcrSubmission();
+      dispatchSessionMachine({
+        nextSessionId,
+        type: "NEW_CONVERSATION_STARTED",
+      });
+    },
+    [cancelPendingOcrSubmission],
+  );
   const { clearCurrentConversation, loadShenuteSession, startNewConversation } =
     useShenutePageHistoryWorkflow({
       activeSessionId,
@@ -413,12 +476,13 @@ export default function ShenutePageClient() {
         saveHistoryFailed: copy.saveHistoryFailed,
       },
       hasRestoredHistory,
-      hasUnsavedConversationChanges,
+      hasUnsavedConversationChanges: hasPersistableUnsavedChanges,
       isAuthenticated,
       isHistorySaving,
       isLoading,
       isReady,
       isSavingRef,
+      onSessionSynchronized: handleSessionSynchronized,
       resetFeedbackSubmissionState,
       resetMessageActionStates,
       scrollTranscriptToBottom,
@@ -443,7 +507,7 @@ export default function ShenutePageClient() {
       shenuteSessionIdRef,
       stopCamera,
       stopSpeech,
-      typedMessages,
+      typedMessages: persistableMessages,
     });
 
   return (

@@ -3,10 +3,33 @@ import { SurfacePanel, surfacePanelClassName } from "@/components/SurfacePanel";
 import {
   toAdminRagEmbeddingProvider,
   type AdminRagEmbeddingProvider,
-} from "@/lib/admin/ragRequestPayload";
+} from "@/features/admin/lib/ragRequestPayload";
 
 import type { AdminRagIngestionCopy } from "./adminRagIngestionCopy";
 import type { Dispatch, SetStateAction } from "react";
+
+const SUPPORTED_ADMIN_RAG_FILE_ACCEPT = [
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+  "text/plain",
+  "text/markdown",
+  "text/csv",
+  "application/json",
+  "text/xml",
+  "text/html",
+  "image/*",
+  ".docx",
+  ".txt",
+  ".md",
+  ".markdown",
+  ".csv",
+  ".tsv",
+  ".json",
+  ".xml",
+  ".html",
+  ".htm",
+  ".yaml",
+  ".yml",
+].join(",");
 
 export function AdminRagIngestionControls({
   bulkJsonPending,
@@ -23,6 +46,8 @@ export function AdminRagIngestionControls({
   isPending: boolean;
   setEmbeddingProvider: Dispatch<SetStateAction<AdminRagEmbeddingProvider>>;
 }) {
+  const anyRunPending = isPending || bulkJsonPending;
+
   return (
     <SurfacePanel rounded="lg" variant="subtle" shadow="soft" className="p-5">
       <div className="grid gap-4 md:grid-cols-2">
@@ -45,7 +70,7 @@ export function AdminRagIngestionControls({
           <input
             name="file"
             type="file"
-            accept="application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document,text/plain,text/markdown,text/csv,application/json,text/xml,text/html,image/*,.pdf,.docx,.txt,.md,.markdown,.csv,.tsv,.json,.xml,.html,.htm,.yaml,.yml"
+            accept={SUPPORTED_ADMIN_RAG_FILE_ACCEPT}
             required
             className="input-base h-auto py-2 text-sm file:mr-4 file:rounded-lg file:border-0 file:bg-accent-soft file:px-3 file:py-2 file:text-sm file:font-semibold file:text-accent-strong"
           />
@@ -53,34 +78,20 @@ export function AdminRagIngestionControls({
       </div>
 
       <div className="mt-5 grid gap-3 lg:grid-cols-[minmax(0,1fr)_minmax(14rem,18rem)]">
-        <div className="grid gap-2 sm:grid-cols-2">
-          <label
-            className={surfacePanelClassName({
-              shadow: "soft",
-              className: "checkbox-row",
-            })}
-          >
-            <input
-              name="enable_ocr"
-              type="checkbox"
-              defaultChecked
-              className="checkbox-base"
-            />
-            <span className="text-sm leading-6 text-muted">{copy.runOcr}</span>
-          </label>
-
-          <label
-            className={surfacePanelClassName({
-              shadow: "soft",
-              className: "checkbox-row",
-            })}
-          >
-            <input name="force_ocr" type="checkbox" className="checkbox-base" />
-            <span className="text-sm leading-6 text-muted">
-              {copy.forceOcr}
-            </span>
-          </label>
-        </div>
+        <label
+          className={surfacePanelClassName({
+            shadow: "soft",
+            className: "checkbox-row",
+          })}
+        >
+          <input
+            name="enable_ocr"
+            type="checkbox"
+            defaultChecked
+            className="checkbox-base"
+          />
+          <span className="text-sm leading-6 text-muted">{copy.runOcr}</span>
+        </label>
 
         <label className="flex flex-col gap-2 text-sm text-muted">
           <span className="font-semibold text-ink">
@@ -106,14 +117,14 @@ export function AdminRagIngestionControls({
       <div className="mt-5 flex flex-wrap items-center gap-3">
         <button
           type="submit"
-          disabled={isPending}
+          disabled={anyRunPending}
           className={buttonClassName({ className: "px-6" })}
         >
           {isPending ? copy.fileIngesting : copy.fileIngest}
         </button>
         <button
           type="button"
-          disabled={bulkJsonPending}
+          disabled={anyRunPending}
           onClick={() => {
             void handleIngestJsonSources();
           }}

@@ -130,11 +130,9 @@ async function loadContactModule(options?: {
       () => options?.hasRateLimitProtection ?? true,
     ),
   }));
-  vi.doMock("@/lib/supabase/config", () => ({
-    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
-  }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
+    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
   }));
   vi.doMock("@/features/communications/lib/server/optInRequests", () => ({
     buildAudienceOptInConfirmationUrl: buildAudienceOptInConfirmationUrlMock,
@@ -376,7 +374,7 @@ describe("contact action", () => {
       sendContactEmail(null, createContactFormData()),
     ).resolves.toEqual({
       success: true,
-      message: "Message sent successfully. I'll reply soon!",
+      message: "Message sent successfully. We'll reply soon.",
     });
 
     expect(insertMock).toHaveBeenCalledOnce();
@@ -403,7 +401,7 @@ describe("contact action", () => {
     ).resolves.toEqual({
       success: true,
       message:
-        "Message sent successfully, but I could not send the update confirmation email just now.",
+        "Message sent successfully, but we could not send the update confirmation email just now.",
     });
 
     expect(queueLoggedNotificationEmailMock).toHaveBeenCalledTimes(2);

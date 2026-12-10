@@ -63,6 +63,7 @@ function formatAdminAudienceDate(
   return new Date(value).toLocaleString(language === "nl" ? "nl-BE" : "en-US", {
     dateStyle: "medium",
     timeStyle: "short",
+    timeZone: "UTC",
   });
 }
 

@@ -260,8 +260,55 @@ describe("OCR proxy route", () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get("x-ocr-proxy")).toBe("coptic-compass");
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
     expect(response.headers.get("content-type")).toContain("application/json");
     await expect(response.json()).resolves.toEqual({ text: "ⲡⲉ" });
+  });
+
+  it("neutralizes upstream text/html responses to non-executable plain text", async () => {
+    const { fetchMock, POST } = await loadOcrRoute();
+    fetchMock.mockResolvedValueOnce(
+      new Response("<script>alert(1)</script>", {
+        headers: {
+          "content-type": "text/html; charset=utf-8",
+        },
+        status: 200,
+      }),
+    );
+
+    const response = await POST(createOcrUploadRequest());
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(
+      "text/plain; charset=utf-8",
+    );
+    expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+    expect(response.headers.get("content-security-policy")).toBe(
+      "default-src 'none'; sandbox",
+    );
+    expect(response.headers.get("cache-control")).toBe("no-store");
+  });
+
+  it("rejects unsupported executable or SVG uploads before proxying upstream", async () => {
+    const { fetchMock, POST } = await loadOcrRoute();
+
+    const response = await POST(
+      createOcrUploadRequest({
+        file: new File(["<svg onload=alert(1)>"], "payload.svg", {
+          type: "image/svg+xml",
+        }),
+      }),
+    );
+    const payload = await response.json();
+
+    expect(response.status).toBe(400);
+    expect(payload).toEqual({
+      success: false,
+      code: "validation_failed",
+      error: "Please choose a readable image and try again.",
+    });
+    expect(fetchMock).not.toHaveBeenCalled();
   });
 
   it("does not forward unexpected OCR query params or text fields upstream", async () => {

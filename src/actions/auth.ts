@@ -3,11 +3,14 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
+import { getDashboardPath } from "@/lib/locale";
 import {
   consumeRateLimit,
   getClientRateLimitIdentifier,
+  getSensitiveRateLimitIdentifier,
   hasAvailableRateLimitProtection,
 } from "@/lib/rateLimit";
+import { resolveSafeRedirectPath } from "@/lib/safeRedirect";
 import { revalidateDashboardPaths } from "@/lib/server/revalidation";
 import { getSiteUrl } from "@/lib/site";
 import {
@@ -17,26 +20,122 @@ import {
 } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 import {
+  getFormLanguage,
   getFormString,
   hasLengthInRange,
   isValidEmail,
   normalizeWhitespace,
 } from "@/lib/validation";
+import type { Language } from "@/types/i18n";
 
-/**
- * Accepts only same-origin path redirects from form submissions and falls back
- * to the dashboard when the target is missing or unsafe.
- */
-function getSafeRedirectTarget(value: FormDataEntryValue | null) {
-  if (
-    typeof value !== "string" ||
-    !value.startsWith("/") ||
-    value.startsWith("//")
-  ) {
+function getDefaultDashboardRedirect(formData?: FormData) {
+  if (!(formData instanceof FormData)) {
     return "/dashboard";
   }
 
-  return value;
+  return getFormLanguage(formData) === "nl"
+    ? getDashboardPath("nl")
+    : "/dashboard";
+}
+
+/**
+ * Accepts only same-origin path redirects from form submissions and falls back
+ * to the localized dashboard when the target is missing or unsafe.
+ */
+function getSafeRedirectTarget(
+  value: FormDataEntryValue | null,
+  formData?: FormData,
+) {
+  return resolveSafeRedirectPath(value, getDefaultDashboardRedirect(formData));
+}
+
+type AuthRateLimitCheckResult = "allowed" | "rate-limited" | "unavailable";
+
+async function consumeClientAuthRateLimit(options: {
+  limit: number;
+  namespace: string;
+  windowMs: number;
+}): Promise<AuthRateLimitCheckResult> {
+  try {
+    const clientIdentifier = await getClientRateLimitIdentifier();
+    const clientLimit = await consumeRateLimit({
+      identifier: clientIdentifier,
+      limit: options.limit,
+      namespace: options.namespace,
+      windowMs: options.windowMs,
+    });
+
+    return clientLimit.ok ? "allowed" : "rate-limited";
+  } catch (error) {
+    console.error(
+      `Auth rate-limit check failed (${options.namespace}):`,
+      error,
+    );
+    return "unavailable";
+  }
+}
+
+async function runSupabaseAuthCall<T>(
+  context: string,
+  operation: (supabase: Awaited<ReturnType<typeof createClient>>) => Promise<T>,
+): Promise<{ ok: true; value: T } | { ok: false }> {
+  try {
+    const supabase = await createClient();
+    return { ok: true, value: await operation(supabase) };
+  } catch (error) {
+    console.error(`Supabase ${context} transport failed:`, error);
+    return { ok: false };
+  }
+}
+
+function assertAuthEnvironmentAndRateLimit(options: {
+  rateLimitResult: AuthRateLimitCheckResult;
+  rateLimitedPath: string;
+  redirectTo?: string;
+}) {
+  if (options.rateLimitResult === "unavailable") {
+    redirect(getAuthUnavailableLoginPath(options.redirectTo));
+  }
+
+  if (options.rateLimitResult === "rate-limited") {
+    redirect(options.rateLimitedPath);
+  }
+}
+
+async function consumeAuthAttemptRateLimits(options: {
+  email: string;
+  limit: number;
+  namespace: string;
+  windowMs: number;
+}): Promise<AuthRateLimitCheckResult> {
+  try {
+    const clientIdentifier = await getClientRateLimitIdentifier();
+    const clientLimit = await consumeRateLimit({
+      identifier: clientIdentifier,
+      limit: options.limit,
+      namespace: options.namespace,
+      windowMs: options.windowMs,
+    });
+
+    if (!clientLimit.ok) {
+      return "rate-limited";
+    }
+
+    const emailLimit = await consumeRateLimit({
+      identifier: getSensitiveRateLimitIdentifier(options.email),
+      limit: options.limit,
+      namespace: `${options.namespace}:email`,
+      windowMs: options.windowMs,
+    });
+
+    return emailLimit.ok ? "allowed" : "rate-limited";
+  } catch (error) {
+    console.error(
+      `Auth rate-limit check failed (${options.namespace}):`,
+      error,
+    );
+    return "unavailable";
+  }
 }
 
 /**
@@ -79,18 +178,51 @@ type DashboardPasswordUpdateState =
       error: string;
     };
 
+const PASSWORD_UPDATE_COPY: Record<
+  Language,
+  {
+    authUnavailable: string;
+    invalidInput: string;
+    mismatch: string;
+    notAuthenticated: string;
+    rateLimited: string;
+    updateError: string;
+  }
+> = {
+  en: {
+    authUnavailable: "Authentication is currently unavailable.",
+    invalidInput: "Password must be at least 8 characters long.",
+    mismatch: "Passwords do not match.",
+    notAuthenticated: "You must be logged in to update your password.",
+    rateLimited: "Too many attempts. Please wait a bit before trying again.",
+    updateError:
+      "Could not update your password. The current session may have expired.",
+  },
+  nl: {
+    authUnavailable: "Authenticatie is momenteel niet beschikbaar.",
+    invalidInput: "Het wachtwoord moet minimaal 8 tekens bevatten.",
+    mismatch: "De wachtwoorden komen niet overeen.",
+    notAuthenticated: "U moet ingelogd zijn om uw wachtwoord bij te werken.",
+    rateLimited: "Te veel pogingen. Wacht even en probeer het opnieuw.",
+    updateError:
+      "Uw wachtwoord kon niet worden bijgewerkt. Uw huidige sessie is mogelijk verlopen.",
+  },
+};
+
 /**
  * Updates the currently authenticated user's password after validating input
  * and enforcing the shared password-update rate limit.
  */
 async function updatePasswordWithResult(
   password: string,
+  language: Language = "en",
 ): Promise<PasswordUpdateResult> {
-  if (!hasSupabaseRuntimeEnv()) {
+  const copy = PASSWORD_UPDATE_COPY[language];
+  if (!hasSupabaseRuntimeEnv() || !hasAvailableRateLimitProtection()) {
     return {
       success: false,
       code: "auth-unavailable",
-      message: "Authentication is currently unavailable.",
+      message: copy.authUnavailable,
     };
   }
 
@@ -98,55 +230,68 @@ async function updatePasswordWithResult(
     return {
       success: false,
       code: "invalid-input",
-      message: "Password must be at least 8 characters long.",
+      message: copy.invalidInput,
     };
   }
 
-  if (!hasAvailableRateLimitProtection()) {
-    return {
-      success: false,
-      code: "auth-unavailable",
-      message: "Authentication is currently unavailable.",
-    };
-  }
-
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const updateRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const updateRateLimit = await consumeClientAuthRateLimit({
     limit: 5,
     namespace: "auth:update",
     windowMs: 60 * 60 * 1000,
   });
 
-  if (!updateRateLimit.ok) {
+  if (updateRateLimit === "unavailable") {
+    return {
+      success: false,
+      code: "auth-unavailable",
+      message: copy.authUnavailable,
+    };
+  }
+
+  if (updateRateLimit === "rate-limited") {
     return {
       success: false,
       code: "rate-limited",
-      message: "Too many attempts. Please wait a bit before trying again.",
+      message: copy.rateLimited,
     };
   }
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
+  const authCall = await runSupabaseAuthCall(
+    "password-update",
+    async (supabase) => {
+      const {
+        data: { user },
+      } = await supabase.auth.getUser();
+      if (!user) {
+        return "not-authenticated" as const;
+      }
 
-  if (!user) {
+      const { error } = await supabase.auth.updateUser({ password });
+      return error ? ("update-error" as const) : ("updated" as const);
+    },
+  );
+
+  if (!authCall.ok) {
+    return {
+      success: false,
+      code: "auth-unavailable",
+      message: copy.authUnavailable,
+    };
+  }
+
+  if (authCall.value === "not-authenticated") {
     return {
       success: false,
       code: "not-authenticated",
-      message: "You must be logged in to update your password.",
+      message: copy.notAuthenticated,
     };
   }
 
-  const { error } = await supabase.auth.updateUser({ password });
-
-  if (error) {
+  if (authCall.value === "update-error") {
     return {
       success: false,
       code: "update-error",
-      message:
-        "Could not update your password. The current session may have expired.",
+      message: copy.updateError,
     };
   }
 
@@ -160,7 +305,10 @@ async function updatePasswordWithResult(
  * redirecting to either the requested page or a login-state error.
  */
 export async function login(formData: FormData): Promise<void> {
-  const redirectTo = getSafeRedirectTarget(formData.get("redirectTo"));
+  const redirectTo = getSafeRedirectTarget(
+    formData.get("redirectTo"),
+    formData,
+  );
   const email = getNormalizedEmail(formData);
   const password = getPassword(formData);
 
@@ -181,29 +329,42 @@ export async function login(formData: FormData): Promise<void> {
     redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const loginRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const loginRateLimit = await consumeAuthAttemptRateLimits({
+    email,
     limit: 5,
     namespace: "auth:login",
     windowMs: 10 * 60 * 1000,
   });
 
-  if (!loginRateLimit.ok) {
+  if (loginRateLimit === "unavailable") {
+    redirect(getAuthUnavailableLoginPath(redirectTo));
+  }
+
+  if (loginRateLimit === "rate-limited") {
     redirect(
       `/login?state=login-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
     );
   }
 
-  const supabase = await createClient();
-  const data = {
-    email,
-    password,
-  };
+  let signInError: unknown = null;
+  let transportFailed = false;
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
+    signInError = error;
+  } catch (error) {
+    console.error("Supabase login transport failed:", error);
+    transportFailed = true;
+  }
 
-  const { error } = await supabase.auth.signInWithPassword(data);
+  if (transportFailed) {
+    redirect(getAuthUnavailableLoginPath(redirectTo));
+  }
 
-  if (error) {
+  if (signInError) {
     redirect(
       `/login?state=login-error&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
     );
@@ -218,7 +379,10 @@ export async function login(formData: FormData): Promise<void> {
  * flow or directly to the requested app page when Supabase returns a session.
  */
 export async function signup(formData: FormData): Promise<void> {
-  const redirectTo = getSafeRedirectTarget(formData.get("redirectTo"));
+  const redirectTo = getSafeRedirectTarget(
+    formData.get("redirectTo"),
+    formData,
+  );
 
   if (!hasSupabaseRuntimeEnv()) {
     redirect(getAuthUnavailableLoginPath(redirectTo));
@@ -244,36 +408,39 @@ export async function signup(formData: FormData): Promise<void> {
     redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const signupRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const signupRateLimit = await consumeAuthAttemptRateLimits({
+    email,
     limit: 3,
     namespace: "auth:signup",
     windowMs: 60 * 60 * 1000,
   });
-
-  if (!signupRateLimit.ok) {
-    redirect(
-      `/login?state=signup-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
-    );
-  }
-
-  const supabase = await createClient();
-  const { data, error } = await supabase.auth.signUp({
-    email,
-    password,
-    options: {
-      emailRedirectTo: loginUrl.toString(),
-    },
+  assertAuthEnvironmentAndRateLimit({
+    rateLimitResult: signupRateLimit,
+    rateLimitedPath: `/login?state=signup-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
+    redirectTo,
   });
 
-  if (error) {
+  const signUpCall = await runSupabaseAuthCall("signup", (supabase) =>
+    supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        emailRedirectTo: loginUrl.toString(),
+      },
+    }),
+  );
+
+  if (!signUpCall.ok) {
+    redirect(getAuthUnavailableLoginPath(redirectTo));
+  }
+
+  if (signUpCall.value.error) {
     redirect(
       `/login?state=signup-error&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
     );
   }
 
-  if (!data.session) {
+  if (!signUpCall.value.data.session) {
     redirect(
       `/login?state=signup-check-email&messageType=success&redirect_to=${encodeURIComponent(redirectTo)}`,
     );
@@ -290,15 +457,19 @@ export async function signup(formData: FormData): Promise<void> {
 export async function logout(formData?: FormData): Promise<void> {
   const redirectTo =
     formData instanceof FormData
-      ? getSafeRedirectTarget(formData.get("redirectTo"))
+      ? getSafeRedirectTarget(formData.get("redirectTo"), formData)
       : "/dashboard";
 
   if (!hasSupabaseRuntimeEnv()) {
     redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  const supabase = await createClient();
-  await supabase.auth.signOut();
+  try {
+    const supabase = await createClient();
+    await supabase.auth.signOut();
+  } catch (error) {
+    console.error("Supabase sign-out transport failed:", error);
+  }
   revalidatePath("/", "layout");
   redirect(getLoginPath(redirectTo));
 }
@@ -321,26 +492,40 @@ export async function resetPassword(formData: FormData): Promise<void> {
     redirect(getAuthUnavailableLoginPath());
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const resetRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
+  const resetRateLimit = await consumeAuthAttemptRateLimits({
+    email,
     limit: 3,
     namespace: "auth:reset",
     windowMs: 60 * 60 * 1000,
   });
 
-  if (!resetRateLimit.ok) {
+  if (resetRateLimit === "unavailable") {
+    redirect(getAuthUnavailableLoginPath());
+  }
+
+  if (resetRateLimit === "rate-limited") {
     redirect("/forgot-password?state=forgot-rate-limited&messageType=error");
   }
 
-  const supabase = await createClient();
   const baseUrl = getTrustedAuthBaseUrl();
+  let resetError: unknown = null;
+  let transportFailed = false;
+  try {
+    const supabase = await createClient();
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: `${baseUrl}/auth/callback?next=/update-password`,
+    });
+    resetError = error;
+  } catch (error) {
+    console.error("Supabase reset-password transport failed:", error);
+    transportFailed = true;
+  }
 
-  const { error } = await supabase.auth.resetPasswordForEmail(email, {
-    redirectTo: `${baseUrl}/auth/callback?next=/update-password`,
-  });
+  if (transportFailed) {
+    redirect(getAuthUnavailableLoginPath());
+  }
 
-  if (error) {
+  if (resetError) {
     redirect("/forgot-password?state=forgot-error&messageType=error");
   }
 
@@ -352,8 +537,9 @@ export async function resetPassword(formData: FormData): Promise<void> {
  * each failure state to the corresponding redirect message.
  */
 export async function updatePassword(formData: FormData): Promise<void> {
+  const language = getFormLanguage(formData);
   const password = getPassword(formData);
-  const result = await updatePasswordWithResult(password);
+  const result = await updatePasswordWithResult(password, language);
 
   if (!result.success) {
     if (result.code === "auth-unavailable") {
@@ -375,7 +561,7 @@ export async function updatePassword(formData: FormData): Promise<void> {
     redirect("/update-password?state=update-error&messageType=error");
   }
 
-  redirect("/dashboard");
+  redirect(getDefaultDashboardRedirect(formData));
 }
 
 /**
@@ -385,17 +571,18 @@ export async function updatePassword(formData: FormData): Promise<void> {
 export async function updatePasswordFromDashboard(
   formData: FormData,
 ): Promise<DashboardPasswordUpdateState> {
+  const language = getFormLanguage(formData);
   const password = getPassword(formData);
   const confirmPassword = getFormString(formData, "confirm_password");
 
   if (password !== confirmPassword) {
     return {
       success: false,
-      error: "Passwords do not match.",
+      error: PASSWORD_UPDATE_COPY[language].mismatch,
     };
   }
 
-  const result = await updatePasswordWithResult(password);
+  const result = await updatePasswordWithResult(password, language);
 
   if (!result.success) {
     return {
@@ -412,34 +599,42 @@ export async function updatePasswordFromDashboard(
  * provider authorization URL returned by Supabase.
  */
 export async function signInWithGoogle(formData: FormData): Promise<void> {
-  const redirectTo = getSafeRedirectTarget(formData.get("redirectTo"));
+  const redirectTo = getSafeRedirectTarget(
+    formData.get("redirectTo"),
+    formData,
+  );
 
-  if (!hasSupabaseRuntimeEnv()) {
+  if (!hasSupabaseRuntimeEnv() || !hasAvailableRateLimitProtection()) {
     redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  if (!hasAvailableRateLimitProtection()) {
-    redirect(getAuthUnavailableLoginPath(redirectTo));
-  }
-
-  const supabase = await createClient();
-  const baseUrl = getTrustedAuthBaseUrl();
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
-    },
+  const oauthRateLimit = await consumeClientAuthRateLimit({
+    limit: 10,
+    namespace: "auth:oauth",
+    windowMs: 10 * 60 * 1000,
+  });
+  assertAuthEnvironmentAndRateLimit({
+    rateLimitResult: oauthRateLimit,
+    rateLimitedPath: `/login?state=login-rate-limited&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
+    redirectTo,
   });
 
-  if (error) {
-    redirect(
-      `/login?state=login-error&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`,
-    );
+  const baseUrl = getTrustedAuthBaseUrl();
+  const oauthCall = await runSupabaseAuthCall("OAuth", (supabase) =>
+    supabase.auth.signInWithOAuth({
+      provider: "google",
+      options: {
+        redirectTo: `${baseUrl}/auth/callback?next=${encodeURIComponent(redirectTo)}`,
+      },
+    }),
+  );
+
+  if (!oauthCall.ok) {
+    redirect(getAuthUnavailableLoginPath(redirectTo));
   }
 
-  if (data?.url) {
-    redirect(data.url);
+  if (!oauthCall.value.error && oauthCall.value.data?.url) {
+    redirect(oauthCall.value.data.url);
   }
 
   redirect(

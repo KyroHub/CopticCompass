@@ -14,6 +14,30 @@ import {
   hasSupabaseRuntimeEnv,
 } from "@/lib/supabase/config";
 import { getFormLanguage } from "@/lib/validation";
+import type { Language } from "@/types/i18n";
+
+const PROFILE_ACTION_COPY: Record<
+  Language,
+  {
+    fullNameTooLong: string;
+    invalidAvatarUrl: string;
+    invalidFullName: string;
+    unauthenticated: string;
+  }
+> = {
+  en: {
+    fullNameTooLong: `Full name must be ${MAX_PROFILE_FULL_NAME_LENGTH} characters or fewer.`,
+    invalidAvatarUrl: "Avatar URL is invalid.",
+    invalidFullName: "Full name is invalid.",
+    unauthenticated: "You must be logged in.",
+  },
+  nl: {
+    fullNameTooLong: `Volledige naam mag maximaal ${MAX_PROFILE_FULL_NAME_LENGTH} tekens bevatten.`,
+    invalidAvatarUrl: "Avatar-URL is ongeldig.",
+    invalidFullName: "Volledige naam is ongeldig.",
+    unauthenticated: "U moet ingelogd zijn.",
+  },
+};
 
 type ProfileUpdateState =
   | { success: true }
@@ -53,22 +77,24 @@ function resolveSupabaseStorageOrigin() {
  */
 function parseProfileUpdateFields(options: {
   formData: FormData;
+  language: Language;
   storageOrigin: string;
   userId: string;
 }): ProfileUpdateFieldsResult {
+  const copy = PROFILE_ACTION_COPY[options.language];
   const rawFullName = options.formData.get("full_name");
   const rawAvatarUrl = options.formData.get("avatar_url");
 
   let fullName: string | null | undefined;
   if (rawFullName !== null) {
     if (typeof rawFullName !== "string") {
-      return { error: "Full name is invalid." };
+      return { error: copy.invalidFullName };
     }
 
     fullName = normalizeProfileFullName(rawFullName);
     if (!isValidProfileFullName(fullName)) {
       return {
-        error: `Full name must be ${MAX_PROFILE_FULL_NAME_LENGTH} characters or fewer.`,
+        error: copy.fullNameTooLong,
       };
     }
   }
@@ -76,7 +102,7 @@ function parseProfileUpdateFields(options: {
   let avatarUrl: string | null | undefined;
   if (rawAvatarUrl !== null) {
     if (typeof rawAvatarUrl !== "string") {
-      return { error: "Avatar URL is invalid." };
+      return { error: copy.invalidAvatarUrl };
     }
 
     const trimmedAvatarUrl = rawAvatarUrl.trim();
@@ -89,7 +115,7 @@ function parseProfileUpdateFields(options: {
         userId: options.userId,
       })
     ) {
-      return { error: "Avatar URL is invalid." };
+      return { error: copy.invalidAvatarUrl };
     } else {
       avatarUrl = trimmedAvatarUrl;
     }
@@ -129,11 +155,15 @@ export async function updateProfile(
 
   const authContext = await getAuthenticatedServerContext();
   if (!authContext) {
-    return { success: false, error: "You must be logged in." };
+    return {
+      success: false,
+      error: PROFILE_ACTION_COPY[language].unauthenticated,
+    };
   }
   const { supabase, user } = authContext;
   const parseResult = parseProfileUpdateFields({
     formData,
+    language,
     storageOrigin,
     userId: user.id,
   });

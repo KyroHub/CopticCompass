@@ -5,7 +5,7 @@ import {
   getAdminRagEmbeddingProviderLabel,
   type AdminRagBulkJsonIngestionResponse,
   type AdminRagBulkJsonResult,
-} from "@/lib/admin/ragDashboard";
+} from "@/features/admin/lib/ragDashboard";
 import type { Language } from "@/types/i18n";
 
 import type { AdminRagIngestionCopy } from "./adminRagIngestionCopy";

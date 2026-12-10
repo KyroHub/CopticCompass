@@ -8,10 +8,13 @@ import {
 } from "./shenuteOcrPrompt";
 
 describe("Shenute OCR prompt helpers", () => {
-  it("normalizes OCR text with the configured character limit", () => {
+  it("normalizes OCR text with Bohairic Ⳳ/ⳳ folding while preserving Sahidic supralinear strokes", () => {
     expect(normalizeShenuteOcrText("  Alpha\n\n\tBeta   Gamma  ", 12)).toBe(
       "Alpha Beta G",
     );
+    expect(
+      normalizeShenuteOcrText("  \u03e6ⲉⲛ   \u03e7ⲉⲛ  Ϩⲛ̄ ⲡⲣ̄ⲣⲟ  ", 80),
+    ).toBe("Ⳳⲉⲛ ⳳⲉⲛ Ϩⲛ̄ ⲡⲣ̄ⲣⲟ");
   });
 
   it("builds the image prompt while dropping empty parts", () => {
@@ -49,6 +52,30 @@ describe("Shenute OCR prompt helpers", () => {
     });
     expect(processImage).toHaveBeenCalledTimes(1);
     expect(uploadedFormData[0]?.get("file")).toBe(image);
+  });
+
+  it("returns cancelled: true without an error banner when aborted mid-OCR", async () => {
+    const image = new File(["fake"], "folio.png", { type: "image/png" });
+    const controller = new AbortController();
+    const processImage = vi.fn<ProcessShenuteOcrImage>(async () => {
+      controller.abort();
+      return "Late OCR output";
+    });
+
+    await expect(
+      composeShenuteOcrPrompt({
+        abortSignal: controller.signal,
+        basePrompt: "Explain this",
+        image,
+        imageContextLabel: "[Image OCR Context]",
+        language: "en",
+        maxOcrCharacters: 8000,
+        processImage,
+      }),
+    ).resolves.toEqual({
+      cancelled: true,
+      success: false,
+    });
   });
 
   it("returns localized public OCR errors", async () => {

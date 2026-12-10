@@ -1,10 +1,7 @@
 import "server-only";
 
 import { generateTextEmbeddings } from "@/lib/ai/embeddings";
-import {
-  DEFAULT_RAG_VECTOR_DIMENSIONS,
-  getRagVectorRuntimeConfig,
-} from "@/lib/ai/ragRuntimeConfig";
+import { getRagVectorRuntimeConfig } from "@/lib/ai/ragRuntimeConfig";
 import {
   matchCopticDocuments,
   searchCopticVocabularyDocumentsByContentFilters,
@@ -16,8 +13,10 @@ import {
   normalizeEmbeddingDimensions,
 } from "@/lib/vector";
 
-const { geminiEmbeddingOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION } =
-  getRagVectorRuntimeConfig(process.env);
+const {
+  geminiEmbeddingOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION,
+  vectorDimensions: RAG_VECTOR_DIMENSIONS,
+} = getRagVectorRuntimeConfig(process.env);
 
 const embeddingFailureMessages = {
   gemini: "Gemini embedding failed",
@@ -32,9 +31,10 @@ const embeddingFailureMessages = {
 async function generateQueryEmbedding(
   provider: "hf" | "gemini" | "openrouter",
   query: string,
-): Promise<number[]> {
-  const { embeddings } = await generateTextEmbeddings({
+): Promise<{ embedding: number[]; model: string }> {
+  const { embeddings, model } = await generateTextEmbeddings({
     provider,
+    taskType: "RETRIEVAL_QUERY",
     values: [query],
     geminiOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION,
   });
@@ -43,11 +43,39 @@ async function generateQueryEmbedding(
     throw new Error(embeddingFailureMessages[provider]);
   }
 
-  return embedding;
+  return { embedding, model };
 }
 
 function sanitizeKeywordForIlike(keyword: string): string {
   return keyword.replace(/[^\p{L}\p{N}\s-]/gu, "").trim();
+}
+
+const MIN_RAG_MATCH_COUNT = 1;
+const MAX_RAG_MATCH_COUNT = 20;
+const MAX_RAG_QUERY_LENGTH = 8_000;
+const MAX_RAG_KEYWORDS = 16;
+
+function clampMatchCount(matchCount: number): number {
+  if (!Number.isFinite(matchCount)) {
+    return 5;
+  }
+
+  return Math.min(
+    MAX_RAG_MATCH_COUNT,
+    Math.max(MIN_RAG_MATCH_COUNT, Math.trunc(matchCount)),
+  );
+}
+
+function isCompatibleWithEmbeddingModel(
+  doc: CopticDocumentMatch,
+  expectedModel: string,
+): boolean {
+  const rawModel = doc.metadata?.embeddingModel;
+  if (typeof rawModel !== "string" || rawModel.trim().length === 0) {
+    return true;
+  }
+
+  return rawModel.trim() === expectedModel;
 }
 
 /**
@@ -60,26 +88,69 @@ export async function searchCopticDocuments(
   metadataFilter: Record<string, unknown> = {},
   provider: "hf" | "gemini" | "openrouter" = "hf",
 ): Promise<CopticDocumentMatch[]> {
-  const rawEmbedding = await generateQueryEmbedding(provider, query);
+  if (typeof query !== "string") {
+    return [];
+  }
+
+  const boundedQuery = query.trim().slice(0, MAX_RAG_QUERY_LENGTH);
+  if (!boundedQuery) {
+    return [];
+  }
+
+  const boundedMatchCount = clampMatchCount(matchCount);
+  const { embedding: rawEmbedding, model: embeddingModel } =
+    await generateQueryEmbedding(provider, boundedQuery);
 
   const queryEmbedding = normalizeEmbeddingDimensions(
     rawEmbedding,
-    DEFAULT_RAG_VECTOR_DIMENSIONS,
+    RAG_VECTOR_DIMENSIONS,
   );
+  const safeMetadataFilter =
+    typeof metadataFilter === "object" &&
+    metadataFilter !== null &&
+    !Array.isArray(metadataFilter)
+      ? metadataFilter
+      : {};
+  const hasCallerEmbeddingModel = "embeddingModel" in safeMetadataFilter;
+  const effectiveMetadataFilter = hasCallerEmbeddingModel
+    ? safeMetadataFilter
+    : { ...safeMetadataFilter, embeddingModel };
+  const queryEmbeddingLiteral = createVectorLiteral(queryEmbedding);
 
   const supabase = createServiceRoleClient();
   const { data, error } = await matchCopticDocuments(supabase, {
-    query_embedding: createVectorLiteral(queryEmbedding),
-    query_text: query,
-    match_count: matchCount,
-    filter_metadata: metadataFilter,
+    query_embedding: queryEmbeddingLiteral,
+    query_text: boundedQuery,
+    match_count: boundedMatchCount,
+    filter_metadata: effectiveMetadataFilter,
   });
 
   if (error) {
     throw new Error(`Vector search failed: ${error.message}`);
   }
 
-  return data ?? [];
+  if ((data?.length ?? 0) > 0 || hasCallerEmbeddingModel) {
+    return data ?? [];
+  }
+
+  // Compatibility fallback when querying a database that has not yet applied
+  // the legacy-exempt `embeddingModel` RPC clause: retry without the model key
+  // and keep untagged legacy chunks while excluding incompatible model spaces.
+  const { data: fallbackData, error: fallbackError } =
+    await matchCopticDocuments(supabase, {
+      query_embedding: queryEmbeddingLiteral,
+      query_text: boundedQuery,
+      match_count: boundedMatchCount,
+      filter_metadata: safeMetadataFilter,
+    });
+
+  if (fallbackError) {
+    throw new Error(`Vector search failed: ${fallbackError.message}`);
+  }
+
+  return (fallbackData ?? []).filter((doc) =>
+    isCompatibleWithEmbeddingModel(doc, embeddingModel),
+  );
 }
 
 /**
@@ -89,11 +160,13 @@ export async function searchCopticDocuments(
 export async function searchVocabularyByKeywords(
   keywords: string[],
 ): Promise<CopticDocumentMatch[]> {
-  if (!keywords || keywords.length === 0) {
+  if (!Array.isArray(keywords) || keywords.length === 0) {
     return [];
   }
 
   const sanitizedKeywords = keywords
+    .filter((keyword): keyword is string => typeof keyword === "string")
+    .slice(0, MAX_RAG_KEYWORDS)
     .map((keyword) => sanitizeKeywordForIlike(keyword))
     .filter(Boolean);
   if (sanitizedKeywords.length === 0) {

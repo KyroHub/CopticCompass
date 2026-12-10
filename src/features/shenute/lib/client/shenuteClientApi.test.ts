@@ -81,6 +81,34 @@ describe("Shenute client API", () => {
     );
   });
 
+  it("forwards AbortSignal to history and session loaders when provided", async () => {
+    const controller = new AbortController();
+    const fetcher = vi.fn(async () =>
+      createJsonResponse({ messages: [], sessions: [], success: true }),
+    );
+
+    await loadShenuteHistoryOnline(
+      fetcher as unknown as typeof fetch,
+      controller.signal,
+    );
+    await loadShenuteSessionOnline(
+      "session / 1",
+      fetcher as unknown as typeof fetch,
+      controller.signal,
+    );
+
+    expect(fetcher).toHaveBeenNthCalledWith(1, "/api/shenute/history", {
+      signal: controller.signal,
+    });
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      "/api/shenute/history?sessionId=session%20%2F%201",
+      {
+        signal: controller.signal,
+      },
+    );
+  });
+
   it("deletes a selected history session", async () => {
     const fetcher = vi.fn(async () => new Response(null, { status: 204 }));
 

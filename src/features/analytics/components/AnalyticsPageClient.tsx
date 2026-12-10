@@ -595,20 +595,26 @@ export default function AnalyticsPageClient({
         <AnalyticsStatCard
           accentClassName="bg-[rgb(var(--accent)/0.12)]"
           title={t("analytics.totalRoots")}
-          value={stats.totalRoots.toLocaleString()}
+          value={stats.totalRoots.toLocaleString(
+            language === "nl" ? "nl-BE" : "en-US",
+          )}
           onClick={() => handleStatClick("total")}
         />
         <AnalyticsStatCard
           accentClassName="bg-[rgb(var(--warning)/0.12)]"
           title={t("analytics.meaningUnknown")}
-          value={stats.unknownMeaning.toLocaleString()}
+          value={stats.unknownMeaning.toLocaleString(
+            language === "nl" ? "nl-BE" : "en-US",
+          )}
           valueClassName="text-3xl font-bold text-ink"
           onClick={() => handleStatClick("unknown")}
         />
         <AnalyticsStatCard
           accentClassName="bg-[rgb(var(--danger)/0.12)]"
           title={t("analytics.meaningUncertain")}
-          value={stats.uncertainMeaning.toLocaleString()}
+          value={stats.uncertainMeaning.toLocaleString(
+            language === "nl" ? "nl-BE" : "en-US",
+          )}
           valueClassName="text-3xl font-bold text-ink"
           onClick={() => handleStatClick("uncertain")}
         />

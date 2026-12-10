@@ -96,14 +96,14 @@ described below.
 - Status endpoint: `GET /api/admin/rag/status`
 - Logs endpoint: `GET /api/admin/rag/logs`
 - JSON source ingestion: `POST /api/admin/rag/ingest-json-sources`
-- Supported file types: PDF, image, DOCX, text-like formats
+- Supported file types: DOCX, image (OCR), and text-like formats up to 15 MB (PDF ingestion is disabled)
 - Processing pipeline:
-  - extract text (native parser + OCR when enabled)
-  - verify/reconcile PDF native extraction vs OCR output
+  - validate upload size and supported source type before touching the database
+  - extract text (local DOCX/text reader or OCR for images when enabled)
   - chunk with overlap
   - generate embeddings via selected provider
   - normalize embedding dimensions for DB compatibility
-  - insert into `public.coptic_documents`
+  - stage replacement batches in `public.coptic_documents` tagged by `metadata.ingestionId` and sweep superseded source chunks only after all batches succeed
 - Admin-facing operational failures should show calm summary copy first and put
   raw provider/database details behind the shared admin technical-details
   disclosure. Do not render raw operational error strings directly as the main
@@ -114,11 +114,12 @@ Implementation is split by pipeline responsibility:
 | Concern                             | Module                                             |
 | ----------------------------------- | -------------------------------------------------- |
 | Public ingestion orchestration      | `src/features/admin/lib/ragIngestion.ts`           |
+| Request and upload validation       | `src/features/admin/lib/ragRequestPayload.ts`      |
+| Source file classification          | `src/features/admin/lib/sourceFiles.ts`            |
 | Source file reading                 | `src/features/admin/lib/ragSourceReaders.ts`       |
-| OCR fallback/reconciliation         | `src/features/admin/lib/ragOcrReconciliation.ts`   |
 | Chunking                            | `src/features/admin/lib/ragChunking.ts`            |
 | Embeddings and vector normalization | `src/features/admin/lib/ragEmbeddings.ts`          |
-| Persistence                         | `src/features/admin/lib/ragPersistence.ts`         |
+| Staged persistence and rollback     | `src/features/admin/lib/ragPersistence.ts`         |
 | Logging and notices                 | `src/features/admin/lib/ragIngestionLogging.ts`    |
 | JSON source ingestion               | `src/features/admin/lib/ragJsonSourceIngestion.ts` |
 

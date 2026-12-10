@@ -8,8 +8,10 @@ import {
 import { wakeNotificationEmailWorker } from "@/lib/notifications/worker";
 import { redactEmailAddress } from "@/lib/privacy";
 import { assertServerOnly } from "@/lib/server/assertServerOnly";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/config";
-import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
+import {
+  createServiceRoleClient,
+  hasSupabaseServiceRoleEnv,
+} from "@/lib/supabase/serviceRole";
 import type { Json, TablesInsert, TablesUpdate } from "@/types/supabase";
 
 import type { ReactElement } from "react";

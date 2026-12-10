@@ -1,7 +1,5 @@
 "use client";
 
-import { useState } from "react";
-
 import type {
   GrammarLessonBundle,
   GrammarSectionDocument,
@@ -24,20 +22,20 @@ import {
   syncGrammarLessonProgress,
   upsertSectionProgressRow,
 } from "./grammarLessonLearnerClient";
-import {
-  type GrammarLessonLearnerStatus,
-  useGrammarLessonLearnerData,
-} from "./useGrammarLessonLearnerData";
+import { useGrammarLessonLearnerData } from "./useGrammarLessonLearnerData";
+
+import type { GrammarLessonLearnerStatus } from "./grammarLearnerWorkspaceState";
 
 type UseGrammarLessonLearnerStateResult = {
   completedSectionIds: string[];
-  errorMessage: string | null;
   hasUnsavedNoteChanges: boolean;
   isBookmarkPending: boolean;
   isNotePending: boolean;
+  noteErrorMessage: string | null;
   noteText: string;
   noteUpdatedAt: string | null;
-  pendingSectionId: string | null;
+  pendingSectionIds: Record<string, true>;
+  progressErrorMessage: string | null;
   saveNote: () => Promise<void>;
   sectionCompletionEnabled: boolean;
   setNoteText: (value: string) => void;
@@ -58,28 +56,17 @@ function createEmptySummary(lessonBundle: GrammarLessonBundle) {
 }
 
 /**
- * Combines learner data loading with bookmark, note, and section-completion
- * mutations for one grammar lesson.
+ * Combines learner data loading with resource-scoped bookmark, note, and
+ * concurrent section-completion mutations for one grammar lesson.
  */
 export function useGrammarLessonLearnerState(
   lessonBundle: GrammarLessonBundle,
 ): UseGrammarLessonLearnerStateResult {
   const lesson = lessonBundle.lesson;
-  const [isBookmarkPending, setIsBookmarkPending] = useState(false);
-  const [isNotePending, setIsNotePending] = useState(false);
-  const [pendingSectionId, setPendingSectionId] = useState<string | null>(null);
-  const {
-    errorMessage,
-    noteText,
-    records,
-    setErrorMessage,
-    setNoteText,
-    setRecords,
-    setStatus,
-    status,
-    user,
-  } = useGrammarLessonLearnerData(lessonBundle);
-  const { bookmark, lessonNote, lessonProgress, sectionProgressRows } = records;
+  const { dispatch, getLatestState, state, user } =
+    useGrammarLessonLearnerData(lessonBundle);
+  const { bookmark, lessonNote, lessonProgress, sectionProgressRows } =
+    state.records;
 
   const summary = buildGrammarLessonLearnerSummary({
     bookmarkRows: bookmark ? [bookmark] : [],
@@ -88,39 +75,34 @@ export function useGrammarLessonLearnerState(
     lessonProgressRows: lessonProgress ? [lessonProgress] : [],
     sectionProgressRows,
   });
-  const normalizedNoteText = normalizeMultiline(noteText);
+  const normalizedNoteText = normalizeMultiline(state.noteDraftText);
   const savedNoteText = lessonNote?.note_text ?? "";
   const hasUnsavedNoteChanges = normalizedNoteText !== savedNoteText;
   const completedSectionIds = sectionProgressRows.map((row) => row.section_id);
 
-  /**
-   * Switches the learner UI into the unavailable state after a persistence
-   * backend failure.
-   */
-  function applyUnavailableState() {
-    setStatus("unavailable");
-    setErrorMessage(null);
+  function setNoteText(value: string) {
+    dispatch({ type: "NOTE_DRAFT_CHANGED", value });
   }
 
-  /**
-   * Saves or removes the lesson bookmark for the current learner.
-   */
   async function toggleBookmark() {
+    if (state.isBookmarkPending) {
+      return;
+    }
+
     if (!user) {
-      setStatus("signed-out");
+      dispatch({ type: "AUTH_SIGNED_OUT" });
       return;
     }
 
     const supabase = createClient();
     if (!supabase) {
-      setStatus("unavailable");
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       return;
     }
 
-    setIsBookmarkPending(true);
-    setErrorMessage(null);
+    dispatch({ type: "BOOKMARK_MUTATION_STARTED" });
 
-    if (bookmark) {
+    if (getLatestState().records.bookmark) {
       const result = await deleteGrammarLessonBookmark(
         supabase,
         user.id,
@@ -128,58 +110,57 @@ export function useGrammarLessonLearnerState(
       );
 
       if (result.isUnavailable) {
-        applyUnavailableState();
+        dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       } else if (result.errorMessage) {
-        setErrorMessage(result.errorMessage);
+        dispatch({
+          type: "BOOKMARK_MUTATION_FAILED",
+          errorMessage: result.errorMessage,
+        });
       } else {
-        setRecords((currentRecords) => ({
-          ...currentRecords,
-          bookmark: null,
-        }));
+        dispatch({ type: "BOOKMARK_MUTATION_SUCCEEDED", bookmark: null });
       }
-
-      setIsBookmarkPending(false);
       return;
     }
 
     const result = await saveGrammarLessonBookmark(supabase, user.id, lesson);
 
     if (result.isUnavailable) {
-      applyUnavailableState();
-    } else if (result.errorMessage) {
-      setErrorMessage(result.errorMessage);
-    } else if (result.data) {
-      setRecords((currentRecords) => ({
-        ...currentRecords,
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
+    } else if (result.errorMessage || !result.data) {
+      dispatch({
+        type: "BOOKMARK_MUTATION_FAILED",
+        errorMessage:
+          result.errorMessage ?? "Could not update your bookmark right now.",
+      });
+    } else {
+      dispatch({
+        type: "BOOKMARK_MUTATION_SUCCEEDED",
         bookmark: result.data,
-      }));
+      });
     }
-
-    setIsBookmarkPending(false);
   }
 
-  /**
-   * Saves or removes one section-completion row and then synchronizes the
-   * lesson-level progress summary.
-   */
   async function toggleSectionComplete(section: GrammarSectionDocument) {
+    if (getLatestState().pendingSectionIds[section.id]) {
+      return;
+    }
+
     if (!user) {
-      setStatus("signed-out");
+      dispatch({ type: "AUTH_SIGNED_OUT" });
       return;
     }
 
     const supabase = createClient();
     if (!supabase) {
-      setStatus("unavailable");
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       return;
     }
 
-    setPendingSectionId(section.id);
-    setErrorMessage(null);
-
-    const isCompleted = sectionProgressRows.some(
+    const isCompleted = getLatestState().records.sectionProgressRows.some(
       (row) => row.section_id === section.id,
     );
+
+    dispatch({ type: "SECTION_MUTATION_STARTED", sectionId: section.id });
 
     if (isCompleted) {
       const deleteResult = await deleteGrammarSectionProgress(
@@ -189,25 +170,28 @@ export function useGrammarLessonLearnerState(
       );
 
       if (deleteResult.isUnavailable) {
-        applyUnavailableState();
-        setPendingSectionId(null);
+        dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
         return;
       }
 
       if (deleteResult.errorMessage) {
-        setErrorMessage(deleteResult.errorMessage);
-        setPendingSectionId(null);
+        dispatch({
+          type: "SECTION_MUTATION_FINISHED",
+          sectionId: section.id,
+          errorMessage: deleteResult.errorMessage,
+        });
         return;
       }
 
       const nextRows = removeSectionProgressRow(
-        sectionProgressRows,
+        getLatestState().records.sectionProgressRows,
         section.id,
       );
-      setRecords((currentRecords) => ({
-        ...currentRecords,
-        sectionProgressRows: nextRows,
-      }));
+      dispatch({
+        type: "SECTION_MUTATION_ROW_APPLIED",
+        mode: "remove",
+        sectionId: section.id,
+      });
 
       const progressResult = await syncGrammarLessonProgress(supabase, {
         completedSections: nextRows.length,
@@ -217,25 +201,16 @@ export function useGrammarLessonLearnerState(
       });
 
       if (progressResult.isUnavailable) {
-        applyUnavailableState();
-        setPendingSectionId(null);
+        dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
         return;
       }
 
-      if (progressResult.errorMessage) {
-        setErrorMessage(progressResult.errorMessage);
-        setPendingSectionId(null);
-        return;
-      }
-
-      if (progressResult.data) {
-        setRecords((currentRecords) => ({
-          ...currentRecords,
-          lessonProgress: progressResult.data,
-        }));
-      }
-
-      setPendingSectionId(null);
+      dispatch({
+        type: "SECTION_MUTATION_FINISHED",
+        sectionId: section.id,
+        lessonProgress: progressResult.data,
+        errorMessage: progressResult.errorMessage,
+      });
       return;
     }
 
@@ -247,73 +222,71 @@ export function useGrammarLessonLearnerState(
     );
 
     if (saveResult.isUnavailable) {
-      applyUnavailableState();
-      setPendingSectionId(null);
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       return;
     }
 
     if (saveResult.errorMessage || !saveResult.data) {
-      setErrorMessage(
-        saveResult.errorMessage ??
+      dispatch({
+        type: "SECTION_MUTATION_FINISHED",
+        sectionId: section.id,
+        errorMessage:
+          saveResult.errorMessage ??
           "Could not update your section progress right now.",
-      );
-      setPendingSectionId(null);
+      });
       return;
     }
 
     const nextRows = upsertSectionProgressRow(
-      sectionProgressRows,
+      getLatestState().records.sectionProgressRows,
       saveResult.data,
     );
-    setRecords((currentRecords) => ({
-      ...currentRecords,
-      sectionProgressRows: nextRows,
-    }));
+    dispatch({
+      type: "SECTION_MUTATION_ROW_APPLIED",
+      mode: "upsert",
+      sectionId: section.id,
+      row: saveResult.data,
+    });
 
     const progressResult = await syncGrammarLessonProgress(supabase, {
       completedSections: nextRows.length,
-      currentCompletedAt: lessonProgress?.completed_at ?? null,
+      currentCompletedAt:
+        getLatestState().records.lessonProgress?.completed_at ?? null,
       lesson,
       userId: user.id,
     });
 
     if (progressResult.isUnavailable) {
-      applyUnavailableState();
-      setPendingSectionId(null);
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       return;
     }
 
-    if (progressResult.errorMessage) {
-      setErrorMessage(progressResult.errorMessage);
-    } else if (progressResult.data) {
-      setRecords((currentRecords) => ({
-        ...currentRecords,
-        lessonProgress: progressResult.data,
-      }));
-    }
-
-    setPendingSectionId(null);
+    dispatch({
+      type: "SECTION_MUTATION_FINISHED",
+      sectionId: section.id,
+      lessonProgress: progressResult.data,
+      errorMessage: progressResult.errorMessage,
+    });
   }
 
-  /**
-   * Saves the current lesson note, deleting the row entirely when the note is
-   * cleared.
-   */
   async function saveNote() {
+    if (state.isNotePending) {
+      return;
+    }
+
     if (!user) {
-      setStatus("signed-out");
+      dispatch({ type: "AUTH_SIGNED_OUT" });
       return;
     }
 
     const supabase = createClient();
     if (!supabase) {
-      setStatus("unavailable");
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       return;
     }
 
-    const nextNote = normalizeMultiline(noteText);
-    setIsNotePending(true);
-    setErrorMessage(null);
+    const nextNote = normalizeMultiline(getLatestState().noteDraftText);
+    dispatch({ type: "NOTE_MUTATION_STARTED" });
 
     if (!nextNote) {
       const result = await deleteGrammarLessonNote(
@@ -323,18 +296,19 @@ export function useGrammarLessonLearnerState(
       );
 
       if (result.isUnavailable) {
-        applyUnavailableState();
+        dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
       } else if (result.errorMessage) {
-        setErrorMessage(result.errorMessage);
+        dispatch({
+          type: "NOTE_MUTATION_FAILED",
+          errorMessage: result.errorMessage,
+        });
       } else {
-        setRecords((currentRecords) => ({
-          ...currentRecords,
+        dispatch({
+          type: "NOTE_MUTATION_SUCCEEDED",
           lessonNote: null,
-        }));
-        setNoteText("");
+          noteText: "",
+        });
       }
-
-      setIsNotePending(false);
       return;
     }
 
@@ -346,35 +320,40 @@ export function useGrammarLessonLearnerState(
     );
 
     if (result.isUnavailable) {
-      applyUnavailableState();
-    } else if (result.errorMessage) {
-      setErrorMessage(result.errorMessage);
-    } else if (result.data) {
-      setRecords((currentRecords) => ({
-        ...currentRecords,
+      dispatch({ type: "AUTH_UNAVAILABLE", userId: user.id });
+    } else if (result.errorMessage || !result.data) {
+      dispatch({
+        type: "NOTE_MUTATION_FAILED",
+        errorMessage:
+          result.errorMessage ?? "Could not save your lesson note right now.",
+      });
+    } else {
+      dispatch({
+        type: "NOTE_MUTATION_SUCCEEDED",
         lessonNote: result.data,
-      }));
-      setNoteText(result.data.note_text);
+        noteText: result.data.note_text,
+      });
     }
-
-    setIsNotePending(false);
   }
 
   return {
     completedSectionIds,
-    errorMessage,
     hasUnsavedNoteChanges,
-    isBookmarkPending,
-    isNotePending,
-    noteText,
+    isBookmarkPending: state.isBookmarkPending,
+    isNotePending: state.isNotePending,
+    noteErrorMessage: state.noteError,
+    noteText: state.noteDraftText,
     noteUpdatedAt: lessonNote?.updated_at ?? null,
-    pendingSectionId,
+    pendingSectionIds: state.pendingSectionIds,
+    progressErrorMessage: state.progressError,
     saveNote,
-    sectionCompletionEnabled: status === "ready",
+    sectionCompletionEnabled: state.status === "ready",
     setNoteText,
-    status,
+    status: state.status,
     summary:
-      status === "unavailable" ? createEmptySummary(lessonBundle) : summary,
+      state.status === "unavailable"
+        ? createEmptySummary(lessonBundle)
+        : summary,
     toggleBookmark,
     toggleSectionComplete,
   };

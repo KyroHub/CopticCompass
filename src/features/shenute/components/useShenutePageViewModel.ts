@@ -1,6 +1,7 @@
 import { useMemo, type KeyboardEvent as ReactKeyboardEvent } from "react";
 
 import type { ShenuteHandoffPageContext } from "@/features/shenute/handoff";
+import { isShenuteAbortError } from "@/features/shenute/lib/shenuteTurnMachine";
 import {
   formatElapsedTime,
   getThinkingStatusMessage,
@@ -214,7 +215,7 @@ export function shouldExpandShenutePageUtilityChrome({
     Boolean(historyActionStatus) ||
     isShenuteAccessBlocked ||
     Boolean(shenuteAccessError) ||
-    Boolean(requestError) ||
+    Boolean(requestError && !isShenuteAbortError(requestError)) ||
     Boolean(ocrError) ||
     Boolean(cameraError) ||
     cameraOpen ||
@@ -353,9 +354,10 @@ export function useShenutePageViewModel({
     }),
     handoffContextLabel: getShenutePageHandoffContextLabel(handoffPageContext),
     hasUnsavedConversationChanges,
-    requestErrorMessage: requestError
-      ? getShenuteErrorMessage(requestError, copy, language)
-      : null,
+    requestErrorMessage:
+      requestError && !isShenuteAbortError(requestError)
+        ? getShenuteErrorMessage(requestError, copy, language)
+        : null,
     starterPrompts,
     thinkingElapsedLabel: formatElapsedTime(thinkingElapsedSeconds),
     thinkingStatusMessage: getThinkingStatusMessage(

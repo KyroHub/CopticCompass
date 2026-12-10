@@ -1,3 +1,5 @@
+import "server-only";
+
 import { revalidatePath } from "next/cache";
 
 import {
@@ -29,6 +31,18 @@ export function getAdminPathsToRevalidate() {
 }
 
 /**
+ * Returns every grammar lesson route variant that should be invalidated after a
+ * lesson submission or review change.
+ */
+export function getGrammarLessonPathsToRevalidate(lessonSlug: string) {
+  const lessonPath = `/grammar/${lessonSlug}`;
+  return [
+    lessonPath,
+    ...PUBLIC_LOCALES.map((locale) => getLocalizedPath(locale, lessonPath)),
+  ];
+}
+
+/**
  * Revalidates each path in order so callers can invalidate several related
  * route variants with one helper.
  */
@@ -50,4 +64,11 @@ export function revalidateDashboardPaths() {
  */
 export function revalidateAdminPaths() {
   revalidatePaths(getAdminPathsToRevalidate());
+}
+
+/**
+ * Revalidates a grammar lesson route across the legacy and localized variants.
+ */
+export function revalidateGrammarLessonPaths(lessonSlug: string) {
+  revalidatePaths(getGrammarLessonPathsToRevalidate(lessonSlug));
 }

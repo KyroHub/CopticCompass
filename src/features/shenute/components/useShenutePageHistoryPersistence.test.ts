@@ -169,6 +169,30 @@ describe("Shenute page history persistence helpers", () => {
     );
   });
 
+  it("discards stale autosave completions when shenuteSessionIdRef moved to another session", () => {
+    const state = buildSaveResultState();
+    state.shenuteSessionIdRef.current = "session-b";
+
+    expect(
+      applyShenutePageHistorySaveResult({
+        autosaveStatusMessage: "Saved automatically.",
+        expectedSessionId: "session-a",
+        failureMessage: "Save failed.",
+        result: {
+          sessionId: "session-a",
+          sessions: [],
+          success: true,
+        },
+        savedSignature: "stale-sig",
+        ...state,
+      }),
+    ).toBe(false);
+
+    expect(state.shenuteSessionIdRef.current).toBe("session-b");
+    expect(state.setActiveSessionId).not.toHaveBeenCalled();
+    expect(state.setLastSavedMessageSignature).not.toHaveBeenCalled();
+  });
+
   it("restores a handoff payload into the full-page chat workspace", () => {
     const frameCallbacks: FrameRequestCallback[] = [];
     const requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {

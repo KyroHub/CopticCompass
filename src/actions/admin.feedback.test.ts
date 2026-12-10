@@ -20,9 +20,10 @@ describe("admin moderation actions", () => {
       },
     );
 
-    await expect(
-      submitFeedback(createAdminFormData()),
-    ).resolves.toBeUndefined();
+    await expect(submitFeedback(null, createAdminFormData())).resolves.toEqual({
+      success: false,
+      error: "Instructor authorization is required.",
+    });
     expect(getAdminServerContextMock).not.toHaveBeenCalled();
   });
 
@@ -31,9 +32,10 @@ describe("admin moderation actions", () => {
       isAdmin: false,
     });
 
-    await expect(
-      submitFeedback(createAdminFormData()),
-    ).resolves.toBeUndefined();
+    await expect(submitFeedback(null, createAdminFormData())).resolves.toEqual({
+      success: false,
+      error: "Instructor authorization is required.",
+    });
     expect(submissionUpdateMock).not.toHaveBeenCalled();
   });
 
@@ -42,13 +44,17 @@ describe("admin moderation actions", () => {
 
     await expect(
       submitFeedback(
+        null,
         createAdminFormData({
           feedback: "",
           rating: "9",
           submission_id: "bad-id",
         }),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({
+      success: false,
+      error: "Please provide a valid score (1-5) and instructor notes.",
+    });
 
     expect(submissionUpdateMock).not.toHaveBeenCalled();
   });
@@ -58,13 +64,15 @@ describe("admin moderation actions", () => {
       queueLoggedNotificationEmailMock,
       revalidatePathMock,
       submissionUpdateEqMock,
+      submissionUpdateIsMock,
       submissionUpdateMock,
       submitFeedback,
     } = await loadAdminModule();
 
-    await expect(
-      submitFeedback(createAdminFormData()),
-    ).resolves.toBeUndefined();
+    await expect(submitFeedback(null, createAdminFormData())).resolves.toEqual({
+      success: true,
+      message: "Feedback saved and student notified.",
+    });
 
     expect(submissionUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -79,10 +87,14 @@ describe("admin moderation actions", () => {
       "id",
       "11111111-1111-4111-8111-111111111111",
     );
+    expect(submissionUpdateIsMock).toHaveBeenCalledWith("deleted_at", null);
     expect(queueLoggedNotificationEmailMock).toHaveBeenCalledWith(
       expect.objectContaining({
         aggregateId: "11111111-1111-4111-8111-111111111111",
         aggregateType: "submission",
+        dedupeKey: expect.stringMatching(
+          /^submission_reviewed:11111111-1111-4111-8111-111111111111:[0-9a-f]{24}$/,
+        ),
         eventType: "submission_reviewed",
         subject: "Your Coptic Compass feedback is ready for lesson 1",
         text: expect.stringContaining("Well done."),
@@ -90,6 +102,10 @@ describe("admin moderation actions", () => {
       }),
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
@@ -104,9 +120,10 @@ describe("admin moderation actions", () => {
         },
       });
 
-    await expect(
-      submitFeedback(createAdminFormData()),
-    ).resolves.toBeUndefined();
+    await expect(submitFeedback(null, createAdminFormData())).resolves.toEqual({
+      success: true,
+      message: "Feedback saved and student notified.",
+    });
 
     expect(queueLoggedNotificationEmailMock).toHaveBeenCalledOnce();
   });
@@ -117,12 +134,16 @@ describe("admin moderation actions", () => {
       dispatchLoggedNotificationEmailMock,
       revalidatePathMock,
       submissionUpdateEqMock,
+      submissionUpdateIsMock,
       submissionUpdateMock,
     } = await loadAdminModule();
 
     await expect(
-      deleteSubmission(createSubmissionDeletionFormData()),
-    ).resolves.toBeUndefined();
+      deleteSubmission(null, createSubmissionDeletionFormData()),
+    ).resolves.toEqual({
+      success: true,
+      message: "Submission removed.",
+    });
 
     expect(submissionUpdateMock).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -135,9 +156,14 @@ describe("admin moderation actions", () => {
       "id",
       "11111111-1111-4111-8111-111111111111",
     );
+    expect(submissionUpdateIsMock).toHaveBeenCalledWith("deleted_at", null);
     expect(dispatchLoggedNotificationEmailMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
     expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
     expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
@@ -148,12 +174,16 @@ describe("admin moderation actions", () => {
 
     await expect(
       deleteSubmission(
+        null,
         createSubmissionDeletionFormData({
           deletion_reason: "x",
           submission_id: "bad-id",
         }),
       ),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({
+      success: false,
+      error: "Invalid submission removal request.",
+    });
 
     expect(submissionUpdateMock).not.toHaveBeenCalled();
   });
@@ -187,6 +217,8 @@ describe("admin moderation actions", () => {
       "22222222-2222-4222-8222-222222222222",
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
   });
 
   it("rejects invalid contact message review payloads before updating messages", async () => {
@@ -221,5 +253,7 @@ describe("admin moderation actions", () => {
       "33333333-3333-4333-8333-333333333333",
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
   });
 });

@@ -1,8 +1,18 @@
+import "server-only";
+
+import {
+  createInitialShenuteServerTurnState,
+  isShenuteAbortError,
+  reduceShenuteServerTurnState,
+} from "@/features/shenute/lib/shenuteTurnMachine";
 import { getAuthenticatedUser } from "@/lib/supabase/authQueries";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
-import { createShenuteAssistantResponse } from "./assistantResponses";
+import {
+  createShenuteAbortedResponse,
+  createShenuteAssistantResponse,
+} from "./assistantResponses";
 import { createShenuteErrorResponse } from "./chatErrors";
 import { extractMessageText } from "./messageAdapters";
 import { toPageContext } from "./pageContext";
@@ -21,6 +31,10 @@ import type { ShenuteChatRequestPayload } from "./chatTypes";
 
 export async function handleShenuteChatPost(req: Request) {
   try {
+    if (req.signal.aborted) {
+      return createShenuteAbortedResponse();
+    }
+
     const payloadSizeResponse = getShenutePayloadSizeResponse(req.headers);
     if (payloadSizeResponse) {
       return payloadSizeResponse;
@@ -48,7 +62,10 @@ export async function handleShenuteChatPost(req: Request) {
 
     try {
       payload = (await req.json()) as ShenuteChatRequestPayload;
-    } catch {
+    } catch (parseError) {
+      if (isShenuteAbortError(parseError, req.signal)) {
+        return createShenuteAbortedResponse();
+      }
       return createShenuteErrorResponse("validation_failed", 400);
     }
 
@@ -70,13 +87,25 @@ export async function handleShenuteChatPost(req: Request) {
         : "default";
     const pageContext = toPageContext(payload.pageContext);
 
+    let turnState = createInitialShenuteServerTurnState(inferenceProvider);
     const latestMessage = messages[messages.length - 1];
     const latestMessageText = extractMessageText(latestMessage);
     const contextText = await buildShenuteRagContext({
+      abortSignal: req.signal,
       inferenceProvider,
       latestMessageText,
       ragInferenceProvider,
     });
+
+    if (req.signal.aborted) {
+      turnState = reduceShenuteServerTurnState(turnState, { type: "ABORTED" });
+      return createShenuteAbortedResponse();
+    }
+
+    turnState = reduceShenuteServerTurnState(turnState, {
+      type: "RAG_COMPLETED",
+    });
+
     const systemPrompt = buildShenuteSystemPrompt({
       contextText,
       inferenceProvider,
@@ -84,14 +113,20 @@ export async function handleShenuteChatPost(req: Request) {
     });
 
     return await createShenuteAssistantResponse({
+      abortSignal: req.signal,
       authenticatedUserId: authenticatedUser.id,
       inferenceProvider,
       latestMessageText,
       messages,
       shenuteSessionId,
       systemPrompt,
+      turnState,
     });
   } catch (error: unknown) {
+    if (isShenuteAbortError(error, req.signal)) {
+      return createShenuteAbortedResponse();
+    }
+
     console.error("AI API Error:", error);
 
     return createShenuteErrorResponse("external_service_unavailable", 500);

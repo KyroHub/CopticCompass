@@ -86,6 +86,26 @@ describe("auth callback route", () => {
     );
   });
 
+  it("rejects backslash and control-character open-redirect payloads", async () => {
+    const { GET } = await loadCallbackRoute();
+
+    for (const unsafeNext of [
+      "/\\evil.example",
+      "/%5Cevil.example",
+      "/\t/evil.example",
+      "https://www.copticcompass.com/\\evil.example",
+    ]) {
+      const url = new URL("https://www.copticcompass.com/auth/callback");
+      url.searchParams.set("code", "test-code");
+      url.searchParams.set("next", unsafeNext);
+
+      const response = await GET(new Request(url));
+      expect(response.headers.get("location")).toBe(
+        "https://www.copticcompass.com/dashboard",
+      );
+    }
+  });
+
   it("uses the configured site URL instead of the incoming request origin", async () => {
     const { GET } = await loadCallbackRoute({
       siteUrl: "https://www.copticcompass.com",

@@ -300,21 +300,29 @@ async function getEntryReportRateLimitError(options: {
     };
   }
 
-  const reportRateLimit = await consumeRateLimit({
-    identifier: getUserRateLimitIdentifier(options.userId),
-    limit: 5,
-    namespace: `entry-report:${options.entryId}`,
-    windowMs: 60 * 60 * 1000,
-  });
+  try {
+    const reportRateLimit = await consumeRateLimit({
+      identifier: getUserRateLimitIdentifier(options.userId),
+      limit: 5,
+      namespace: `entry-report:${options.entryId}`,
+      windowMs: 60 * 60 * 1000,
+    });
 
-  if (reportRateLimit.ok) {
-    return null;
+    if (reportRateLimit.ok) {
+      return null;
+    }
+
+    return {
+      success: false,
+      error: options.copy.rateLimited,
+    };
+  } catch (error) {
+    console.error("Entry report rate-limit check failed:", error);
+    return {
+      success: false,
+      error: options.copy.rateLimitUnavailable,
+    };
   }
-
-  return {
-    success: false,
-    error: options.copy.rateLimited,
-  };
 }
 
 /**

@@ -1,4 +1,4 @@
-"use server";
+import "server-only";
 
 import { getContentReleaseCandidateMap } from "@/features/communications/lib/releaseCandidates";
 import {
@@ -6,6 +6,7 @@ import {
   buildContentReleaseEmailHtml,
   buildContentReleaseEmailText,
   deriveContentReleaseType,
+  getAllowedContentReleaseTransitions,
   getContentReleaseCopyForLocale,
   isContentReleaseAudienceSegment,
   isContentReleaseDeletableStatus,
@@ -35,6 +36,7 @@ import {
   createContentReleaseItemSnapshots,
   createContentReleaseRecord,
   deleteContentReleaseRecord,
+  loadAcceptedContentReleaseTargets,
   loadContentReleaseForDelivery,
   loadContentReleaseStatusRecord,
   queueContentReleaseDeliveryRecord,
@@ -444,17 +446,19 @@ export async function deleteContentReleaseDraft(
  * queued delivery state yet.
  */
 function getReleaseSendBlockedMessage(
-  release: Pick<ContentReleaseRow, "status">,
+  release: Pick<ContentReleaseRow, "delivery_started_at" | "status">,
 ) {
-  if (release.status === "sending") {
+  const transitions = getAllowedContentReleaseTransitions(release);
+
+  if (transitions.deliveryAction === "in_flight") {
     return "This release is already being delivered in the background.";
   }
 
-  if (release.status === "sent") {
+  if (transitions.deliveryAction === "sent") {
     return "This release has already been delivered.";
   }
 
-  if (release.status !== "approved" && release.status !== "partially_failed") {
+  if (transitions.deliveryAction === "approve_first") {
     return "Approve the release draft before sending it.";
   }
 
@@ -502,7 +506,63 @@ async function countReleaseTargetRecipients(options: {
   return result.count;
 }
 
+function toLockedTargetInput(target: {
+  language: string;
+  recipient_count_snapshot: number;
+  segment_id: string;
+  subject_snapshot: string;
+  topic_id: string;
+}): ContentReleaseDeliveryTargetInput | null {
+  if (target.language !== "en" && target.language !== "nl") {
+    return null;
+  }
+
+  if (target.recipient_count_snapshot < 1) {
+    return null;
+  }
+
+  return {
+    language: target.language,
+    recipient_count_snapshot: target.recipient_count_snapshot,
+    segment_id: target.segment_id,
+    subject_snapshot: target.subject_snapshot,
+    topic_id: target.topic_id,
+  };
+}
+
+async function loadLockedAcceptedTargetMap(options: {
+  release: Pick<ContentReleaseRow, "id" | "status">;
+  supabase: AdminSupabase;
+}): Promise<Map<Language, ContentReleaseDeliveryTargetInput> | null> {
+  if (
+    options.release.status !== "partially_failed" &&
+    options.release.status !== "sending"
+  ) {
+    return new Map();
+  }
+
+  const { data, error } = await loadAcceptedContentReleaseTargets({
+    releaseId: options.release.id,
+    supabase: options.supabase,
+  });
+  if (error) {
+    console.error("Could not load accepted content release targets:", error);
+    return null;
+  }
+
+  const lockedMap = new Map<Language, ContentReleaseDeliveryTargetInput>();
+  for (const row of data ?? []) {
+    const lockedTarget = toLockedTargetInput(row);
+    if (lockedTarget) {
+      lockedMap.set(lockedTarget.language, lockedTarget);
+    }
+  }
+
+  return lockedMap;
+}
+
 async function buildLocalizedReleaseTargetPlan(options: {
+  lockedTargets: ReadonlyMap<Language, ContentReleaseDeliveryTargetInput>;
   release: ContentReleaseRow;
   supabase: AdminSupabase;
 }): Promise<
@@ -521,6 +581,12 @@ async function buildLocalizedReleaseTargetPlan(options: {
 
   const targets: ContentReleaseDeliveryTargetInput[] = [];
   for (const language of ["en", "nl"] as const) {
+    const lockedTarget = options.lockedTargets.get(language);
+    if (lockedTarget) {
+      targets.push(lockedTarget);
+      continue;
+    }
+
     const recipientCount = await countReleaseTargetRecipients({
       audienceSegment: options.release.audience_segment,
       language,
@@ -569,6 +635,7 @@ async function buildLocalizedReleaseTargetPlan(options: {
 }
 
 async function buildSingleLocaleReleaseTargetPlan(options: {
+  lockedTargets: ReadonlyMap<Language, ContentReleaseDeliveryTargetInput>;
   release: ContentReleaseRow;
   supabase: AdminSupabase;
 }): Promise<
@@ -583,6 +650,13 @@ async function buildSingleLocaleReleaseTargetPlan(options: {
         "Resend Broadcast delivery is missing required Segment or Topic configuration.",
       success: false,
     };
+  }
+
+  const language: Language =
+    options.release.locale_mode === "nl_only" ? "nl" : "en";
+  const lockedTarget = options.lockedTargets.get(language);
+  if (lockedTarget) {
+    return { targets: [lockedTarget] };
   }
 
   const recipientCount = await countReleaseTargetRecipients({
@@ -603,8 +677,6 @@ async function buildSingleLocaleReleaseTargetPlan(options: {
     };
   }
 
-  const language: Language =
-    options.release.locale_mode === "nl_only" ? "nl" : "en";
   const segmentId = targetConfig.segments[language];
   if (!segmentId) {
     return {
@@ -639,9 +711,20 @@ async function buildReleaseTargetPlan(options: {
   release: ContentReleaseRow;
   supabase: AdminSupabase;
 }) {
+  const lockedTargets = await loadLockedAcceptedTargetMap({
+    release: options.release,
+    supabase: options.supabase,
+  });
+  if (!lockedTargets) {
+    return {
+      message: "Could not verify already-delivered release targets.",
+      success: false as const,
+    };
+  }
+
   return options.release.locale_mode === "localized"
-    ? buildLocalizedReleaseTargetPlan(options)
-    : buildSingleLocaleReleaseTargetPlan(options);
+    ? buildLocalizedReleaseTargetPlan({ ...options, lockedTargets })
+    : buildSingleLocaleReleaseTargetPlan({ ...options, lockedTargets });
 }
 
 /**
@@ -712,12 +795,12 @@ async function queueReleaseForDeliveryIfNeeded(options: {
  * Reverts the queued state when the background worker could not be started.
  */
 async function getReleaseWorkerStartFailureState(options: {
-  isResumingQueuedRelease: boolean;
+  previousStatus: ContentReleaseRow["status"];
   releaseId: string;
   supabase: AdminSupabase;
 }): Promise<SendContentReleaseState> {
   const { error: revertError } = await revertQueuedContentReleaseRecord({
-    isResumingQueuedRelease: options.isResumingQueuedRelease,
+    previousStatus: options.previousStatus,
     releaseId: options.releaseId,
     supabase: options.supabase,
   });
@@ -748,6 +831,10 @@ function getReleaseSendSuccessMessage(options: {
 }) {
   if (options.isResumingQueuedRelease) {
     return "Queued release resumed. Delivery will continue in the background.";
+  }
+
+  if (options.release.status === "sending") {
+    return "Stalled release recovered and re-queued. Delivery will continue in the background.";
   }
 
   if (options.release.status === "partially_failed") {
@@ -820,7 +907,7 @@ export async function sendContentRelease(
 
   if (!invokeResult.success) {
     return getReleaseWorkerStartFailureState({
-      isResumingQueuedRelease,
+      previousStatus: release.status,
       releaseId,
       supabase,
     });

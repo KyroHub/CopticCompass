@@ -1,4 +1,4 @@
-import type { ReadableSourceType } from "@/lib/sourceFiles";
+import type { ReadableSourceType } from "@/features/admin/lib/sourceFiles";
 
 import type { StructuredJsonChunkMode } from "./structuredJsonChunks";
 
@@ -54,7 +54,6 @@ export type RagEmbeddingProvider = "gemini" | "hf" | "openrouter";
 export type IngestRagFileOptions = {
   embeddingProvider?: RagEmbeddingProvider;
   enableOcr: boolean;
-  forceOcr?: boolean;
   file: File;
   ingestId?: string;
   jsonChunkMode?: StructuredJsonChunkMode;
@@ -62,20 +61,6 @@ export type IngestRagFileOptions = {
   skipThothProofcheck?: boolean;
   sourceTitle: string;
   userId: string;
-};
-
-export type PdfReconciliationSummary = {
-  extractedChars: number;
-  ocrChars: number;
-  similarity: number;
-  strategy:
-    | "ocr_only"
-    | "pdf_only"
-    | "prefer_ocr"
-    | "prefer_pdf"
-    | "thoth_reconcile"
-    | "verified_match"
-    | "verified_merge";
 };
 
 export type RagChunkWithMetadata = {

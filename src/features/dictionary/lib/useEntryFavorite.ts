@@ -1,67 +1,76 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import { createClient } from "@/lib/supabase/client";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
 
-import type {
-  EntryFavoriteErrorCode,
-  EntryFavoriteInsert,
-  EntryFavoriteRow,
-} from "./entryActions";
+import {
+  createInitialEntryFavoriteState,
+  deriveEntryFavoriteView,
+  getEntryFavoriteKey,
+  reduceEntryFavoriteState,
+  type EntryFavoriteEvent,
+  type EntryFavoriteState,
+} from "./entryActionBar";
+
+import type { EntryFavoriteInsert, EntryFavoriteRow } from "./entryActions";
 
 /**
  * Loads and toggles the current user's favorite state for a dictionary entry,
- * including optimistic updates and table-availability handling.
+ * guarding against concurrent toggles and stale async responses across entry or
+ * user switches.
  */
 export function useEntryFavorite(
   entryId: string | number,
   userId: string | null,
 ) {
-  const [favorite, setFavorite] = useState<EntryFavoriteRow | null>(null);
-  const [errorCode, setErrorCode] = useState<EntryFavoriteErrorCode | null>(
-    null,
+  const activeEntryKey = getEntryFavoriteKey(entryId, userId);
+  const [state, setState] = useState<EntryFavoriteState>(() =>
+    createInitialEntryFavoriteState(entryId, userId),
   );
-  const [isLoading, setIsLoading] = useState(Boolean(userId));
-  const [isPending, setIsPending] = useState(false);
-  const [pendingAction, setPendingAction] = useState<"remove" | "save" | null>(
-    null,
-  );
+  const latestStateRef = useRef<EntryFavoriteState>(state);
+  const requestEpochRef = useRef(0);
+
+  const dispatch = useCallback((event: EntryFavoriteEvent) => {
+    const nextState = reduceEntryFavoriteState(latestStateRef.current, event);
+    latestStateRef.current = nextState;
+    setState(nextState);
+    return nextState;
+  }, []);
 
   useEffect(() => {
     let isMounted = true;
-    async function syncFavorite() {
-      if (!userId) {
-        if (!isMounted) {
-          return;
-        }
+    const entryKey = getEntryFavoriteKey(entryId, userId);
+    const requestEpoch = requestEpochRef.current + 1;
+    requestEpochRef.current = requestEpoch;
 
-        setFavorite(null);
-        setErrorCode(null);
-        setIsLoading(false);
-        setIsPending(false);
-        setPendingAction(null);
+    async function syncFavorite() {
+      if (!userId || !entryKey) {
+        if (isMounted) {
+          dispatch({ type: "SIGNED_OUT" });
+        }
         return;
       }
 
       if (isMounted) {
-        setFavorite(null);
-        setErrorCode(null);
-        setIsLoading(true);
+        dispatch({
+          entryKey,
+          requestEpoch,
+          type: "LOAD_STARTED",
+        });
       }
 
       const supabase = createClient();
       if (!supabase) {
-        if (!isMounted) {
-          return;
+        if (isMounted) {
+          dispatch({
+            entryKey,
+            errorCode: "unavailable",
+            requestEpoch,
+            type: "LOAD_FAILED",
+          });
         }
-
-        setFavorite(null);
-        setErrorCode("unavailable");
-        setIsLoading(false);
-        setIsPending(false);
-        setPendingAction(null);
         return;
       }
 
@@ -72,26 +81,28 @@ export function useEntryFavorite(
         .eq("entry_id", String(entryId))
         .maybeSingle();
 
-      if (!isMounted) {
+      if (!isMounted || requestEpochRef.current !== requestEpoch) {
         return;
       }
 
       if (error) {
-        if (isMissingSupabaseTableError(error)) {
-          setErrorCode("not-configured");
-          setFavorite(null);
-          setIsLoading(false);
-          return;
-        }
-
-        setErrorCode("load-failed");
-        setIsLoading(false);
+        dispatch({
+          entryKey,
+          errorCode: isMissingSupabaseTableError(error)
+            ? "not-configured"
+            : "load-failed",
+          requestEpoch,
+          type: "LOAD_FAILED",
+        });
         return;
       }
 
-      setFavorite(data ?? null);
-      setErrorCode(null);
-      setIsLoading(false);
+      dispatch({
+        entryKey,
+        favorite: data ?? null,
+        requestEpoch,
+        type: "LOAD_SUCCEEDED",
+      });
     }
 
     void syncFavorite();
@@ -99,53 +110,30 @@ export function useEntryFavorite(
     return () => {
       isMounted = false;
     };
-  }, [entryId, userId]);
+  }, [dispatch, entryId, userId]);
 
-  /**
-   * Optimistically saves or removes the favorite row for the current user.
-   */
-  async function toggleFavorite() {
-    if (!userId || isLoading) {
+  const toggleFavorite = useCallback(async () => {
+    const entryKey = getEntryFavoriteKey(entryId, userId);
+    if (!userId || !entryKey) {
+      return;
+    }
+
+    const currentState = latestStateRef.current;
+    if (currentState.status !== "idle" || currentState.entryKey !== entryKey) {
       return;
     }
 
     const supabase = createClient();
     if (!supabase) {
-      setErrorCode("unavailable");
-      setIsPending(false);
-      setPendingAction(null);
+      dispatch({
+        entryKey,
+        type: "MUTATION_UNAVAILABLE",
+      });
       return;
     }
 
-    setIsPending(true);
-    setPendingAction(favorite ? "remove" : "save");
-    setErrorCode(null);
-
-    const previousFavorite = favorite;
-
-    if (favorite) {
-      setFavorite(null);
-
-      const { error } = await supabase
-        .from("entry_favorites")
-        .delete()
-        .eq("user_id", userId)
-        .eq("entry_id", String(entryId));
-
-      if (error) {
-        setFavorite(previousFavorite);
-        if (isMissingSupabaseTableError(error)) {
-          setErrorCode("not-configured");
-        } else {
-          setErrorCode("update-failed");
-        }
-      }
-
-      setIsPending(false);
-      setPendingAction(null);
-      return;
-    }
-
+    const requestEpoch = requestEpochRef.current + 1;
+    requestEpochRef.current = requestEpoch;
     const favoritePayload: EntryFavoriteInsert = {
       entry_id: String(entryId),
       user_id: userId,
@@ -154,8 +142,48 @@ export function useEntryFavorite(
       created_at: new Date().toISOString(),
       ...favoritePayload,
     };
+    const wasRemoving = Boolean(currentState.favorite);
 
-    setFavorite(optimisticFavorite);
+    const startedState = dispatch({
+      entryKey,
+      optimisticFavorite,
+      requestEpoch,
+      type: "MUTATION_STARTED",
+    });
+    if (
+      startedState.status !== "mutating" ||
+      startedState.requestEpoch !== requestEpoch
+    ) {
+      return;
+    }
+
+    if (wasRemoving) {
+      const { error } = await supabase
+        .from("entry_favorites")
+        .delete()
+        .eq("user_id", userId)
+        .eq("entry_id", String(entryId));
+
+      if (error) {
+        dispatch({
+          entryKey,
+          errorCode: isMissingSupabaseTableError(error)
+            ? "not-configured"
+            : "update-failed",
+          requestEpoch,
+          type: "MUTATION_FAILED",
+        });
+        return;
+      }
+
+      dispatch({
+        entryKey,
+        favorite: null,
+        requestEpoch,
+        type: "MUTATION_SUCCEEDED",
+      });
+      return;
+    }
 
     const { data, error } = await supabase
       .from("entry_favorites")
@@ -164,26 +192,29 @@ export function useEntryFavorite(
       .maybeSingle();
 
     if (error) {
-      setFavorite(previousFavorite);
-      if (isMissingSupabaseTableError(error)) {
-        setErrorCode("not-configured");
-      } else {
-        setErrorCode("update-failed");
-      }
-    } else {
-      setFavorite(data ?? null);
+      dispatch({
+        entryKey,
+        errorCode: isMissingSupabaseTableError(error)
+          ? "not-configured"
+          : "update-failed",
+        requestEpoch,
+        type: "MUTATION_FAILED",
+      });
+      return;
     }
 
-    setIsPending(false);
-    setPendingAction(null);
-  }
+    dispatch({
+      entryKey,
+      favorite: data ?? optimisticFavorite,
+      requestEpoch,
+      type: "MUTATION_SUCCEEDED",
+    });
+  }, [dispatch, entryId, userId]);
+
+  const view = deriveEntryFavoriteView(state, activeEntryKey);
 
   return {
-    errorCode,
-    isFavorited: Boolean(favorite),
-    isLoading,
-    isPending,
-    pendingAction,
+    ...view,
     toggleFavorite,
   };
 }

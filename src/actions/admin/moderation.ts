@@ -1,6 +1,4 @@
-"use server";
-
-import { revalidatePath } from "next/cache";
+import "server-only";
 
 import {
   isContactMessageStatus,
@@ -10,6 +8,7 @@ import {
   isEntryReportStatus,
   type EntryReportStatus,
 } from "@/features/dictionary/lib/entryActions";
+import { revalidateAdminPaths } from "@/lib/server/revalidation";
 import { getFormString, isUuid, normalizeWhitespace } from "@/lib/validation";
 
 import { getValidatedAdminContext } from "./shared";
@@ -53,7 +52,7 @@ export async function updateEntryReportStatus(
     console.error("Error updating dictionary entry report status:", error);
   }
 
-  revalidatePath("/admin");
+  revalidateAdminPaths();
 }
 
 /**
@@ -100,5 +99,5 @@ export async function updateContactMessageStatus(
     console.error("Error updating contact message status:", error);
   }
 
-  revalidatePath("/admin");
+  revalidateAdminPaths();
 }

@@ -55,7 +55,7 @@ export const config = {
       ],
     },
     {
-      source: "/:locale(en|nl)/:section(admin|dashboard)/:path*",
+      source: "/:locale(en|nl)/:section(admin|dashboard|practice)/:path*",
       missing: [
         { type: "header", key: "next-router-prefetch" },
         { type: "header", key: "purpose", value: "prefetch" },

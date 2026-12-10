@@ -1,5 +1,8 @@
 create extension if not exists pgcrypto;
 create extension if not exists vector;
+create extension if not exists pg_trgm;
+create extension if not exists pg_net;
+create extension if not exists pg_cron;
 
 create table if not exists public.profiles (
   id uuid primary key references auth.users (id) on delete cascade,
@@ -553,7 +556,7 @@ create index if not exists submissions_exercise_id_idx
 
 create unique index if not exists submissions_submission_intent_id_uidx
   on public.submissions (submission_intent_id)
-  where submission_intent_id is not null;
+  where submission_intent_id is not null and deleted_at is null;
 
 create index if not exists submissions_reviewed_at_idx
   on public.submissions (reviewed_at desc)
@@ -688,7 +691,11 @@ create index if not exists content_releases_segment_created_at_idx
 
 create index if not exists coptic_documents_embedding_idx
   on public.coptic_documents
-  using hnsw (embedding vector_ip_ops);
+  using hnsw (embedding vector_cosine_ops);
+
+create index if not exists coptic_documents_content_fts_idx
+  on public.coptic_documents
+  using gin (to_tsvector('english', content));
 
 alter table public.coptic_documents enable row level security;
 
@@ -829,9 +836,27 @@ language plpgsql
 set search_path = public
 as $$
 begin
+  if auth.role() = 'service_role' then
+    return new;
+  end if;
+
   if new.role is distinct from old.role then
     if not public.is_admin() then
       raise exception 'Security Breach: Unauthorized role change attempt';
+    end if;
+  end if;
+
+  if new.email is distinct from old.email then
+    raise exception 'Security Breach: Unauthorized email change attempt';
+  end if;
+
+  if new.avatar_url is distinct from old.avatar_url then
+    if new.avatar_url is not null and (
+      new.avatar_url !~ '^https://[a-zA-Z0-9.-]+(:[0-9]+)?/storage/v1/object/public/avatars/'
+      or position('/storage/v1/object/public/avatars/' || old.id::text || '/' in new.avatar_url) = 0
+      or position('..' in new.avatar_url) > 0
+    ) then
+      raise exception 'Security Breach: Invalid profile avatar URL';
     end if;
   end if;
 
@@ -1035,6 +1060,7 @@ declare
   v_actor_id uuid := auth.uid();
   v_now timestamptz := now();
   v_release public.content_releases%rowtype;
+  v_sent_recipient_count integer := 0;
   v_target record;
   v_target_count integer := 0;
   v_total_recipient_count integer := 0;
@@ -1065,8 +1091,13 @@ begin
     raise exception 'Content release not found';
   end if;
 
-  if v_release.status not in ('approved', 'partially_failed') then
-    raise exception 'Only approved or partially failed releases can be queued';
+  if v_release.status not in ('approved', 'partially_failed')
+     and not (
+       v_release.status = 'sending'
+       and v_release.delivery_started_at is not null
+       and v_release.delivery_started_at <= v_now - interval '15 minutes'
+     ) then
+    raise exception 'Only approved, partially failed, or stale sending releases can be queued';
   end if;
 
   for v_target in
@@ -1169,15 +1200,7 @@ begin
         else excluded.subject_snapshot
       end,
       updated_at = v_now;
-
-    v_target_count := v_target_count + 1;
-    v_total_recipient_count :=
-      v_total_recipient_count + v_target.recipient_count_snapshot;
   end loop;
-
-  if v_target_count = 0 then
-    raise exception 'At least one release target is required';
-  end if;
 
   update public.content_release_targets as target
   set
@@ -1201,6 +1224,30 @@ begin
         and btrim(planned.topic_id) = target.topic_id
     );
 
+  select
+    count(*)::integer,
+    coalesce(sum(target.recipient_count_snapshot), 0)::integer,
+    coalesce(
+      sum(
+        case
+          when target.status = 'accepted' then target.recipient_count_snapshot
+          else 0
+        end
+      ),
+      0
+    )::integer
+  into
+    v_target_count,
+    v_total_recipient_count,
+    v_sent_recipient_count
+  from public.content_release_targets as target
+  where target.release_id = p_release_id
+    and target.status <> 'cancelled';
+
+  if v_target_count = 0 then
+    raise exception 'At least one release target is required';
+  end if;
+
   update public.content_releases
   set
     delivery_cursor = null,
@@ -1212,9 +1259,9 @@ begin
       'eligible_recipient_count', v_total_recipient_count,
       'failed_count', 0,
       'item_count', p_item_count,
-      'processed_recipient_count', 0,
-      'remaining_recipient_count', v_total_recipient_count,
-      'sent_count', 0,
+      'processed_recipient_count', v_sent_recipient_count,
+      'remaining_recipient_count', greatest(v_total_recipient_count - v_sent_recipient_count, 0),
+      'sent_count', v_sent_recipient_count,
       'skipped_count', 0
     ),
     last_delivery_error = null,
@@ -1837,7 +1884,17 @@ create policy "Users can insert their own submissions"
 on public.submissions
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check (
+  auth.uid() = user_id
+  and status = 'pending'
+  and rating is null
+  and feedback_text is null
+  and reviewed_at is null
+  and reviewed_by is null
+  and deleted_at is null
+  and deleted_by is null
+  and deletion_reason is null
+);
 
 create policy "Admins can update submissions"
 on public.submissions
@@ -2155,7 +2212,10 @@ create policy "Users can insert their own chat feedback events"
 on public.chat_feedback_events
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check (
+  auth.uid() = user_id
+  and (not is_admin_feedback or public.is_admin())
+);
 
 create policy "Users can read their own chat feedback events"
 on public.chat_feedback_events
@@ -2710,3 +2770,685 @@ comment on function public.confirm_audience_opt_in_request(text, text, timestamp
 comment on function public.apply_audience_preference_request(
   text, boolean, boolean, boolean, text, timestamptz
 ) is 'Atomically consumes a public preference link and records topic changes.';
+
+-- Parity additions: practice, chat history, distillation, RAG match RPC, and Vault/cron workers
+
+do $$
+begin
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.submissions'::regclass
+      and conname = 'submissions_review_fields_consistent_chk'
+  ) then
+    alter table public.submissions
+      add constraint submissions_review_fields_consistent_chk check (
+        (
+          status = 'pending'
+          and rating is null
+          and feedback_text is null
+          and reviewed_at is null
+          and reviewed_by is null
+        )
+        or (
+          status = 'reviewed'
+          and rating between 1 and 5
+          and feedback_text is not null
+          and reviewed_at is not null
+        )
+      ) not valid;
+  end if;
+
+  if not exists (
+    select 1
+    from pg_constraint
+    where conrelid = 'public.submissions'::regclass
+      and conname = 'submissions_soft_delete_fields_consistent_chk'
+  ) then
+    alter table public.submissions
+      add constraint submissions_soft_delete_fields_consistent_chk check (
+        (
+          deleted_at is null
+          and deleted_by is null
+          and deletion_reason is null
+        )
+        or (
+          deleted_at is not null
+          and deletion_reason is not null
+        )
+      ) not valid;
+  end if;
+end;
+$$;
+
+create table if not exists public.practice_items (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  source_type text not null check (source_type in ('dictionary', 'grammar')),
+  source_id text not null,
+  template text not null check (char_length(template) between 1 and 120),
+  locale text not null check (locale in ('en', 'nl')),
+  variant_key text not null check (char_length(variant_key) between 1 and 160),
+  display_dialect text check (
+    display_dialect in ('A', 'B', 'F', 'Fb', 'L', 'M', 'Sl', 'O', 'S', 'Sa', 'Sf')
+  ),
+  scheduler_card jsonb not null,
+  due_at timestamptz not null,
+  suspended_at timestamptz,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now()),
+  unique (user_id, source_type, source_id, template, locale, variant_key)
+);
+
+create table if not exists public.practice_reviews (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references public.profiles (id) on delete cascade,
+  practice_item_id uuid not null references public.practice_items (id) on delete cascade,
+  source_type text not null check (source_type in ('dictionary', 'grammar')),
+  source_id text not null,
+  template text not null check (char_length(template) between 1 and 120),
+  locale text not null check (locale in ('en', 'nl')),
+  variant_key text not null check (char_length(variant_key) between 1 and 160),
+  rating text not null check (rating in ('again', 'hard', 'good', 'easy')),
+  reviewed_at timestamptz not null default timezone('utc', now()),
+  scheduler_card jsonb not null,
+  scheduler_log jsonb not null
+);
+
+create index if not exists practice_items_user_due_idx
+  on public.practice_items (user_id, due_at)
+  where suspended_at is null;
+
+create index if not exists practice_items_user_source_idx
+  on public.practice_items (user_id, source_type, source_id);
+
+create index if not exists practice_items_updated_at_idx
+  on public.practice_items (updated_at desc);
+
+create index if not exists practice_reviews_user_reviewed_idx
+  on public.practice_reviews (user_id, reviewed_at desc);
+
+create index if not exists practice_reviews_practice_item_id_idx
+  on public.practice_reviews (practice_item_id);
+
+create index if not exists practice_reviews_source_idx
+  on public.practice_reviews (source_type, source_id);
+
+alter table public.practice_items enable row level security;
+alter table public.practice_reviews enable row level security;
+
+drop policy if exists "Users can read their own practice items" on public.practice_items;
+drop policy if exists "Users can insert their own practice items" on public.practice_items;
+drop policy if exists "Users can update their own practice items" on public.practice_items;
+drop policy if exists "Users can delete their own practice items" on public.practice_items;
+drop policy if exists "Admins can read all practice items" on public.practice_items;
+drop policy if exists "Users can read their own practice reviews" on public.practice_reviews;
+drop policy if exists "Users can insert their own practice reviews" on public.practice_reviews;
+drop policy if exists "Admins can read all practice reviews" on public.practice_reviews;
+
+create policy "Users can read their own practice items"
+on public.practice_items
+for select
+to authenticated
+using (auth.uid() = user_id);
+
+create policy "Users can insert their own practice items"
+on public.practice_items
+for insert
+to authenticated
+with check (auth.uid() = user_id);
+
+create policy "Users can update their own practice items"
+on public.practice_items
+for update
+to authenticated
+using (auth.uid() = user_id)
+with check (auth.uid() = user_id);
+
+create policy "Users can delete their own practice items"
+on public.practice_items
+for delete
+to authenticated
+using (auth.uid() = user_id);
+
+create policy "Admins can read all practice items"
+on public.practice_items
+for select
+to authenticated
+using (public.is_admin());
+
+create policy "Users can read their own practice reviews"
+on public.practice_reviews
+for select
+to authenticated
+using (auth.uid() = user_id);
+
+create policy "Users can insert their own practice reviews"
+on public.practice_reviews
+for insert
+to authenticated
+with check (
+  auth.uid() = user_id
+  and exists (
+    select 1
+    from public.practice_items as practice_items
+    where practice_items.id = practice_item_id
+      and practice_items.user_id = auth.uid()
+  )
+);
+
+create policy "Admins can read all practice reviews"
+on public.practice_reviews
+for select
+to authenticated
+using (public.is_admin());
+
+create table if not exists public.chat_sessions (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users (id) on delete cascade,
+  title text,
+  metadata jsonb default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc'::text, now()),
+  updated_at timestamptz not null default timezone('utc'::text, now())
+);
+
+create table if not exists public.chat_messages (
+  id uuid primary key default gen_random_uuid(),
+  session_id uuid not null references public.chat_sessions (id) on delete cascade,
+  client_message_id text,
+  role text not null check (role in ('user', 'assistant', 'system')),
+  content text not null,
+  metadata jsonb default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc'::text, now()),
+  constraint chat_messages_session_client_id_key unique (session_id, client_message_id)
+);
+
+create index if not exists chat_sessions_user_id_idx
+  on public.chat_sessions (user_id);
+
+create index if not exists chat_messages_session_id_idx
+  on public.chat_messages (session_id);
+
+alter table public.chat_sessions enable row level security;
+alter table public.chat_messages enable row level security;
+
+drop policy if exists "Users can view their own chat sessions" on public.chat_sessions;
+drop policy if exists "Users can insert their own chat sessions" on public.chat_sessions;
+drop policy if exists "Users can update their own chat sessions" on public.chat_sessions;
+drop policy if exists "Users can delete their own chat sessions" on public.chat_sessions;
+drop policy if exists "Users can view messages in their own sessions" on public.chat_messages;
+drop policy if exists "Users can insert messages into their own sessions" on public.chat_messages;
+drop policy if exists "Users can update messages in their own sessions" on public.chat_messages;
+drop policy if exists "Users can delete messages in their own sessions" on public.chat_messages;
+
+create policy "Users can view their own chat sessions"
+on public.chat_sessions
+for select
+using (auth.uid() = user_id);
+
+create policy "Users can insert their own chat sessions"
+on public.chat_sessions
+for insert
+with check (auth.uid() = user_id);
+
+create policy "Users can update their own chat sessions"
+on public.chat_sessions
+for update
+using (auth.uid() = user_id);
+
+create policy "Users can delete their own chat sessions"
+on public.chat_sessions
+for delete
+using (auth.uid() = user_id);
+
+create policy "Users can view messages in their own sessions"
+on public.chat_messages
+for select
+using (
+  exists (
+    select 1
+    from public.chat_sessions
+    where id = chat_messages.session_id
+      and user_id = auth.uid()
+  )
+);
+
+create policy "Users can insert messages into their own sessions"
+on public.chat_messages
+for insert
+with check (
+  exists (
+    select 1
+    from public.chat_sessions
+    where id = chat_messages.session_id
+      and user_id = auth.uid()
+  )
+);
+
+create policy "Users can update messages in their own sessions"
+on public.chat_messages
+for update
+using (
+  exists (
+    select 1
+    from public.chat_sessions
+    where id = chat_messages.session_id
+      and user_id = auth.uid()
+  )
+);
+
+create policy "Users can delete messages in their own sessions"
+on public.chat_messages
+for delete
+using (
+  exists (
+    select 1
+    from public.chat_sessions
+    where id = chat_messages.session_id
+      and user_id = auth.uid()
+  )
+);
+
+create table if not exists public.distill_runs (
+  id uuid primary key default gen_random_uuid(),
+  created_by uuid references public.profiles (id) on delete set null,
+  status text not null default 'queued' check (
+    status in ('queued', 'running', 'completed', 'failed', 'cancelled')
+  ),
+  teacher_name text not null default 'Shenute AI Expert',
+  learner_name text not null default 'Shenute AI Learner',
+  source_filter jsonb not null default '{}'::jsonb,
+  input_chunk_count integer not null default 0 check (input_chunk_count >= 0),
+  generated_example_count integer not null default 0 check (generated_example_count >= 0),
+  approved_example_count integer not null default 0 check (approved_example_count >= 0),
+  metadata jsonb not null default '{}'::jsonb,
+  error text,
+  started_at timestamptz,
+  finished_at timestamptz,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create table if not exists public.distill_examples (
+  id bigserial primary key,
+  run_id uuid not null references public.distill_runs (id) on delete cascade,
+  source_document_id bigint references public.coptic_documents (id) on delete set null,
+  source_chunk_hash text not null,
+  split text not null default 'train' check (split in ('train', 'val', 'test')),
+  task_type text not null check (
+    task_type in ('qa', 'rewrite', 'retrieval', 'contrastive', 'translation')
+  ),
+  prompt text not null,
+  teacher_answer text not null,
+  student_target jsonb not null default '{}'::jsonb,
+  quality_score numeric(4, 3) check (
+    quality_score is null or (quality_score >= 0 and quality_score <= 1)
+  ),
+  approved boolean not null default false,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create table if not exists public.distill_preferences (
+  id bigserial primary key,
+  run_id uuid not null references public.distill_runs (id) on delete cascade,
+  prompt text not null,
+  chosen text not null,
+  rejected text not null,
+  source text not null default 'teacher',
+  weight numeric(6, 3) not null default 1,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create table if not exists public.distill_eval_cases (
+  id bigserial primary key,
+  slug text not null unique,
+  task_type text not null,
+  prompt text not null,
+  expected jsonb not null default '{}'::jsonb,
+  metadata jsonb not null default '{}'::jsonb,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create table if not exists public.distill_eval_results (
+  id bigserial primary key,
+  run_id uuid not null references public.distill_runs (id) on delete cascade,
+  case_id bigint not null references public.distill_eval_cases (id) on delete cascade,
+  provider text not null,
+  output text not null,
+  score numeric(4, 3) check (score is null or (score >= 0 and score <= 1)),
+  passed boolean not null default false,
+  notes text,
+  created_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists distill_runs_status_created_idx
+  on public.distill_runs (status, created_at desc);
+
+create unique index if not exists distill_runs_active_online_uidx
+  on public.distill_runs ((metadata ->> 'type'))
+  where status = 'running' and metadata ->> 'type' = 'online_distillation';
+
+create index if not exists distill_examples_run_split_idx
+  on public.distill_examples (run_id, split, task_type);
+
+create index if not exists distill_examples_source_document_idx
+  on public.distill_examples (source_document_id)
+  where source_document_id is not null;
+
+create index if not exists distill_preferences_run_idx
+  on public.distill_preferences (run_id, created_at desc);
+
+create index if not exists distill_eval_results_run_case_idx
+  on public.distill_eval_results (run_id, case_id);
+
+alter table public.distill_runs enable row level security;
+alter table public.distill_examples enable row level security;
+alter table public.distill_preferences enable row level security;
+alter table public.distill_eval_cases enable row level security;
+alter table public.distill_eval_results enable row level security;
+
+drop policy if exists "Admins can read distill runs" on public.distill_runs;
+drop policy if exists "Admins can read distill examples" on public.distill_examples;
+drop policy if exists "Admins can read distill preferences" on public.distill_preferences;
+drop policy if exists "Admins can read distill eval cases" on public.distill_eval_cases;
+drop policy if exists "Admins can read distill eval results" on public.distill_eval_results;
+drop policy if exists "Service role manages distill runs" on public.distill_runs;
+drop policy if exists "Service role manages distill examples" on public.distill_examples;
+drop policy if exists "Service role manages distill preferences" on public.distill_preferences;
+drop policy if exists "Service role manages distill eval cases" on public.distill_eval_cases;
+drop policy if exists "Service role manages distill eval results" on public.distill_eval_results;
+
+create policy "Admins can read distill runs"
+on public.distill_runs
+for select
+to authenticated
+using (public.is_admin());
+
+create policy "Admins can read distill examples"
+on public.distill_examples
+for select
+to authenticated
+using (public.is_admin());
+
+create policy "Admins can read distill preferences"
+on public.distill_preferences
+for select
+to authenticated
+using (public.is_admin());
+
+create policy "Admins can read distill eval cases"
+on public.distill_eval_cases
+for select
+to authenticated
+using (public.is_admin());
+
+create policy "Admins can read distill eval results"
+on public.distill_eval_results
+for select
+to authenticated
+using (public.is_admin());
+
+create policy "Service role manages distill runs"
+on public.distill_runs
+for all
+using (auth.role() = 'service_role')
+with check (auth.role() = 'service_role');
+
+create policy "Service role manages distill examples"
+on public.distill_examples
+for all
+using (auth.role() = 'service_role')
+with check (auth.role() = 'service_role');
+
+create policy "Service role manages distill preferences"
+on public.distill_preferences
+for all
+using (auth.role() = 'service_role')
+with check (auth.role() = 'service_role');
+
+create policy "Service role manages distill eval cases"
+on public.distill_eval_cases
+for all
+using (auth.role() = 'service_role')
+with check (auth.role() = 'service_role');
+
+create policy "Service role manages distill eval results"
+on public.distill_eval_results
+for all
+using (auth.role() = 'service_role')
+with check (auth.role() = 'service_role');
+
+create or replace function public.match_coptic_documents(
+  query_embedding vector(768),
+  query_text text,
+  match_count int default 5,
+  filter_metadata jsonb default '{}'::jsonb
+) returns table (
+  id bigint,
+  content text,
+  metadata jsonb,
+  similarity float,
+  fts_score float
+)
+language plpgsql
+stable
+set search_path = public
+as $$
+begin
+  return query
+  select
+    document.id,
+    document.content,
+    document.metadata,
+    (1 - (document.embedding <=> query_embedding))::float as similarity,
+    ts_rank_cd(
+      to_tsvector('english', document.content),
+      plainto_tsquery('english', coalesce(query_text, ''))
+    )::float as fts_score
+  from public.coptic_documents as document
+  where (
+      filter_metadata is null
+      or (filter_metadata - 'embeddingModel') = '{}'::jsonb
+      or document.metadata @> (filter_metadata - 'embeddingModel')
+    )
+    and (
+      filter_metadata is null
+      or not (filter_metadata ? 'embeddingModel')
+      or nullif(btrim(document.metadata ->> 'embeddingModel'), '') is null
+      or document.metadata ->> 'embeddingModel' = filter_metadata ->> 'embeddingModel'
+    )
+  order by document.embedding <=> query_embedding asc
+  limit greatest(coalesce(match_count, 5), 1);
+end;
+$$;
+
+create index if not exists profiles_created_at_idx
+  on public.profiles (created_at desc);
+
+create or replace function public.invoke_notification_email_worker(
+  p_limit integer default 5
+)
+returns table (
+  request_id bigint,
+  invoked boolean,
+  reason text
+)
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_project_url text;
+  v_service_role_key text;
+  v_worker_token text;
+  v_limit integer;
+begin
+  v_limit := least(greatest(coalesce(p_limit, 5), 1), 25);
+
+  select nullif(btrim(decrypted_secret), '')
+  into v_project_url
+  from vault.decrypted_secrets
+  where name = 'notification_worker_project_url'
+  order by updated_at desc nulls last, created_at desc
+  limit 1;
+
+  select nullif(btrim(decrypted_secret), '')
+  into v_service_role_key
+  from vault.decrypted_secrets
+  where name = 'notification_worker_service_role_key'
+  order by updated_at desc nulls last, created_at desc
+  limit 1;
+
+  select nullif(btrim(decrypted_secret), '')
+  into v_worker_token
+  from vault.decrypted_secrets
+  where name = 'notification_worker_bearer_token'
+  order by updated_at desc nulls last, created_at desc
+  limit 1;
+
+  if v_project_url is null
+    or v_service_role_key is null
+    or v_worker_token is null
+  then
+    request_id := null;
+    invoked := false;
+    reason := 'missing_vault_secret';
+    return next;
+    return;
+  end if;
+
+  v_project_url := rtrim(v_project_url, '/');
+
+  return query
+  select
+    net.http_post(
+      url := v_project_url || '/functions/v1/process-notification-email',
+      body := jsonb_build_object('limit', v_limit),
+      headers := jsonb_build_object(
+        'Authorization',
+        'Bearer ' || v_service_role_key,
+        'Content-Type',
+        'application/json',
+        'X-Notification-Worker-Token',
+        v_worker_token
+      ),
+      timeout_milliseconds := 10000
+    ) as request_id,
+    true as invoked,
+    'invoked'::text as reason;
+end;
+$$;
+
+revoke all on function public.invoke_notification_email_worker(integer)
+  from public, anon, authenticated;
+grant execute on function public.invoke_notification_email_worker(integer)
+  to service_role;
+
+comment on function public.invoke_notification_email_worker(integer) is
+  'Invokes process-notification-email through pg_net using named Supabase Vault secrets for scheduled notification queue recovery.';
+
+do $$
+begin
+  if exists (
+    select 1
+    from cron.job
+    where jobname = 'process-notification-email-recovery'
+  ) then
+    perform cron.unschedule('process-notification-email-recovery');
+  end if;
+
+  perform cron.schedule(
+    'process-notification-email-recovery',
+    '*/5 * * * *',
+    'select public.invoke_notification_email_worker(5);'
+  );
+end;
+$$;
+
+create or replace function public.invoke_profile_signup_alert()
+returns trigger
+language plpgsql
+security definer
+set search_path = ''
+as $$
+declare
+  v_project_url text;
+  v_service_role_key text;
+  v_webhook_token text;
+begin
+  select nullif(btrim(decrypted_secret), '')
+  into v_project_url
+  from vault.decrypted_secrets
+  where name = 'profile_signup_alert_project_url'
+  order by updated_at desc nulls last, created_at desc
+  limit 1;
+
+  select nullif(btrim(decrypted_secret), '')
+  into v_service_role_key
+  from vault.decrypted_secrets
+  where name = 'profile_signup_alert_service_role_key'
+  order by updated_at desc nulls last, created_at desc
+  limit 1;
+
+  select nullif(btrim(decrypted_secret), '')
+  into v_webhook_token
+  from vault.decrypted_secrets
+  where name = 'profile_signup_alert_webhook_token'
+  order by updated_at desc nulls last, created_at desc
+  limit 1;
+
+  if v_project_url is null
+    or v_service_role_key is null
+    or v_webhook_token is null
+  then
+    raise warning 'Profile signup alert skipped because one or more Vault secrets are missing.';
+    return new;
+  end if;
+
+  v_project_url := rtrim(v_project_url, '/');
+
+  perform net.http_post(
+    url := v_project_url || '/functions/v1/profile-signup-alert',
+    body := jsonb_build_object(
+      'old_record',
+      null,
+      'record',
+      to_jsonb(new),
+      'schema',
+      'public',
+      'table',
+      'profiles',
+      'type',
+      'INSERT'
+    ),
+    headers := jsonb_build_object(
+      'Authorization',
+      'Bearer ' || v_service_role_key,
+      'Content-Type',
+      'application/json',
+      'X-Signup-Alert-Webhook-Token',
+      v_webhook_token
+    ),
+    timeout_milliseconds := 5000
+  );
+
+  return new;
+end;
+$$;
+
+revoke all on function public.invoke_profile_signup_alert()
+  from public, anon, authenticated;
+grant execute on function public.invoke_profile_signup_alert()
+  to service_role;
+
+comment on function public.invoke_profile_signup_alert() is
+  'Invokes profile-signup-alert through pg_net using named Supabase Vault secrets so database trigger definitions do not store credentials.';
+
+drop trigger if exists "profile-signup-alert"
+  on public.profiles;
+
+create trigger "profile-signup-alert"
+after insert on public.profiles
+for each row
+execute function public.invoke_profile_signup_alert();

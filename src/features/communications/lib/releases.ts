@@ -66,6 +66,112 @@ export const CONTENT_RELEASE_DELETABLE_STATUSES = [
   "cancelled",
 ] as const satisfies readonly ContentReleaseRow["status"][];
 
+export const STALE_CONTENT_RELEASE_SENDING_LEASE_MS = 15 * 60 * 1000;
+
+type ContentReleaseDeliveryAction =
+  | "approve_first"
+  | "in_flight"
+  | "queue"
+  | "recover_stale_sending"
+  | "resume_queued"
+  | "retry_failed_targets"
+  | "sent";
+
+type AllowedContentReleaseTransitions = {
+  canDelete: boolean;
+  canEditReviewStatus: boolean;
+  deliveryAction: ContentReleaseDeliveryAction;
+  isStaleSendingLease: boolean;
+};
+
+/**
+ * Reports whether an in-flight `sending` lease has exceeded the worker recovery
+ * window without finalizing.
+ */
+function isContentReleaseSendingLeaseStale(
+  deliveryStartedAt: string | null | undefined,
+  nowMs: number = Date.now(),
+) {
+  if (!deliveryStartedAt) {
+    return false;
+  }
+
+  const startedAtMs = Date.parse(deliveryStartedAt);
+  if (!Number.isFinite(startedAtMs)) {
+    return false;
+  }
+
+  return nowMs - startedAtMs >= STALE_CONTENT_RELEASE_SENDING_LEASE_MS;
+}
+
+/**
+ * Computes the single source of truth for permitted admin review, deletion,
+ * and delivery/recovery actions from a persisted content release row.
+ */
+export function getAllowedContentReleaseTransitions(
+  release: Pick<ContentReleaseRow, "status"> & {
+    delivery_started_at?: string | null;
+  },
+  nowMs: number = Date.now(),
+): AllowedContentReleaseTransitions {
+  const canEditReviewStatus = isContentReleaseEditableStatus(release.status);
+  const canDelete = isContentReleaseDeletableStatus(release.status);
+
+  switch (release.status) {
+    case "sent":
+      return {
+        canDelete,
+        canEditReviewStatus,
+        deliveryAction: "sent",
+        isStaleSendingLease: false,
+      };
+    case "queued":
+      return {
+        canDelete,
+        canEditReviewStatus,
+        deliveryAction: "resume_queued",
+        isStaleSendingLease: false,
+      };
+    case "sending": {
+      const isStaleSendingLease = isContentReleaseSendingLeaseStale(
+        release.delivery_started_at,
+        nowMs,
+      );
+      return {
+        canDelete,
+        canEditReviewStatus,
+        deliveryAction: isStaleSendingLease
+          ? "recover_stale_sending"
+          : "in_flight",
+        isStaleSendingLease,
+      };
+    }
+    case "partially_failed":
+      return {
+        canDelete,
+        canEditReviewStatus,
+        deliveryAction: "retry_failed_targets",
+        isStaleSendingLease: false,
+      };
+    case "approved":
+      return {
+        canDelete,
+        canEditReviewStatus,
+        deliveryAction: "queue",
+        isStaleSendingLease: false,
+      };
+    case "draft":
+    case "cancelled":
+    default:
+      return {
+        canDelete,
+        canEditReviewStatus,
+        deliveryAction: "approve_first",
+        isStaleSendingLease: false,
+      };
+  }
+}
+
 /**
  * Collapses the selected item types into the release type stored on the parent
  * release row.

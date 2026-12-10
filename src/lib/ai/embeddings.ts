@@ -13,6 +13,7 @@ type TextEmbeddingProvider = "gemini" | "hf" | "openrouter";
 type GenerateTextEmbeddingsOptions = {
   geminiOutputDimension: number;
   provider: TextEmbeddingProvider;
+  taskType?: "RETRIEVAL_DOCUMENT" | "RETRIEVAL_QUERY";
   values: readonly string[];
 };
 
@@ -66,7 +67,7 @@ export async function generateTextEmbeddings(
       providerOptions: {
         google: {
           outputDimensionality: options.geminiOutputDimension,
-          taskType: "RETRIEVAL_DOCUMENT",
+          taskType: options.taskType ?? "RETRIEVAL_DOCUMENT",
         },
       },
     });

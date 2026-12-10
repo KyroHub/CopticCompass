@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import {
   DEFAULT_DICTIONARY_FLASHCARD_DECK_FILTERS,
@@ -9,6 +9,11 @@ import {
   hasActiveDictionaryFlashcardDeckFilters,
   type DictionaryFlashcardDeckFilters,
 } from "@/features/practice/lib/deckFilters";
+import {
+  applyCompletedReviewToCatalogItems,
+  applyMaterializedFlashcardIdToCatalogItems,
+  type CompletedPracticeCatalogReview,
+} from "@/features/practice/lib/practiceSessionReducer";
 import type { AppFlashcardDeckItem } from "@/features/practice/lib/practiceSessionTypes";
 import {
   getFlashcardStudyModeCounts,
@@ -25,28 +30,61 @@ export function usePracticeDeckFilters({
   initialStudyMode,
   items,
 }: UsePracticeDeckFiltersOptions) {
+  const [catalogItems, setCatalogItems] = useState<AppFlashcardDeckItem[]>(
+    () => [...items],
+  );
+  const latestCatalogRef = useRef<AppFlashcardDeckItem[]>([...items]);
   const [deckFilters, setDeckFilters] =
     useState<DictionaryFlashcardDeckFilters>(
       DEFAULT_DICTIONARY_FLASHCARD_DECK_FILTERS,
     );
 
+  const recordCatalogFlashcardMaterialized = useCallback(
+    (candidateId: string, flashcardId: string) => {
+      const nextCatalog = applyMaterializedFlashcardIdToCatalogItems(
+        latestCatalogRef.current,
+        candidateId,
+        flashcardId,
+      );
+      latestCatalogRef.current = nextCatalog;
+      setCatalogItems(nextCatalog);
+    },
+    [],
+  );
+
+  const recordCatalogReviewCompleted = useCallback(
+    (review: CompletedPracticeCatalogReview) => {
+      const nextCatalog = applyCompletedReviewToCatalogItems(
+        latestCatalogRef.current,
+        review,
+      );
+      latestCatalogRef.current = nextCatalog;
+      setCatalogItems(nextCatalog);
+    },
+    [],
+  );
+
   const getItemsForFilters = useCallback(
     (filters: DictionaryFlashcardDeckFilters) =>
       filterDictionaryFlashcardDeckItems({
         filters,
-        items,
+        items: latestCatalogRef.current,
       }),
-    [items],
+    [],
   );
 
   const filteredItems = useMemo(
-    () => getItemsForFilters(deckFilters),
-    [deckFilters, getItemsForFilters],
+    () =>
+      filterDictionaryFlashcardDeckItems({
+        filters: deckFilters,
+        items: catalogItems,
+      }),
+    [catalogItems, deckFilters],
   );
 
   const filterOptions = useMemo(
-    () => getDictionaryFlashcardDeckFilterOptions(items),
-    [items],
+    () => getDictionaryFlashcardDeckFilterOptions(catalogItems),
+    [catalogItems],
   );
 
   const studyModeCounts = useMemo(
@@ -71,11 +109,14 @@ export function usePracticeDeckFilters({
   }, []);
 
   return {
+    catalogItems,
     deckFilters,
     filteredItems,
     filterOptions,
     getItemsForFilters,
     hasActiveDeckFilters,
+    recordCatalogFlashcardMaterialized,
+    recordCatalogReviewCompleted,
     resetDeckFilters,
     resolvedInitialStudyMode,
     setDeckFilters,

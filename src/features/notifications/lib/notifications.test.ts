@@ -8,7 +8,6 @@ import {
   getNotificationContextBadges,
   isNotificationFailureStatus,
   isNotificationHistoryStatus,
-  isNotificationInFlightStatus,
   type AdminNotificationEvent,
 } from "./notifications";
 
@@ -60,9 +59,6 @@ describe("notification formatting helpers", () => {
     expect(isNotificationHistoryStatus("accepted")).toBe(true);
     expect(isNotificationHistoryStatus("delivered")).toBe(true);
     expect(isNotificationHistoryStatus("processing")).toBe(false);
-    expect(isNotificationInFlightStatus("delayed")).toBe(true);
-    expect(isNotificationInFlightStatus("processing")).toBe(true);
-    expect(isNotificationInFlightStatus("failed")).toBe(false);
   });
 
   it("formats known event and aggregate labels", () => {

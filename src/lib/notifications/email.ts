@@ -30,7 +30,6 @@ export type NotificationEmailResult =
       error: string;
     };
 
-type OwnerAlertEmailOptions = Omit<BaseEmailOptions, "to">;
 type NotificationEmailPayload = {
   bcc?: string[];
   cc?: string[];
@@ -118,27 +117,4 @@ export async function sendNotificationEmail(
     success: true,
     id: data?.id ?? null,
   };
-}
-
-/**
- * Resolves the configured owner-alert recipient and delegates to the generic
- * notification sender used by the rest of the app.
- */
-export async function sendOwnerAlertEmail(
-  options: OwnerAlertEmailOptions,
-): Promise<NotificationEmailResult> {
-  assertServerOnly("sendOwnerAlertEmail");
-
-  const env = getNotificationEmailEnv();
-  if (!env || !env.ownerAlertEmail) {
-    return {
-      success: false,
-      error: "Owner alert email service is not configured.",
-    };
-  }
-
-  return sendNotificationEmail({
-    ...options,
-    to: env.ownerAlertEmail,
-  });
 }

@@ -122,6 +122,7 @@ function formatContentReleaseTimestamp(
     {
       dateStyle: "medium",
       timeStyle: "short",
+      timeZone: "UTC",
     },
   );
 }
@@ -163,6 +164,7 @@ export function AdminContentReleaseCard({
   const copy = adminContentReleaseCardCopy[language];
   const deliverySummary = getContentReleaseDeliverySummary(release);
   const shouldOpenDeliveryLog =
+    release.status === "partially_failed" ||
     release.status === "queued" ||
     release.status === "sending" ||
     Boolean(release.last_delivery_error);
@@ -537,6 +539,7 @@ export function AdminContentReleaseCard({
           status={release.status}
         />
         <SendContentReleaseForm
+          deliveryStartedAt={release.delivery_started_at}
           releaseId={release.id}
           status={release.status}
         />

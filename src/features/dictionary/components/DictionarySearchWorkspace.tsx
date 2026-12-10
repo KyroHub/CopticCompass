@@ -85,20 +85,20 @@ function CollapsibleFilterSection({
   }
 
   return (
-    <div className="border-t border-line pt-4 md:grid md:gap-3 md:grid-cols-[8rem_minmax(0,1fr)] md:items-start">
+    <div className="border-t border-line pt-4 md:grid md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-4">
       <button
         type="button"
         aria-controls={contentId}
         aria-expanded={isOpen}
         onClick={toggleExpanded}
-        className="group flex h-11 w-full min-w-0 items-center justify-between gap-3 rounded-lg -mx-2 px-2 text-left text-muted transition-colors hover:bg-elevated/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 md:mx-0 md:px-0 md:hover:bg-transparent"
+        className="group -mx-2 flex h-11 w-full min-w-0 items-center justify-between gap-3 rounded-lg px-2 text-left text-muted transition-colors hover:bg-elevated/70 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 md:mx-0 md:px-0 md:hover:bg-transparent"
       >
         <span className="flex min-w-0 items-center gap-2">
-          <span className="truncate text-xs font-semibold uppercase tracking-widest transition-colors group-hover:text-ink">
+          <span className="whitespace-nowrap text-xs font-semibold uppercase tracking-widest transition-colors group-hover:text-ink">
             {title}
           </span>
           {activeCount > 0 ? (
-            <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-ink px-1.5 text-xs font-semibold text-paper dark:bg-elevated dark:text-ink dark:ring-1 dark:ring-line">
+            <span className="inline-flex h-5 min-w-5 shrink-0 items-center justify-center rounded-md bg-ink px-1.5 text-xs font-semibold text-paper dark:bg-elevated dark:text-ink dark:ring-1 dark:ring-line">
               {activeCount}
             </span>
           ) : null}
@@ -174,7 +174,7 @@ export function DictionarySearchWorkspace({
   const panelControlClassName = "w-full min-w-0";
   const panelTriggerClassName = "w-full min-w-0";
   const panelRowClassName =
-    "grid gap-3 md:grid-cols-[8rem_minmax(0,1fr)] md:items-start";
+    "grid gap-3 md:grid-cols-[11rem_minmax(0,1fr)] md:items-start md:gap-4";
 
   const controlsToggle = (
     <button

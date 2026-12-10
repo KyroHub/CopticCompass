@@ -60,9 +60,6 @@ const NOTIFICATION_FAILURE_STATUS_SET = new Set<NotificationEventRow["status"]>(
 const NOTIFICATION_HISTORY_STATUS_SET = new Set<NotificationEventRow["status"]>(
   notificationHistoryStatuses,
 );
-const NOTIFICATION_IN_FLIGHT_STATUS_SET = new Set<
-  NotificationEventRow["status"]
->(notificationInFlightStatuses);
 const NOTIFICATION_RETRYABLE_JOB_STATUS_SET = new Set<
   NotificationEmailJobRow["status"]
 >(notificationRetryableJobStatuses);
@@ -134,15 +131,6 @@ export function isNotificationHistoryStatus(
   status: NotificationEventRow["status"],
 ) {
   return NOTIFICATION_HISTORY_STATUS_SET.has(status);
-}
-
-/**
- * Identifies queued, processing, or delayed notification states.
- */
-export function isNotificationInFlightStatus(
-  status: NotificationEventRow["status"],
-) {
-  return NOTIFICATION_IN_FLIGHT_STATUS_SET.has(status);
 }
 
 /**
@@ -315,6 +303,7 @@ export function formatNotificationTimestamp(
     {
       dateStyle: "medium",
       timeStyle: "short",
+      timeZone: "UTC",
     },
   );
 }

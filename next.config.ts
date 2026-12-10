@@ -50,22 +50,19 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  images: {
-    remotePatterns: [
+  async redirects() {
+    return [
       {
-        protocol: "https",
-        hostname: "tools.applemediaservices.com",
+        source: "/:locale(en|nl)/ocr",
+        destination: "/shenute",
+        permanent: false,
       },
-      {
-        protocol: "https",
-        hostname: "toolbox.marketingtools.apple.com",
-      },
-    ],
+    ];
   },
   outputFileTracingIncludes: {
     "/(.*)": ["public/data/**/*"],
   },
-  serverExternalPackages: ["pdf-img-convert"],
+  serverExternalPackages: ["mammoth"],
 };
 
 export default nextConfig;

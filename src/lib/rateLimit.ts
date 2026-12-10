@@ -1,3 +1,5 @@
+import "server-only";
+
 import { createHash } from "crypto";
 
 import { Ratelimit } from "@upstash/ratelimit";
@@ -192,24 +194,33 @@ export async function consumeRateLimit({
   };
 }
 
+function extractFirstHeaderIp(headerValue: string | null): string {
+  if (!headerValue) {
+    return "";
+  }
+
+  return headerValue.split(",")[0]?.trim().toLowerCase() ?? "";
+}
+
 /**
- * Builds a privacy-preserving identifier for anonymous clients from request
- * headers. Raw IP and header values stay local to this function and are hashed
- * before being used as a cache or rate-limit key.
+ * Builds a privacy-preserving identifier for anonymous clients from trusted
+ * platform IP headers. `x-vercel-forwarded-for` takes precedence by default so
+ * direct requests to Vercel cannot spoof `cf-connecting-ip` to rotate buckets;
+ * `cf-connecting-ip` is trusted first only when `TRUST_CF_CONNECTING_IP=true`
+ * indicates origin ingress is firewall-restricted to Cloudflare.
  */
 export async function getClientRateLimitIdentifier() {
   const headerList = await headers();
-  const forwardedFor =
-    headerList.get("x-forwarded-for") ??
-    headerList.get("x-real-ip") ??
-    headerList.get("cf-connecting-ip") ??
-    headerList.get("x-vercel-forwarded-for") ??
-    "";
-  const ip = forwardedFor.split(",")[0]?.trim() ?? "";
-  const userAgent = headerList.get("user-agent") ?? "unknown";
-  const acceptLanguage = headerList.get("accept-language") ?? "unknown";
+  const trustCloudflareHeader = process.env.TRUST_CF_CONNECTING_IP === "true";
+  const ip =
+    (trustCloudflareHeader
+      ? extractFirstHeaderIp(headerList.get("cf-connecting-ip"))
+      : "") ||
+    extractFirstHeaderIp(headerList.get("x-vercel-forwarded-for")) ||
+    extractFirstHeaderIp(headerList.get("x-real-ip")) ||
+    extractFirstHeaderIp(headerList.get("x-forwarded-for"));
 
-  return hashValue(`${ip}|${userAgent}|${acceptLanguage}`);
+  return hashValue(ip || "unknown");
 }
 
 /**

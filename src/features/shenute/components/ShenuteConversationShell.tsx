@@ -27,9 +27,9 @@ export function ShenuteConversationShell({
         <>
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute inset-0 z-10 bg-surface/10 backdrop-brightness-95 dark:bg-paper/10"
+            className="pointer-events-none absolute inset-0 z-10 bg-surface/35 backdrop-blur-[2px] backdrop-brightness-95 dark:bg-paper/35"
           />
-          <div className="absolute inset-0 z-20 flex items-center justify-center p-6 md:p-10">
+          <div className="absolute inset-0 z-20 flex items-center justify-center px-4 pb-10 pt-14 sm:px-6 md:px-10 md:pb-12 md:pt-16">
             <AuthGateNotice
               actionClassName="px-6"
               align="center"
@@ -44,10 +44,12 @@ export function ShenuteConversationShell({
       ) : null}
 
       <div
+        aria-hidden={isAccessBlocked || undefined}
+        inert={isAccessBlocked || undefined}
         className={cx(
-          "flex h-[calc(100dvh-9rem)] min-h-[24rem] flex-col transition-all duration-300 sm:h-[calc(100dvh-10rem)] md:h-[calc(100dvh-20rem)] md:min-h-[26rem] lg:h-[calc(100dvh-21rem)] lg:min-h-[24rem]",
+          "flex h-[calc(100dvh-9rem)] min-h-[24rem] flex-col transition-all duration-300 sm:h-[calc(100dvh-10rem)] md:h-[calc(100dvh-20rem)] md:min-h-[26rem] lg:h-[calc(100dvh-21rem)] lg:min-h-[26rem]",
           isAccessBlocked &&
-            "pointer-events-none select-none blur-[6px] opacity-70",
+            "min-h-[26rem] pointer-events-none select-none blur-[6px] opacity-70 md:min-h-[28rem] lg:min-h-[28rem]",
         )}
       >
         {children}

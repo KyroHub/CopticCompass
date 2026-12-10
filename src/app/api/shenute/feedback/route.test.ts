@@ -160,12 +160,46 @@ describe("Shenute feedback route", () => {
     );
   });
 
-  it("saves feedback when RAG learning warns and reports only a soft warning", async () => {
-    const { consumeRateLimitMock, POST } = await loadFeedbackRoute({
-      ragError: new Error("vector store exploded"),
+  it("records student reactions without ingesting untrusted feedback into shared RAG", async () => {
+    const {
+      consumeRateLimitMock,
+      ingestShenuteFeedbackLearningSignalMock,
+      insertMock,
+      POST,
+    } = await loadFeedbackRoute({
+      role: "student",
     });
 
-    const response = await POST(createFeedbackRequest({ signal: "dislike" }));
+    const response = await POST(createFeedbackRequest({ signal: "like" }));
+    const payload = await response.json();
+
+    expect(response.status).toBe(200);
+    expect(payload).toEqual({
+      ragIngested: false,
+      success: true,
+    });
+    expect(insertMock).toHaveBeenCalledTimes(1);
+    expect(ingestShenuteFeedbackLearningSignalMock).not.toHaveBeenCalled();
+    expect(consumeRateLimitMock).toHaveBeenCalledWith({
+      identifier: "hashed-user-1",
+      limit: 20,
+      namespace: "shenute:feedback",
+      windowMs: 60 * 60 * 1000,
+    });
+  });
+
+  it("saves admin feedback when RAG learning warns and reports only a soft warning", async () => {
+    const { consumeRateLimitMock, POST } = await loadFeedbackRoute({
+      ragError: new Error("vector store exploded"),
+      role: "admin",
+    });
+
+    const response = await POST(
+      createFeedbackRequest({
+        feedbackText: "Use the Bohairic absolute form here.",
+        signal: "admin_feedback",
+      }),
+    );
     const payload = await response.json();
 
     expect(response.status).toBe(200);

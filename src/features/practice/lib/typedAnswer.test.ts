@@ -44,4 +44,17 @@ describe("typed flashcard answers", () => {
       }),
     ).toBe("incorrect");
   });
+
+  it("normalizes canonical Bohairic khei (Ⳳ/ⳳ) and folds alternate keyboard input onto ⳳ", () => {
+    expect(normalizeTypedFlashcardAnswer("ⳳⲉⲛ")).toBe("ⳳⲉⲛ");
+    expect(normalizeTypedFlashcardAnswer("ⳲⲈⲚ")).toBe("ⳳⲉⲛ");
+    expect(normalizeTypedFlashcardAnswer("\u03e7ⲉⲛ")).toBe("ⳳⲉⲛ");
+    expect(normalizeTypedFlashcardAnswer("\u03e6ⲈⲚ")).toBe("ⳳⲉⲛ");
+    expect(
+      compareTypedFlashcardAnswer({
+        expected: "ⳳⲉⲛ",
+        input: "\u03e7̀ⲉⲛ",
+      }),
+    ).toBe("correct");
+  });
 });

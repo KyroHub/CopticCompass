@@ -509,6 +509,108 @@ export type Database = {
         };
         Relationships: [];
       };
+      distill_preferences: {
+        Row: {
+          chosen: string;
+          created_at: string;
+          id: number;
+          metadata: Json;
+          prompt: string;
+          rejected: string;
+          run_id: string;
+          source: string;
+          weight: number;
+        };
+        Insert: {
+          chosen: string;
+          created_at?: string;
+          id?: number;
+          metadata?: Json;
+          prompt: string;
+          rejected: string;
+          run_id: string;
+          source?: string;
+          weight?: number;
+        };
+        Update: {
+          chosen?: string;
+          created_at?: string;
+          id?: number;
+          metadata?: Json;
+          prompt?: string;
+          rejected?: string;
+          run_id?: string;
+          source?: string;
+          weight?: number;
+        };
+        Relationships: [];
+      };
+      distill_eval_cases: {
+        Row: {
+          created_at: string;
+          expected: Json;
+          id: number;
+          metadata: Json;
+          prompt: string;
+          slug: string;
+          task_type: string;
+        };
+        Insert: {
+          created_at?: string;
+          expected?: Json;
+          id?: number;
+          metadata?: Json;
+          prompt: string;
+          slug: string;
+          task_type: string;
+        };
+        Update: {
+          created_at?: string;
+          expected?: Json;
+          id?: number;
+          metadata?: Json;
+          prompt?: string;
+          slug?: string;
+          task_type?: string;
+        };
+        Relationships: [];
+      };
+      distill_eval_results: {
+        Row: {
+          case_id: number;
+          created_at: string;
+          id: number;
+          notes: string | null;
+          output: string;
+          passed: boolean;
+          provider: string;
+          run_id: string;
+          score: number | null;
+        };
+        Insert: {
+          case_id: number;
+          created_at?: string;
+          id?: number;
+          notes?: string | null;
+          output: string;
+          passed?: boolean;
+          provider: string;
+          run_id: string;
+          score?: number | null;
+        };
+        Update: {
+          case_id?: number;
+          created_at?: string;
+          id?: number;
+          notes?: string | null;
+          output?: string;
+          passed?: boolean;
+          provider?: string;
+          run_id?: string;
+          score?: number | null;
+        };
+        Relationships: [];
+      };
       notification_events: {
         Row: {
           aggregate_id: string;
@@ -1914,21 +2016,45 @@ export type Database = {
           status: string;
         }[];
       };
+      invoke_notification_email_worker: {
+        Args: {
+          p_limit?: number;
+        };
+        Returns: {
+          invoked: boolean;
+          reason: string;
+          request_id: number | null;
+        }[];
+      };
       is_admin: {
         Args: Record<PropertyKey, never>;
         Returns: boolean;
       };
       match_coptic_documents: {
         Args: {
+          filter_metadata?: Json;
+          match_count?: number;
           query_embedding: string;
-          match_threshold: number;
-          match_count: number;
+          query_text: string;
         };
         Returns: {
-          id: number;
           content: string;
+          fts_score: number;
+          id: number;
           metadata: Json | null;
           similarity: number;
+        }[];
+      };
+      run_mailing_retention: {
+        Args: {
+          p_dry_run?: boolean;
+          p_now?: string;
+        };
+        Returns: {
+          affected_count: number;
+          retention_action: string;
+          retention_cutoff: string;
+          retention_target: string;
         }[];
       };
     };

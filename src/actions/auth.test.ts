@@ -61,8 +61,10 @@ function createLoginFormData(
 async function loadAuthModule(options?: {
   hasEnv?: boolean;
   hasRateLimitProtection?: boolean;
+  rateLimitError?: unknown;
   rateLimitOk?: boolean;
   resetPasswordError?: unknown;
+  signInTransportError?: unknown;
   signInWithOAuthError?: unknown;
   signInWithOAuthUrl?: string | null;
   updateUserError?: unknown;
@@ -77,12 +79,14 @@ async function loadAuthModule(options?: {
 
   const revalidatePathMock = vi.fn();
   const redirectMock = createRedirectMock();
-  const consumeRateLimitMock = vi.fn().mockResolvedValue({
-    ok: options?.rateLimitOk ?? true,
-    remaining: 1,
-    resetAt: Date.now() + 60_000,
-    retryAfterMs: 60_000,
-  });
+  const consumeRateLimitMock = options?.rateLimitError
+    ? vi.fn().mockRejectedValue(options.rateLimitError)
+    : vi.fn().mockResolvedValue({
+        ok: options?.rateLimitOk ?? true,
+        remaining: 1,
+        resetAt: Date.now() + 60_000,
+        retryAfterMs: 60_000,
+      });
   const getClientRateLimitIdentifierMock = vi
     .fn()
     .mockResolvedValue("client-fingerprint");
@@ -97,9 +101,9 @@ async function loadAuthModule(options?: {
       : "/login",
   );
   const hasSupabaseRuntimeEnvMock = vi.fn(() => options?.hasEnv ?? true);
-  const signInWithPasswordMock = vi
-    .fn()
-    .mockResolvedValue({ error: options?.signInError ?? null });
+  const signInWithPasswordMock = options?.signInTransportError
+    ? vi.fn().mockRejectedValue(options.signInTransportError)
+    : vi.fn().mockResolvedValue({ error: options?.signInError ?? null });
   const signInWithOAuthMock = vi.fn().mockResolvedValue({
     data: {
       url: options?.signInWithOAuthUrl ?? "https://accounts.google.com/mock",
@@ -150,6 +154,7 @@ async function loadAuthModule(options?: {
   vi.doMock("@/lib/rateLimit", () => ({
     consumeRateLimit: consumeRateLimitMock,
     getClientRateLimitIdentifier: getClientRateLimitIdentifierMock,
+    getSensitiveRateLimitIdentifier: vi.fn((value: string) => `email:${value}`),
     hasAvailableRateLimitProtection: vi.fn(
       () => options?.hasRateLimitProtection ?? true,
     ),
@@ -188,7 +193,9 @@ async function loadAuthModule(options?: {
 }
 
 function createPasswordUpdateFormData(
-  overrides?: Partial<Record<"password" | "confirm_password", string>>,
+  overrides?: Partial<
+    Record<"confirm_password" | "locale" | "password", string>
+  >,
 ) {
   const formData = new FormData();
   formData.set("password", overrides?.password ?? "password123");
@@ -196,6 +203,9 @@ function createPasswordUpdateFormData(
     "confirm_password",
     overrides?.confirm_password ?? overrides?.password ?? "password123",
   );
+  if (overrides?.locale !== undefined) {
+    formData.set("locale", overrides.locale);
+  }
 
   return formData;
 }
@@ -267,6 +277,69 @@ describe("auth actions", () => {
     expect(createClientMock).not.toHaveBeenCalled();
   });
 
+  it("fails closed to auth-unavailable when the rate-limit backend throws a transport error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const {
+      createClientMock,
+      login,
+      resetPassword,
+      signInWithGoogle,
+      signup,
+      updatePasswordFromDashboard,
+    } = await loadAuthModule({
+      rateLimitError: new TypeError("fetch failed"),
+    });
+
+    await expect(
+      login(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      signup(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      resetPassword(createLoginFormData({ password: "password123" })),
+    ).rejects.toMatchObject({
+      destination: "/login?state=auth-unavailable&messageType=error",
+    });
+    await expect(
+      signInWithGoogle(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      updatePasswordFromDashboard(
+        createPasswordUpdateFormData({ locale: "nl" }),
+      ),
+    ).resolves.toEqual({
+      error: "Authenticatie is momenteel niet beschikbaar.",
+      success: false,
+    });
+    expect(createClientMock).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("fails closed to auth-unavailable when Supabase sign-in throws a transport error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { login } = await loadAuthModule({
+      signInTransportError: new TypeError("fetch failed"),
+    });
+
+    await expect(
+      login(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    errorSpy.mockRestore();
+  });
+
   it("normalizes login credentials and redirects to a safe local path", async () => {
     const { login, revalidatePathMock, signInWithPasswordMock } =
       await loadAuthModule();
@@ -290,18 +363,24 @@ describe("auth actions", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/", "layout");
   });
 
-  it("rejects scheme-relative redirect targets during login", async () => {
+  it("rejects scheme-relative and backslash redirect targets during login", async () => {
     const { login } = await loadAuthModule();
 
-    await expect(
-      login(
-        createLoginFormData({
-          redirectTo: "//evil.example",
-        }),
-      ),
-    ).rejects.toMatchObject({
-      destination: "/dashboard",
-    });
+    for (const unsafeRedirect of [
+      "//evil.example",
+      "/\\evil.example",
+      "/\t/evil.example",
+    ]) {
+      await expect(
+        login(
+          createLoginFormData({
+            redirectTo: unsafeRedirect,
+          }),
+        ),
+      ).rejects.toMatchObject({
+        destination: "/dashboard",
+      });
+    }
   });
 
   it("rejects invalid signup input before contacting Supabase", async () => {
@@ -373,7 +452,7 @@ describe("auth actions", () => {
       ),
     ).rejects.toMatchObject({
       destination:
-        "/login?state=signup-check-email&messageType=success&redirect_to=%2Fdashboard",
+        "/login?state=signup-check-email&messageType=success&redirect_to=%2Fnl%2Fdashboard",
     });
   });
 
@@ -450,6 +529,32 @@ describe("auth actions", () => {
     expect(signInWithOAuthMock).not.toHaveBeenCalled();
   });
 
+  it("rate limits Google OAuth sign-in attempts before contacting Supabase", async () => {
+    const {
+      consumeRateLimitMock,
+      createClientMock,
+      signInWithGoogle,
+      signInWithOAuthMock,
+    } = await loadAuthModule({
+      rateLimitOk: false,
+    });
+
+    await expect(
+      signInWithGoogle(createLoginFormData({ redirectTo: "/en/practice" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=login-rate-limited&messageType=error&redirect_to=%2Fen%2Fpractice",
+    });
+
+    expect(consumeRateLimitMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        namespace: "auth:oauth",
+      }),
+    );
+    expect(createClientMock).not.toHaveBeenCalled();
+    expect(signInWithOAuthMock).not.toHaveBeenCalled();
+  });
+
   it("signs out and redirects back to login", async () => {
     const { logout, revalidatePathMock, signOutMock } = await loadAuthModule();
 
@@ -507,6 +612,46 @@ describe("auth actions", () => {
     ).resolves.toEqual({
       success: false,
       error: "You must be logged in to update your password.",
+    });
+  });
+
+  it("preserves Dutch locale redirects and localizes dashboard password errors in Dutch", async () => {
+    const { login, updatePasswordFromDashboard } = await loadAuthModule({
+      user: null,
+    });
+
+    await expect(
+      updatePasswordFromDashboard(
+        createPasswordUpdateFormData({
+          locale: "nl",
+          password: "password123",
+          confirm_password: "password124",
+        }),
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error: "De wachtwoorden komen niet overeen.",
+    });
+
+    await expect(
+      updatePasswordFromDashboard(
+        createPasswordUpdateFormData({
+          locale: "nl",
+        }),
+      ),
+    ).resolves.toEqual({
+      success: false,
+      error: "U moet ingelogd zijn om uw wachtwoord bij te werken.",
+    });
+
+    await expect(
+      login(
+        createLoginFormData({
+          locale: "nl",
+        }),
+      ),
+    ).rejects.toMatchObject({
+      destination: "/nl/dashboard",
     });
   });
 });

@@ -36,7 +36,7 @@ import {
   revalidateDashboardPaths,
 } from "@/lib/server/revalidation";
 import { getAuthenticatedServerContext } from "@/lib/supabase/auth";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/config";
+import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/serviceRole";
 import {
   getFormLanguage,
   getFormString,
@@ -135,9 +135,7 @@ async function getCommunicationPreferenceContext(
   }
 
   const profile = await getProfile(authContext.supabase, authContext.user.id);
-  const email = normalizeWhitespace(
-    profile?.email ?? authContext.user.email ?? "",
-  );
+  const email = normalizeWhitespace(authContext.user.email ?? "");
 
   if (!email) {
     return {

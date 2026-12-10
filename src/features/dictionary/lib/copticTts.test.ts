@@ -32,4 +32,20 @@ describe("copticToIPA", () => {
     expect(result).toBeTruthy();
     expect(result).not.toContain("↓");
   });
+
+  it("maps canonical Bohairic khei (Ⳳ/ⳳ) and strips non-jinkim combining marks without splitting words", () => {
+    expect(copticToIPA("ⳳⲉⲛ", Pronunciation.Shenutean)).toBe(
+      copticToIPA("\u03e7ⲉⲛ", Pronunciation.Shenutean),
+    );
+    expect(copticToIPA("ⳲⲈⲚ", Pronunciation.Cyrillic)).toBe(
+      copticToIPA("\u03e6ⲈⲚ", Pronunciation.Cyrillic),
+    );
+    expect(copticToIPA("ⳳⲉⲛ", Pronunciation.Shenutean)).toContain("x");
+    expect(copticToIPA("ⲁ̄ⲅⲁⲡⲏ", Pronunciation.Shenutean)).toBe(
+      copticToIPA("ⲁⲅⲁⲡⲏ", Pronunciation.Shenutean),
+    );
+    expect(copticToIPA("ⲧⲁⲓ̈", Pronunciation.Cyrillic)).toBe(
+      copticToIPA("ⲧⲁⲓ", Pronunciation.Cyrillic),
+    );
+  });
 });

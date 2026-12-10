@@ -1,17 +1,20 @@
+import "server-only";
+
 import { generateText } from "ai";
 
 import {
-  buildShenuteRetrievalAnalysisPrompt,
-  parseShenuteRetrievalAnalysisResponse,
-} from "@/lib/ai/prompts/shenute";
-import {
   requestNMTTranslation,
   type NMTTranslationSuggestion,
-} from "@/lib/copticTranslator";
+} from "@/features/shenute/lib/server/copticTranslator";
 import {
   formatNMTForDistillation,
   recordDistillationExample,
-} from "@/lib/distillation";
+} from "@/features/shenute/lib/server/distillation";
+import {
+  buildShenuteRetrievalAnalysisPrompt,
+  parseShenuteRetrievalAnalysisResponse,
+} from "@/features/shenute/lib/server/prompts";
+import { isShenuteAbortError } from "@/features/shenute/lib/shenuteTurnMachine";
 import { getGeminiModel } from "@/lib/gemini";
 
 import { searchCopticDocuments, searchVocabularyByKeywords } from "./retrieval";
@@ -126,10 +129,15 @@ async function maybeRequestNMTTranslation(options: {
  * retrieval-analysis model supplied an authoritative translation.
  */
 function recordTranslationDistillationExample(options: {
+  abortSignal?: AbortSignal;
   latestMessageText: string;
   nmtSuggestion: NMTTranslationSuggestion | null;
   translationTarget?: NMTTranslationTarget;
 }) {
+  if (options.abortSignal?.aborted) {
+    return null;
+  }
+
   const { latestMessageText, nmtSuggestion, translationTarget } = options;
   if (
     !translationTarget?.text ||
@@ -143,19 +151,24 @@ function recordTranslationDistillationExample(options: {
     return null;
   }
 
-  recordDistillationExample({
-    taskType: "translation",
-    prompt: translationTarget.text,
-    teacherAnswer: translationTarget.expertTranslation,
-    studentTarget: nmtSuggestion
-      ? formatNMTForDistillation(nmtSuggestion)
-      : undefined,
-    metadata: {
-      direction: translationTarget.direction,
-      dialect: translationTarget.dialect,
-      original_prompt: latestMessageText,
-    },
-  }).catch((err) => console.error("Distillation recording failed:", err));
+  if (
+    process.env.SHENUTE_ONLINE_DISTILLATION_ENABLED === "true" &&
+    !options.abortSignal?.aborted
+  ) {
+    recordDistillationExample({
+      taskType: "translation",
+      prompt: translationTarget.text,
+      teacherAnswer: translationTarget.expertTranslation,
+      studentTarget: nmtSuggestion
+        ? formatNMTForDistillation(nmtSuggestion)
+        : undefined,
+      metadata: {
+        direction: translationTarget.direction,
+        dialect: translationTarget.dialect,
+        original_prompt: latestMessageText,
+      },
+    }).catch((err) => console.error("Distillation recording failed:", err));
+  }
 
   return translationTarget.text;
 }
@@ -166,6 +179,7 @@ function recordTranslationDistillationExample(options: {
  * NMT/context enrichment.
  */
 async function analyzeRetrievalPrompt(options: {
+  abortSignal?: AbortSignal;
   latestMessageText: string;
   nmtSuggestion: NMTTranslationSuggestion | null;
   retrievalPromptSegments: Set<string>;
@@ -176,13 +190,32 @@ async function analyzeRetrievalPrompt(options: {
   let isolatedTargetText: string | null = null;
   let nmtSuggestion = options.nmtSuggestion;
 
+  if (options.abortSignal?.aborted) {
+    return {
+      extractedConcepts,
+      extractedKeywords,
+      isolatedTargetText,
+      nmtSuggestion,
+    };
+  }
+
   try {
     const kwResponse = await generateText({
+      abortSignal: options.abortSignal,
       model: getGeminiModel(),
       prompt: buildShenuteRetrievalAnalysisPrompt({
         latestMessageText: options.latestMessageText,
       }),
     });
+    if (options.abortSignal?.aborted) {
+      return {
+        extractedConcepts,
+        extractedKeywords,
+        isolatedTargetText,
+        nmtSuggestion,
+      };
+    }
+
     const parsed = parseShenuteRetrievalAnalysisResponse(kwResponse.text);
 
     if (parsed.germanTranslation) {
@@ -205,24 +238,27 @@ async function analyzeRetrievalPrompt(options: {
         .filter(Boolean);
     }
 
-    const requestedSuggestion = await maybeRequestNMTTranslation({
-      latestMessageText: options.latestMessageText,
-      nmtSuggestion,
-      shouldUseNmtSuggestion: options.shouldUseNmtSuggestion,
-      translationTarget: parsed.translationTarget,
-    });
+    if (!options.abortSignal?.aborted) {
+      const requestedSuggestion = await maybeRequestNMTTranslation({
+        latestMessageText: options.latestMessageText,
+        nmtSuggestion,
+        shouldUseNmtSuggestion: options.shouldUseNmtSuggestion,
+        translationTarget: parsed.translationTarget,
+      });
 
-    if (requestedSuggestion) {
-      nmtSuggestion = requestedSuggestion;
-      options.retrievalPromptSegments.add(requestedSuggestion.translatedText);
-      if (requestedSuggestion.textToTranslate) {
-        options.retrievalPromptSegments.add(
-          requestedSuggestion.textToTranslate,
-        );
+      if (requestedSuggestion && !options.abortSignal?.aborted) {
+        nmtSuggestion = requestedSuggestion;
+        options.retrievalPromptSegments.add(requestedSuggestion.translatedText);
+        if (requestedSuggestion.textToTranslate) {
+          options.retrievalPromptSegments.add(
+            requestedSuggestion.textToTranslate,
+          );
+        }
       }
     }
 
     isolatedTargetText = recordTranslationDistillationExample({
+      abortSignal: options.abortSignal,
       latestMessageText: options.latestMessageText,
       nmtSuggestion,
       translationTarget: parsed.translationTarget,
@@ -231,7 +267,9 @@ async function analyzeRetrievalPrompt(options: {
     console.warn(`[RAG DEBUG] Extracted keywords:`, extractedKeywords);
     console.warn(`[RAG DEBUG] Extracted concepts:`, extractedConcepts);
   } catch (e) {
-    console.error("Keyword/Translation extraction failed:", e);
+    if (!isShenuteAbortError(e, options.abortSignal)) {
+      console.error("Keyword/Translation extraction failed:", e);
+    }
   }
 
   return {
@@ -247,11 +285,12 @@ async function analyzeRetrievalPrompt(options: {
  * keyword vocabulary hits, grammar concept search, and broad vector retrieval.
  */
 export async function buildShenuteRagContext(options: {
+  abortSignal?: AbortSignal;
   inferenceProvider: InferenceProvider;
   latestMessageText: string;
   ragInferenceProvider: RagInferenceProvider;
 }) {
-  if (!options.latestMessageText) {
+  if (!options.latestMessageText || options.abortSignal?.aborted) {
     return "";
   }
 
@@ -261,11 +300,16 @@ export async function buildShenuteRagContext(options: {
       options.latestMessageText,
     ]);
     const analysis = await analyzeRetrievalPrompt({
+      abortSignal: options.abortSignal,
       latestMessageText: options.latestMessageText,
       nmtSuggestion: null,
       retrievalPromptSegments,
       shouldUseNmtSuggestion,
     });
+    if (options.abortSignal?.aborted) {
+      return "";
+    }
+
     const keywordCandidates = [
       ...analysis.extractedKeywords,
       ...(analysis.isolatedTargetText &&
@@ -282,7 +326,7 @@ export async function buildShenuteRagContext(options: {
       ? [buildNMTContextDoc(analysis.nmtSuggestion)]
       : [];
 
-    if (dedupedKeywordCandidates.length > 0) {
+    if (dedupedKeywordCandidates.length > 0 && !options.abortSignal?.aborted) {
       const keywordDocs = await searchVocabularyByKeywords(
         dedupedKeywordCandidates,
       );
@@ -294,7 +338,10 @@ export async function buildShenuteRagContext(options: {
       }
     }
 
-    if (analysis.extractedConcepts.length > 0) {
+    if (
+      analysis.extractedConcepts.length > 0 &&
+      !options.abortSignal?.aborted
+    ) {
       const grammarQuery = analysis.extractedConcepts.join(" ");
       const grammarDocs = await searchCopticDocuments(
         grammarQuery,
@@ -310,6 +357,10 @@ export async function buildShenuteRagContext(options: {
       }
     }
 
+    if (options.abortSignal?.aborted) {
+      return "";
+    }
+
     const translatedPrompt = Array.from(retrievalPromptSegments).join("\n");
     const vectorDocs = await searchCopticDocuments(
       translatedPrompt,
@@ -317,16 +368,34 @@ export async function buildShenuteRagContext(options: {
       {},
       options.ragInferenceProvider,
     );
+    if (options.abortSignal?.aborted) {
+      return "";
+    }
+
     console.warn(
       `[RAG DEBUG] Retrieved ${vectorDocs?.length || 0} documents from vector search using ${options.inferenceProvider}.`,
     );
     if (vectorDocs && vectorDocs.length > 0) {
-      contextChunks.push(...vectorDocs);
+      const trustedVectorDocs = vectorDocs.filter((doc) => {
+        const metadata = doc.metadata;
+        if (
+          metadata &&
+          typeof metadata === "object" &&
+          metadata.type === "shenute_feedback_signal"
+        ) {
+          return metadata.isAdminFeedback === true;
+        }
+
+        return true;
+      });
+      contextChunks.push(...trustedVectorDocs);
     }
 
     return buildContextText(contextChunks);
   } catch (error) {
-    console.error("Vector search failed:", error);
+    if (!isShenuteAbortError(error, options.abortSignal)) {
+      console.error("Vector search failed:", error);
+    }
     return "";
   }
 }

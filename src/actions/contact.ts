@@ -24,9 +24,11 @@ import {
   hasAvailableRateLimitProtection,
 } from "@/lib/rateLimit";
 import { withScalabilityTimer } from "@/lib/server/observability";
-import { hasSupabaseServiceRoleEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
-import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
+import {
+  createServiceRoleClient,
+  hasSupabaseServiceRoleEnv,
+} from "@/lib/supabase/serviceRole";
 import {
   getFormLanguage,
   getFormString,
@@ -63,11 +65,11 @@ const CONTACT_ACTION_COPY: Record<
     rateLimitUnavailable:
       "The contact form is temporarily unavailable. Please try again later.",
     storageUnavailable: "Contact form storage is not configured yet.",
-    success: "Message sent successfully. I'll reply soon!",
+    success: "Message sent successfully. We'll reply soon.",
     successConfirmation:
       "Message sent successfully. Check your inbox to confirm update emails.",
     successConfirmationIssue:
-      "Message sent successfully, but I could not send the update confirmation email just now.",
+      "Message sent successfully, but we could not send the update confirmation email just now.",
     submitFailed: "Failed to send message. Please try again.",
   },
   nl: {
@@ -77,11 +79,11 @@ const CONTACT_ACTION_COPY: Record<
     rateLimitUnavailable:
       "Het contactformulier is tijdelijk niet beschikbaar. Probeer het later opnieuw.",
     storageUnavailable: "De contactopslag is nog niet geconfigureerd.",
-    success: "Bericht succesvol verzonden. Ik antwoord binnenkort!",
+    success: "Bericht succesvol verzonden. We antwoorden binnenkort.",
     successConfirmation:
       "Bericht succesvol verzonden. Controleer uw inbox om e-mailupdates te bevestigen.",
     successConfirmationIssue:
-      "Bericht succesvol verzonden, maar ik kon de bevestigingsmail voor updates nu niet versturen.",
+      "Bericht succesvol verzonden, maar we konden de bevestigingsmail voor updates nu niet versturen.",
     submitFailed:
       "Uw bericht kon nu niet worden verzonden. Probeer het opnieuw.",
   },
@@ -175,22 +177,30 @@ async function enforceContactRateLimit(
     };
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const contactRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
-    limit: 3,
-    namespace: "contact",
-    windowMs: 15 * 60 * 1000,
-  });
+  try {
+    const clientIdentifier = await getClientRateLimitIdentifier();
+    const contactRateLimit = await consumeRateLimit({
+      identifier: clientIdentifier,
+      limit: 3,
+      namespace: "contact",
+      windowMs: 15 * 60 * 1000,
+    });
 
-  if (!contactRateLimit.ok) {
+    if (!contactRateLimit.ok) {
+      return {
+        success: false,
+        error: copy.rateLimited,
+      };
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Contact rate-limit check failed:", error);
     return {
       success: false,
-      error: copy.rateLimited,
+      error: copy.rateLimitUnavailable,
     };
   }
-
-  return null;
 }
 
 /**

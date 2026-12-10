@@ -113,11 +113,9 @@ async function loadNotificationsEventsModule(options?: {
   vi.doMock("@/lib/notifications/email", () => ({
     sendNotificationEmail: sendNotificationEmailMock,
   }));
-  vi.doMock("@/lib/supabase/config", () => ({
-    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
-  }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
+    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
   }));
   vi.doMock("@/lib/notifications/worker", () => ({
     wakeNotificationEmailWorker: wakeNotificationEmailWorkerMock,

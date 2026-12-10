@@ -2,13 +2,14 @@
 
 import { ChevronRight } from "lucide-react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { startTransition, useRef } from "react";
+import { startTransition, useActionState, useRef } from "react";
 
 import { deleteSubmission } from "@/actions/admin";
 import { Badge } from "@/components/Badge";
 import { Button } from "@/components/Button";
 import { ElevatedPanel } from "@/components/ElevatedPanel";
 import { useLanguage } from "@/components/LanguageProvider";
+import { StatusNotice } from "@/components/StatusNotice";
 import { surfacePanelClassName } from "@/components/SurfacePanel";
 import { adminReviewQueueItemClassName } from "@/features/admin/components/adminControlStyles";
 import { SubmissionReviewForm } from "@/features/submissions/components/SubmissionReviewForm";
@@ -37,6 +38,7 @@ const adminSubmissionReviewWorkspaceCopy = {
       "The queue stays compact on the left while the full submission and grading form stay focused here.",
     panelTitle: "Select a submission to review.",
     removeSubmission: "Remove submission",
+    removingSubmission: "Removing...",
     review: "Review",
     student: "Student",
     submittedOn: "Submitted on",
@@ -57,6 +59,7 @@ const adminSubmissionReviewWorkspaceCopy = {
       "De wachtrij blijft compact links, terwijl de volledige inzending en het beoordelingsformulier hier gefocust blijven.",
     panelTitle: "Selecteer een inzending om te beoordelen.",
     removeSubmission: "Inzending verwijderen",
+    removingSubmission: "Verwijderen...",
     review: "Beoordelen",
     student: "Student",
     submittedOn: "Ingediend op",
@@ -64,6 +67,67 @@ const adminSubmissionReviewWorkspaceCopy = {
   },
 } as const;
 
+function SubmissionDeleteForm({
+  copy,
+  language,
+  submission,
+}: {
+  copy: (typeof adminSubmissionReviewWorkspaceCopy)[Language];
+  language: Language;
+  submission: AdminSubmission;
+}) {
+  const [deleteState, deleteFormAction, isDeleting] = useActionState(
+    deleteSubmission,
+    null,
+  );
+
+  return (
+    <form
+      action={deleteFormAction}
+      className="space-y-4 rounded-lg border border-danger/25 bg-danger/5 p-5 dark:bg-danger/10"
+      onSubmit={(event) => {
+        if (!window.confirm(copy.deleteConfirm)) {
+          event.preventDefault();
+        }
+      }}
+    >
+      <input type="hidden" name="submission_id" value={submission.id} />
+      <input type="hidden" name="lesson_slug" value={submission.lesson_slug} />
+      <input
+        type="hidden"
+        name="deletion_reason"
+        value="duplicate_submission"
+      />
+      <input type="hidden" name="locale" value={language} />
+
+      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
+        <div className="space-y-2">
+          <p className="text-sm font-semibold text-danger">
+            {copy.deleteTitle}
+          </p>
+          <p className="text-sm leading-6 text-danger">
+            {copy.deleteDescription}
+          </p>
+        </div>
+
+        <Button
+          type="submit"
+          disabled={isDeleting}
+          variant="secondary"
+          className="border-danger/25 bg-surface text-danger hover:bg-danger/5 dark:bg-danger/10 dark:hover:bg-danger/15"
+        >
+          {isDeleting ? copy.removingSubmission : copy.removeSubmission}
+        </Button>
+      </div>
+
+      {deleteState?.error ? (
+        <StatusNotice tone="error" align="left">
+          {deleteState.error}
+        </StatusNotice>
+      ) : null}
+    </form>
+  );
+}
 function getSubmissionStatusLabel({
   copy,
   rating,
@@ -248,48 +312,14 @@ function AdminSubmissionReviewPanel({
           {submission.submitted_text}
         </div>
 
-        <SubmissionReviewForm submission={submission} />
+        <SubmissionReviewForm key={submission.id} submission={submission} />
 
-        <form
-          action={deleteSubmission}
-          className="rounded-lg border border-danger/25 bg-danger/5 p-5 dark:bg-danger/10"
-          onSubmit={(event) => {
-            if (!window.confirm(copy.deleteConfirm)) {
-              event.preventDefault();
-            }
-          }}
-        >
-          <input type="hidden" name="submission_id" value={submission.id} />
-          <input
-            type="hidden"
-            name="lesson_slug"
-            value={submission.lesson_slug}
-          />
-          <input
-            type="hidden"
-            name="deletion_reason"
-            value="duplicate_submission"
-          />
-
-          <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-            <div className="space-y-2">
-              <p className="text-sm font-semibold text-danger">
-                {copy.deleteTitle}
-              </p>
-              <p className="text-sm leading-6 text-danger">
-                {copy.deleteDescription}
-              </p>
-            </div>
-
-            <Button
-              type="submit"
-              variant="secondary"
-              className="border-danger/25 bg-surface text-danger hover:bg-danger/5 dark:bg-danger/10 dark:hover:bg-danger/15"
-            >
-              {copy.removeSubmission}
-            </Button>
-          </div>
-        </form>
+        <SubmissionDeleteForm
+          key={`delete-${submission.id}`}
+          copy={copy}
+          language={language}
+          submission={submission}
+        />
       </div>
     </div>
   );

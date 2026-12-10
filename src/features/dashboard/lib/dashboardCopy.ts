@@ -315,7 +315,7 @@ const DASHBOARD_COPY = {
       selectImageError: "U moet een afbeelding selecteren om te uploaden.",
       uploadUnavailableError:
         "Profielfoto's uploaden is tijdelijk niet beschikbaar.",
-      uploadUnknownError: "Deze afbeelding kon nu niet worden geupload.",
+      uploadUnknownError: "Deze afbeelding kon nu niet worden geüpload.",
       updateFailed: "Uw profiel kon nu niet worden bijgewerkt.",
     },
     submissions: {
@@ -360,7 +360,9 @@ export function formatDashboardDate(value: string | null, language: Language) {
     return null;
   }
 
-  return new Date(value).toLocaleDateString(DATE_LOCALES[language]);
+  return new Date(value).toLocaleDateString(DATE_LOCALES[language], {
+    timeZone: "UTC",
+  });
 }
 
 /**

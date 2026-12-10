@@ -20,8 +20,25 @@ type OcrProtectionFailure = {
   >;
   message: string;
   retryAfterMs?: number;
-  status: 413 | 429 | 503;
+  status: 400 | 413 | 429 | 503;
 };
+
+const ALLOWED_OCR_MIME_TYPES = new Set([
+  "application/pdf",
+  "image/avif",
+  "image/bmp",
+  "image/gif",
+  "image/heic",
+  "image/heif",
+  "image/jpeg",
+  "image/jpg",
+  "image/png",
+  "image/tiff",
+  "image/webp",
+]);
+
+const ALLOWED_OCR_EXTENSION_PATTERN =
+  /\.(?:avif|bmp|gif|heic|heif|jpe?g|pdf|png|tiff?|webp)$/i;
 
 function readPositiveIntegerEnv(name: string, fallback: number) {
   const value = Number.parseInt(process.env[name] ?? "", 10);
@@ -50,6 +67,42 @@ export function getOcrUploadSizeFailure(
     status: 413,
     message: `OCR uploads are limited to ${formatBytes(OCR_MAX_UPLOAD_BYTES)}.`,
   };
+}
+
+export function getOcrUploadFileTypeFailure(
+  file: Pick<File, "name" | "type">,
+): OcrProtectionFailure | null {
+  const normalizedType = file.type.split(";")[0]?.trim().toLowerCase() ?? "";
+
+  if (ALLOWED_OCR_MIME_TYPES.has(normalizedType)) {
+    return null;
+  }
+
+  if (
+    (normalizedType === "" || normalizedType === "application/octet-stream") &&
+    ALLOWED_OCR_EXTENSION_PATTERN.test(file.name)
+  ) {
+    return null;
+  }
+
+  return {
+    code: "validation_failed",
+    status: 400,
+    message: getPublicErrorMessage("validation_failed", "en", "ocr"),
+  };
+}
+
+export function resolveSafeOcrResponseContentType(
+  upstreamContentType: string | null,
+): string {
+  const normalizedType =
+    upstreamContentType?.split(";")[0]?.trim().toLowerCase() ?? "";
+
+  if (normalizedType === "application/json") {
+    return "application/json; charset=utf-8";
+  }
+
+  return "text/plain; charset=utf-8";
 }
 
 export function getOcrContentLengthFailure(

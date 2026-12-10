@@ -151,6 +151,25 @@ test("terms route honors the Dutch language preference", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("retired standalone OCR route redirects cleanly to Shenute AI", async ({
+  page,
+}) => {
+  await page.goto("/ocr");
+  await expect(page).toHaveURL(/\/shenute$/);
+  await expect(
+    page.getByRole("heading", { level: 1, name: "Shenute AI", exact: true }),
+  ).toBeVisible();
+});
+
+test("localized OCR route redirects to Shenute AI and honors Dutch language preference", async ({
+  page,
+}) => {
+  await page.context().addCookies([DUTCH_LANGUAGE_COOKIE]);
+  await page.goto("/nl/ocr");
+  await expect(page).toHaveURL(/\/shenute$/);
+  await expect(page.locator("html")).toHaveAttribute("lang", "nl");
+});
+
 test("grammar API index responds with the published dataset metadata", async ({
   request,
 }) => {

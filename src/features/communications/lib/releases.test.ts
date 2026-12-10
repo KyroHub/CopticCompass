@@ -5,7 +5,9 @@ import {
   compareContentReleasePriority,
   deriveContentReleaseType,
   formatContentReleaseStatus,
+  getAllowedContentReleaseTransitions,
   getContentReleaseDeliverySummary,
+  STALE_CONTENT_RELEASE_SENDING_LEASE_MS,
 } from "./releases";
 
 describe("content release helpers", () => {
@@ -128,5 +130,71 @@ describe("content release helpers", () => {
         topicId: "topic_lessons",
       },
     ]);
+  });
+
+  it("maps every content release status to explicit review, delete, and delivery recovery transitions", () => {
+    const nowMs = Date.parse("2026-12-10T12:00:00.000Z");
+
+    expect(
+      getAllowedContentReleaseTransitions({ status: "draft" }, nowMs),
+    ).toEqual({
+      canDelete: true,
+      canEditReviewStatus: true,
+      deliveryAction: "approve_first",
+      isStaleSendingLease: false,
+    });
+
+    expect(
+      getAllowedContentReleaseTransitions({ status: "approved" }, nowMs),
+    ).toEqual({
+      canDelete: false,
+      canEditReviewStatus: true,
+      deliveryAction: "queue",
+      isStaleSendingLease: false,
+    });
+
+    expect(
+      getAllowedContentReleaseTransitions(
+        { status: "partially_failed" },
+        nowMs,
+      ),
+    ).toEqual({
+      canDelete: false,
+      canEditReviewStatus: false,
+      deliveryAction: "retry_failed_targets",
+      isStaleSendingLease: false,
+    });
+
+    expect(
+      getAllowedContentReleaseTransitions(
+        {
+          delivery_started_at: new Date(nowMs - 60_000).toISOString(),
+          status: "sending",
+        },
+        nowMs,
+      ),
+    ).toEqual({
+      canDelete: false,
+      canEditReviewStatus: false,
+      deliveryAction: "in_flight",
+      isStaleSendingLease: false,
+    });
+
+    expect(
+      getAllowedContentReleaseTransitions(
+        {
+          delivery_started_at: new Date(
+            nowMs - STALE_CONTENT_RELEASE_SENDING_LEASE_MS,
+          ).toISOString(),
+          status: "sending",
+        },
+        nowMs,
+      ),
+    ).toEqual({
+      canDelete: false,
+      canEditReviewStatus: false,
+      deliveryAction: "recover_stale_sending",
+      isStaleSendingLease: true,
+    });
   });
 });

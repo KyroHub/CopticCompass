@@ -23,6 +23,7 @@ import type {
   DeleteContentReleaseState,
   RetryNotificationEmailJobState,
   SendContentReleaseState,
+  SubmissionAdminMutationState,
   SyncAudienceContactsState,
 } from "./admin/states";
 
@@ -31,15 +32,17 @@ import type {
  * client components so the feature modules can stay internally organized.
  */
 export async function submitFeedback(
+  prevState: SubmissionAdminMutationState | null,
   formData: FormData,
-): ReturnType<typeof submitFeedbackAction> {
-  return submitFeedbackAction(formData);
+): Promise<SubmissionAdminMutationState> {
+  return submitFeedbackAction(prevState, formData);
 }
 
 export async function deleteSubmission(
+  prevState: SubmissionAdminMutationState | null,
   formData: FormData,
-): ReturnType<typeof deleteSubmissionSubmissionAction> {
-  return deleteSubmissionSubmissionAction(formData);
+): Promise<SubmissionAdminMutationState> {
+  return deleteSubmissionSubmissionAction(prevState, formData);
 }
 
 export async function updateEntryReportStatus(

@@ -1,9 +1,5 @@
+import { createGrammarLessonBundle } from "@/content/grammar/build";
 import {
-  createGrammarExportSnapshot,
-  createGrammarLessonBundle,
-} from "@/content/grammar/build";
-import {
-  getGrammarManifest,
   getGrammarLessonDocumentBySlug,
   listGrammarLessonIndexItems,
 } from "@/content/grammar/registry";
@@ -11,14 +7,8 @@ import type {
   GrammarLessonBundle,
   GrammarLessonDocument,
   GrammarLessonIndexItem,
-  GrammarSectionDocument,
 } from "@/content/grammar/schema";
 import type { Language } from "@/types/i18n";
-
-type GrammarLessonOutlineItem = Pick<
-  GrammarSectionDocument,
-  "id" | "slug" | "title"
->;
 
 /**
  * Formats a localized count label for SEO and metadata copy.
@@ -71,13 +61,6 @@ export function buildGrammarLessonSeoDescription(
 }
 
 /**
- * Returns the generated grammar manifest used by APIs and static exports.
- */
-function _getGrammarManifestData() {
-  return getGrammarManifest();
-}
-
-/**
  * Lists every grammar lesson index item, including unpublished lessons.
  */
 export function listGrammarLessons(): GrammarLessonIndexItem[] {
@@ -120,41 +103,4 @@ export function getPublishedGrammarLessonBundleBySlug(
   }
 
   return bundle;
-}
-
-/**
- * Builds the ordered section outline for a lesson so navigation can follow the
- * lesson's declared section order rather than raw storage order.
- */
-export function getGrammarLessonOutlineBySlug(
-  slug: string,
-): GrammarLessonOutlineItem[] | null {
-  const bundle = getGrammarLessonBundleBySlug(slug);
-
-  if (!bundle) {
-    return null;
-  }
-
-  const sectionsById = new Map(
-    bundle.lesson.sections.map((section) => [section.id, section] as const),
-  );
-
-  return bundle.lesson.sectionOrder
-    .map((sectionId) => sectionsById.get(sectionId))
-    .filter(
-      (section): section is GrammarSectionDocument => section !== undefined,
-    )
-    .map((section) => ({
-      id: section.id,
-      slug: section.slug,
-      title: section.title,
-    }));
-}
-
-/**
- * Returns the generated grammar export snapshot used by static APIs and build
- * outputs.
- */
-export function getGrammarExportData() {
-  return createGrammarExportSnapshot();
 }

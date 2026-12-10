@@ -217,4 +217,77 @@ describe("floating Shenute composer submit workflow", () => {
     );
     expect(options.sendMessage).not.toHaveBeenCalled();
   });
+
+  it("forwards abortSignal to composeOcrPrompt and cancels silently when OCR is aborted", async () => {
+    const controller = new AbortController();
+    const image = new File(["fake"], "folio.png", { type: "image/png" });
+    const clearSelectedImage = vi.fn();
+    const composeOcrPrompt = vi.fn<
+      NonNullable<SubmitFloatingShenuteComposerOptions["composeOcrPrompt"]>
+    >(async () => ({
+      cancelled: true,
+      error: "Request cancelled.",
+      success: false,
+    }));
+    const sendMessage = vi.fn();
+    const setInputValue = vi.fn();
+    const setOcrError = vi.fn();
+    const setOcrPending = vi.fn();
+    const options = buildSubmitOptions({
+      abortSignal: controller.signal,
+      clearSelectedImage,
+      composeOcrPrompt,
+      selectedImage: image,
+      sendMessage,
+      setInputValue,
+      setOcrError,
+      setOcrPending,
+    });
+
+    await expect(submitFloatingShenuteComposer(options)).resolves.toEqual({
+      reason: "cancelled",
+      submitted: false,
+    });
+    expect(composeOcrPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        abortSignal: controller.signal,
+        image,
+      }),
+    );
+    expect(setOcrPending.mock.calls).toEqual([[true], [false]]);
+    expect(setOcrError.mock.calls).toEqual([[null], [null]]);
+    expect(sendMessage).not.toHaveBeenCalled();
+    expect(setInputValue).not.toHaveBeenCalled();
+    expect(clearSelectedImage).not.toHaveBeenCalled();
+  });
+
+  it("cancels silently without sending if abortSignal aborts before message dispatch", async () => {
+    const controller = new AbortController();
+    const image = new File(["fake"], "folio.png", { type: "image/png" });
+    const composeOcrPrompt = vi.fn<
+      NonNullable<SubmitFloatingShenuteComposerOptions["composeOcrPrompt"]>
+    >(async () => {
+      controller.abort();
+      return {
+        prompt: "OCR-backed prompt",
+        success: true,
+      };
+    });
+    const sendMessage = vi.fn();
+    const setOcrError = vi.fn();
+    const options = buildSubmitOptions({
+      abortSignal: controller.signal,
+      composeOcrPrompt,
+      selectedImage: image,
+      sendMessage,
+      setOcrError,
+    });
+
+    await expect(submitFloatingShenuteComposer(options)).resolves.toEqual({
+      reason: "cancelled",
+      submitted: false,
+    });
+    expect(setOcrError).toHaveBeenLastCalledWith(null);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
 });

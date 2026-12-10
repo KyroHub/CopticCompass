@@ -20,6 +20,8 @@ const CONTENT_RELEASE_TARGETS_LINT_FIX_MIGRATION_PATH =
   "supabase/migrations/20260714134000_fix_content_release_target_conflict_lint.sql";
 const DELIVERY_FEEDBACK_MIGRATION_PATH =
   "supabase/migrations/20260709120000_delivery_feedback_operational_state.sql";
+const CONTENT_RELEASE_RETRY_HARDENING_MIGRATION_PATH =
+  "supabase/migrations/20261210120000_harden_content_release_retry_idempotency.sql";
 
 function readProjectFile(relativePath: string) {
   return fs.readFileSync(path.join(process.cwd(), relativePath), "utf8");
@@ -239,6 +241,32 @@ describe("mailing system schema guardrails", () => {
         "on conflict on constraint content_release_targets_release_id_language_segment_id_topi_key do update",
       );
     }
+
+    const retryHardeningMigration = readProjectFile(
+      CONTENT_RELEASE_RETRY_HARDENING_MIGRATION_PATH,
+    );
+    for (const source of [retryHardeningMigration, setup]) {
+      const hardenedQueueFunction = extractFunction(
+        source,
+        "queue_content_release_delivery_with_targets",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "v_release.status = 'sending'\n       and v_release.delivery_started_at is not null\n       and v_release.delivery_started_at <= v_now - interval '15 minutes'",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "Only approved, partially failed, or stale sending releases can be queued",
+      );
+      expect(hardenedQueueFunction).toContain("v_sent_recipient_count");
+      expect(hardenedQueueFunction).toContain(
+        "'processed_recipient_count', v_sent_recipient_count",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "'remaining_recipient_count', greatest(v_total_recipient_count - v_sent_recipient_count, 0)",
+      );
+      expect(hardenedQueueFunction).toContain(
+        "'sent_count', v_sent_recipient_count",
+      );
+    }
   });
 
   it("keeps content release delivery feedback setup in parity", () => {
@@ -442,5 +470,114 @@ describe("mailing system schema guardrails", () => {
       | "sent"
       | undefined
     >();
+  });
+
+  it("keeps full schema parity, RLS invariants, and pgvector cosine alignment across migrations, setup.sql, and TypeScript types", () => {
+    const hardeningMigration = readProjectFile(
+      "supabase/migrations/20261209233000_harden_rls_and_align_pgvector.sql",
+    );
+    const setup = readProjectFile("supabase/setup.sql");
+
+    for (const table of [
+      "profiles",
+      "submissions",
+      "contact_messages",
+      "notification_events",
+      "notification_deliveries",
+      "notification_email_jobs",
+      "notification_email_job_audit_events",
+      "audience_contacts",
+      "audience_contact_sync_state",
+      "audience_opt_in_requests",
+      "audience_preference_requests",
+      "audience_consent_events",
+      "audience_suppressions",
+      "provider_webhook_events",
+      "content_releases",
+      "content_release_items",
+      "content_release_targets",
+      "lesson_progress",
+      "section_progress",
+      "lesson_bookmarks",
+      "lesson_notes",
+      "entry_favorites",
+      "entry_reports",
+      "chat_feedback_events",
+      "coptic_documents",
+      "practice_items",
+      "practice_reviews",
+      "chat_sessions",
+      "chat_messages",
+      "distill_runs",
+      "distill_examples",
+      "distill_preferences",
+      "distill_eval_cases",
+      "distill_eval_results",
+    ]) {
+      expect(setup, table).toContain(
+        `create table if not exists public.${table}`,
+      );
+    }
+
+    for (const fn of [
+      "handle_new_user",
+      "is_admin",
+      "protect_profile_role",
+      "enqueue_notification_email_job",
+      "queue_content_release_delivery_with_targets",
+      "claim_notification_email_jobs",
+      "retry_notification_email_job",
+      "run_mailing_retention",
+      "apply_audience_preferences",
+      "confirm_audience_opt_in_request",
+      "apply_audience_preference_request",
+      "match_coptic_documents",
+      "invoke_notification_email_worker",
+      "invoke_profile_signup_alert",
+    ]) {
+      expect(setup, fn).toContain(`create or replace function public.${fn}`);
+    }
+
+    for (const source of [hardeningMigration, setup]) {
+      const protectFn = extractFunction(source, "protect_profile_role");
+      expect(protectFn).toContain("new.email is distinct from old.email");
+      expect(protectFn).toContain(
+        "new.avatar_url is distinct from old.avatar_url",
+      );
+
+      const submissionsPolicy = extractPolicy(
+        source,
+        "Users can insert their own submissions",
+      );
+      expect(submissionsPolicy).toContain("status = 'pending'");
+      expect(submissionsPolicy).toContain("rating is null");
+      expect(submissionsPolicy).toContain("deleted_at is null");
+
+      const feedbackPolicy = extractPolicy(
+        source,
+        "Users can insert their own chat feedback events",
+      );
+      expect(feedbackPolicy).toContain(
+        "not is_admin_feedback or public.is_admin()",
+      );
+
+      expect(source).toContain("using hnsw (embedding vector_cosine_ops)");
+      expect(source).toContain(
+        "order by document.embedding <=> query_embedding asc",
+      );
+    }
+
+    expect(hardeningMigration).toContain(
+      "drop function if exists public.match_coptic_documents(\n  vector(768),\n  double precision,\n  integer\n);",
+    );
+
+    type MatchDocsArgs =
+      Database["public"]["Functions"]["match_coptic_documents"]["Args"];
+    expectTypeOf<MatchDocsArgs>().toEqualTypeOf<{
+      filter_metadata?: Json;
+      match_count?: number;
+      query_embedding: string;
+      query_text: string;
+    }>();
   });
 });

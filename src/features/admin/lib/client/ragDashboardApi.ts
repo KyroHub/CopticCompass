@@ -4,11 +4,11 @@ import {
   type AdminRagLiveLogsResponse,
   type AdminRagLogEntry,
   type AdminRagStatusResponse,
-} from "@/lib/admin/ragDashboard";
+} from "@/features/admin/lib/ragDashboard";
 import {
   toAdminRagEmbeddingProvider,
   type AdminRagEmbeddingProvider,
-} from "@/lib/admin/ragRequestPayload";
+} from "@/features/admin/lib/ragRequestPayload";
 import { readJsonResponse, summarizeResponseText } from "@/lib/response";
 
 import type { RagIngestionState } from "../ragIngestionTypes";
@@ -152,9 +152,11 @@ export async function requestAdminRagStatus({
 
 async function requestAdminRagLiveLogTarget({
   fetcher,
+  signal,
   target,
 }: {
   fetcher: AdminRagDashboardFetch;
+  signal?: AbortSignal;
   target: AdminRagLiveLogTarget;
 }) {
   const query = new URLSearchParams({
@@ -164,6 +166,7 @@ async function requestAdminRagLiveLogTarget({
   const response = await fetcher(`/api/admin/rag/logs?${query.toString()}`, {
     method: "GET",
     cache: "no-store",
+    ...(signal ? { signal } : {}),
   });
 
   if (!response.ok) {
@@ -181,15 +184,18 @@ async function requestAdminRagLiveLogTarget({
 
 export async function requestAdminRagLiveLogs({
   fetcher,
+  signal,
   targets,
 }: {
   fetcher: AdminRagDashboardFetch;
+  signal?: AbortSignal;
   targets: readonly AdminRagLiveLogTarget[];
 }) {
   const responses = await Promise.all(
     targets.map((target) =>
       requestAdminRagLiveLogTarget({
         fetcher,
+        signal,
         target,
       }),
     ),

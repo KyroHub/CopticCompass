@@ -6,7 +6,6 @@ const ragVectorRuntimeConfig = getRagVectorRuntimeConfig(process.env);
 
 export const CHUNK_SIZE = 1600;
 export const CHUNK_OVERLAP = 200;
-export const OCR_MIN_TEXT_LENGTH = 250;
 export const EMBEDDING_BATCH_SIZE = readNumberEnv(
   process.env,
   "RAG_EMBEDDING_BATCH_SIZE",
@@ -59,9 +58,4 @@ export const THOTH_JSON_SAMPLE_LIMIT = readNumberEnv(
   process.env,
   "RAG_THOTH_JSON_SAMPLE_LIMIT",
   35000,
-);
-export const THOTH_RECONCILE_TEXT_LIMIT = readNumberEnv(
-  process.env,
-  "RAG_THOTH_RECONCILE_TEXT_LIMIT",
-  12000,
 );

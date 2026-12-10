@@ -2,6 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import { getCopticDocumentVectorStatus } from "@/features/admin/lib/server/copticDocumentVectorStatus";
+import { getRagJsonSourceStatuses } from "@/features/admin/lib/server/ragJsonSourceStatus";
 import { requireAdminRagRouteAccess } from "@/features/admin/lib/server/ragRouteGuards";
 import {
   buildAdminRagStatusAccessFailureResponses,
@@ -9,8 +11,10 @@ import {
   type AdminRagStatusFailurePayload,
 } from "@/features/admin/lib/server/ragStatusRouteResponses";
 import { getAiProviderTokenStatus } from "@/lib/ai/providerStatus";
-import { getRagJsonSourceStatuses } from "@/lib/server/ragJsonSourceStatus";
-import { getCopticDocumentVectorStatus } from "@/lib/supabase/copticDocumentVectorStatus";
+
+const PRIVATE_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store",
+} as const;
 
 export async function handleAdminRagStatusGet() {
   try {
@@ -20,7 +24,10 @@ export async function handleAdminRagStatusGet() {
       );
 
     if (!access.success) {
-      return NextResponse.json(access.response.payload, access.response.init);
+      return NextResponse.json(access.response.payload, {
+        ...access.response.init,
+        headers: PRIVATE_NO_STORE_HEADERS,
+      });
     }
 
     const providerTokenStatus = getAiProviderTokenStatus(process.env);
@@ -45,6 +52,7 @@ export async function handleAdminRagStatusGet() {
           grammarJsonRag,
         },
       }),
+      { headers: PRIVATE_NO_STORE_HEADERS },
     );
   } catch (error) {
     return NextResponse.json(
@@ -53,7 +61,7 @@ export async function handleAdminRagStatusGet() {
         error:
           error instanceof Error ? error.message : "Could not load RAG status.",
       },
-      { status: 500 },
+      { headers: PRIVATE_NO_STORE_HEADERS, status: 500 },
     );
   }
 }

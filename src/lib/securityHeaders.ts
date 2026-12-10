@@ -17,12 +17,6 @@ type SecurityHeadersOptions = {
   supabaseUrl?: string | null;
 };
 
-const APPLE_MEDIA_ORIGINS = [
-  "https://tools.applemediaservices.com",
-  "https://toolbox.marketingtools.apple.com",
-  "https://*.mzstatic.com",
-] as const;
-
 /**
  * Extracts the origin from the configured Supabase URL so CSP directives can
  * allow the exact backend host when present.
@@ -130,16 +124,10 @@ function buildStyleSourceDirective(options: { allowUnsafeInline: boolean }) {
 
 /**
  * Builds the `img-src` CSP directive for first-party assets, generated blobs,
- * Supabase-hosted media, and Apple media assets.
+ * and Supabase-hosted media.
  */
 function buildImageSourceDirective(supabaseOrigin: string | null) {
-  return `img-src ${buildSourceList(
-    "'self'",
-    "data:",
-    "blob:",
-    supabaseOrigin,
-    ...APPLE_MEDIA_ORIGINS,
-  )}`;
+  return `img-src ${buildSourceList("'self'", "data:", "blob:", supabaseOrigin)}`;
 }
 
 /**

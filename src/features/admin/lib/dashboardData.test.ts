@@ -1,14 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import type { AudienceContactSyncStateRow } from "@/features/communications/lib/communications";
-import type { AdminContentRelease } from "@/features/communications/lib/releases";
-import type { ContactMessageRow } from "@/features/contact/lib/contact";
-import type { EntryReportWithEntry } from "@/features/dictionary/lib/entryActions";
-import type { AdminSubmission } from "@/features/submissions/types";
-
 import {
-  buildAdminWorkspaceOverview,
-  buildAdminAudienceMetrics,
   buildAdminNotificationMetrics,
   buildAdminOperationalAlerts,
   countActionableContentReleases,
@@ -17,21 +9,6 @@ import {
   countPendingSubmissions,
   type AdminNotificationOperations,
 } from "./dashboardData";
-
-function createSyncState(
-  overrides: Partial<AudienceContactSyncStateRow>,
-): AudienceContactSyncStateRow {
-  return {
-    audience_contact_id: "contact-1",
-    created_at: "2025-01-01T00:00:00.000Z",
-    last_error: null,
-    last_synced_at: null,
-    provider: "resend",
-    provider_contact_id: null,
-    updated_at: "2025-01-01T00:00:00.000Z",
-    ...overrides,
-  };
-}
 
 function createNotificationOperations(
   overrides: Partial<AdminNotificationOperations> = {},
@@ -66,44 +43,6 @@ function createNotificationOperations(
 }
 
 describe("admin dashboard data helpers", () => {
-  it("builds audience metrics from subscription and sync state data", () => {
-    expect(
-      buildAdminAudienceMetrics([
-        {
-          books_opt_in: true,
-          general_updates_opt_in: false,
-          lessons_opt_in: true,
-          syncState: createSyncState({
-            last_synced_at: "2025-01-01T00:00:00.000Z",
-          }),
-        },
-        {
-          books_opt_in: false,
-          general_updates_opt_in: true,
-          lessons_opt_in: false,
-          syncState: createSyncState({
-            last_error: "boom",
-            last_synced_at: null,
-          }),
-        },
-        {
-          books_opt_in: false,
-          general_updates_opt_in: false,
-          lessons_opt_in: false,
-          syncState: null,
-        },
-      ]),
-    ).toEqual({
-      bookAudienceCount: 1,
-      generalAudienceCount: 1,
-      lessonAudienceCount: 1,
-      resendSyncErrorCount: 1,
-      resendSyncedAudienceCount: 1,
-      subscribedAudienceContactsCount: 2,
-      totalAudienceContactsCount: 3,
-    });
-  });
-
   it("builds notification metrics from status counts", () => {
     expect(
       buildAdminNotificationMetrics([
@@ -206,81 +145,5 @@ describe("admin dashboard data helpers", () => {
         { status: "sent" },
       ]),
     ).toBe(3);
-  });
-
-  it("builds an admin workspace overview from section data", () => {
-    expect(
-      buildAdminWorkspaceOverview({
-        audience: {
-          error: null,
-          items: [],
-          metrics: {
-            bookAudienceCount: 0,
-            generalAudienceCount: 0,
-            lessonAudienceCount: 0,
-            resendSyncErrorCount: 2,
-            resendSyncedAudienceCount: 4,
-            subscribedAudienceContactsCount: 5,
-            totalAudienceContactsCount: 6,
-          },
-        },
-        contactMessages: {
-          error: null,
-          items: [
-            { status: "new" },
-            { status: "answered" },
-          ] as unknown as ContactMessageRow[],
-        },
-        contentReleases: {
-          error: null,
-          items: [
-            { status: "approved" },
-            { status: "draft" },
-          ] as unknown as AdminContentRelease[],
-          lessonReleaseCandidates: [],
-          publicationReleaseCandidates: [],
-        },
-        entryReports: {
-          error: null,
-          items: [
-            {
-              entry: null,
-              report: { status: "open" },
-            },
-          ] as unknown as EntryReportWithEntry[],
-        },
-        notifications: {
-          error: null,
-          items: [],
-          metrics: {
-            acceptedNotificationCount: 1,
-            bouncedNotificationCount: 0,
-            complainedNotificationCount: 0,
-            delayedNotificationCount: 0,
-            deliveredNotificationCount: 1,
-            failedNotificationCount: 1,
-            queuedNotificationCount: 0,
-            recentNotificationCount: 3,
-            sentNotificationCount: 2,
-            suppressedNotificationCount: 0,
-          },
-          operations: createNotificationOperations(),
-        },
-        submissions: {
-          error: null,
-          items: [
-            { status: "pending" },
-            { status: "reviewed" },
-          ] as unknown as AdminSubmission[],
-        },
-      }),
-    ).toEqual({
-      actionableReleaseCount: 1,
-      audienceSyncErrorCount: 2,
-      failedNotificationCount: 1,
-      openContactMessageCount: 1,
-      openEntryReportCount: 1,
-      pendingSubmissionCount: 1,
-    });
   });
 });

@@ -58,7 +58,7 @@ async function loadPreferenceAction(options?: {
   vi.doMock("@/lib/supabase/auth", () => ({
     getAuthenticatedServerContext: vi.fn(),
   }));
-  vi.doMock("@/lib/supabase/config", () => ({
+  vi.doMock("@/lib/supabase/serviceRole", () => ({
     hasSupabaseServiceRoleEnv: vi.fn(() => true),
   }));
 

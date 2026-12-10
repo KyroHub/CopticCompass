@@ -1,9 +1,9 @@
-"use server";
+import "server-only";
 
 import { getAdminServerContext } from "@/lib/supabase/auth";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 
-export type ValidatedAdminContext = NonNullable<
+type ValidatedAdminContext = NonNullable<
   Awaited<ReturnType<typeof getAdminServerContext>>
 >;
 export type AdminSupabase = ValidatedAdminContext["supabase"];

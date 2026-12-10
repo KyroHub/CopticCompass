@@ -797,4 +797,51 @@ describe("dictionary search", () => {
       ),
     ).toEqual([2]);
   });
+
+  it("matches polytonic Greek sources and equivalents with unaccented, NFC, NFD, and final-sigma queries", () => {
+    const polytonicGreekEntry: DictionaryClientEntry = {
+      id: 777,
+      headword: "ⲁⲅⲁⲡⲏ",
+      etym: "Gr",
+      dialects: {
+        B: {
+          absolute: "ⲁⲅⲁⲡⲏ",
+        },
+      },
+      senses: [{ grammar: { pos: "N" }, meanings: { en: ["love"] } }],
+      greekContext: {
+        sources: ["ἀγάπη"],
+        equivalents: ["λόγος"],
+      },
+    };
+    const dictionary = [lordEntry, polytonicGreekEntry];
+    const preparedDictionary = prepareDictionaryForSearch(dictionary);
+
+    expect(
+      searchPreparedDictionary("αγαπη", preparedDictionary, dictionary).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual([777]);
+    expect(
+      searchPreparedDictionary("λογος", preparedDictionary, dictionary).map(
+        (entry) => entry.id,
+      ),
+    ).toEqual([777]);
+    expect(
+      searchPreparedDictionary(
+        "λο\u0301γος",
+        preparedDictionary,
+        dictionary,
+        true,
+      ).map((entry) => entry.id),
+    ).toEqual([777]);
+    expect(
+      searchPreparedDictionary(
+        "κύριος",
+        preparedDictionary,
+        dictionary,
+        true,
+      ).map((entry) => entry.id),
+    ).toEqual([17]);
+  });
 });

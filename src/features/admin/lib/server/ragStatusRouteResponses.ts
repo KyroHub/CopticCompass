@@ -1,9 +1,9 @@
 import type {
   AdminRagStatusItem,
   AdminRagStatusResponse,
-} from "@/lib/admin/ragDashboard";
+} from "@/features/admin/lib/ragDashboard";
+import type { CopticDocumentVectorStatus } from "@/features/admin/lib/server/copticDocumentVectorStatus";
 import type { AiProviderTokenStatus } from "@/lib/ai/providerStatus";
-import type { CopticDocumentVectorStatus } from "@/lib/supabase/copticDocumentVectorStatus";
 
 import {
   buildAdminRagErrorResponse,

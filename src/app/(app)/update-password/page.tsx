@@ -78,6 +78,7 @@ export default async function UpdatePasswordPage({
       <div className="mx-auto max-w-xl">
         <SurfacePanel rounded="lg" className="p-8 md:p-10">
           <form className="space-y-6 text-ink">
+            <input type="hidden" name="locale" value={language} />
             <FormField
               htmlFor="password"
               label={getTranslation(language, "update.password")}

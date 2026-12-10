@@ -1,30 +1,8 @@
 import { NextResponse } from "next/server";
 
+import { resolveSafeRedirectUrl } from "@/lib/safeRedirect";
 import { getSiteUrl } from "@/lib/site";
 import { createClient } from "@/lib/supabase/server";
-
-/**
- * Resolves the post-auth redirect target while keeping navigation on the same
- * origin. Invalid or cross-origin targets fall back to the dashboard.
- */
-function getSafeRedirectUrl(next: string, baseUrl: string) {
-  const fallbackUrl = new URL("/dashboard", baseUrl);
-
-  if (next.startsWith("/") && !next.startsWith("//")) {
-    return new URL(next, baseUrl);
-  }
-
-  try {
-    const targetUrl = new URL(next);
-    if (targetUrl.origin === new URL(baseUrl).origin) {
-      return targetUrl;
-    }
-  } catch {
-    return fallbackUrl;
-  }
-
-  return fallbackUrl;
-}
 
 /**
  * Exchanges the Supabase auth code and redirects either to the requested
@@ -46,7 +24,7 @@ export async function GET(request: Request) {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
 
     if (!error) {
-      return NextResponse.redirect(getSafeRedirectUrl(next, baseUrl));
+      return NextResponse.redirect(resolveSafeRedirectUrl(next, baseUrl));
     }
   }
 

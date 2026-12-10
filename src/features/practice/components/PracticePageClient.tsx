@@ -180,11 +180,14 @@ export function PracticePageClient({
   const { speakAuto } = useSpeech();
   const [isDeckPickerOpen, setIsDeckPickerOpen] = useState(false);
   const {
+    catalogItems,
     deckFilters,
     filteredItems,
     filterOptions,
     getItemsForFilters,
     hasActiveDeckFilters,
+    recordCatalogFlashcardMaterialized,
+    recordCatalogReviewCompleted,
     resolvedInitialStudyMode,
     setDeckFilters,
     studyModeCounts,
@@ -194,19 +197,24 @@ export function PracticePageClient({
   });
   const {
     activeMode,
-    advanceSessionReview,
+    beginCardReview,
     checkTypedAnswer,
+    completeCardReview,
     currentItem,
     currentPosition,
+    errorMessage,
+    failCardReview,
     hasAnyModeCards,
     isHintVisible,
     isRevealed,
+    isSubmittingReview,
+    materializeCardFlashcardId,
     resetSessionForFilteredItems,
+    revealCurrentCard,
     reviews,
-    setIsHintVisible,
-    setIsRevealed,
     shouldShake,
     startStudyMode,
+    toggleHint,
     totalCards,
     typedAnswer,
     typedAnswerStatus,
@@ -219,14 +227,24 @@ export function PracticePageClient({
     initialStudyMode: resolvedInitialStudyMode,
     studyModeCounts,
   });
-  const { errorMessage, isPending, reviewCurrentCard } =
-    usePracticeReviewSubmission({
-      currentItem,
-      isPersistenceEnabled,
-      language,
-      onReviewSaved: advanceSessionReview,
-      reviewFailedMessage: t("practice.saved.reviewFailed"),
-    });
+  const handleCardFlashcardMaterialized = useCallback(
+    (candidateId: string, flashcardId: string) => {
+      recordCatalogFlashcardMaterialized(candidateId, flashcardId);
+      materializeCardFlashcardId(candidateId, flashcardId);
+    },
+    [materializeCardFlashcardId, recordCatalogFlashcardMaterialized],
+  );
+  const { isPending, reviewCurrentCard } = usePracticeReviewSubmission({
+    beginCardReview,
+    isPersistenceEnabled,
+    isSubmittingReview,
+    language,
+    onCardFlashcardMaterialized: handleCardFlashcardMaterialized,
+    onCatalogReviewCompleted: recordCatalogReviewCompleted,
+    onReviewCompleted: completeCardReview,
+    onReviewFailed: failCardReview,
+    reviewFailedMessage: t("practice.saved.reviewFailed"),
+  });
   const nextDueDate = formatNextDue(nextDueAt, language);
   const isSavedDeck = activeDeck.kind === "saved";
   const shouldShowAnonymousProgressCta =
@@ -259,18 +277,11 @@ export function PracticePageClient({
     }
   }, [currentItem, isRevealed, speakAuto]);
 
-  const revealCurrentCard = useCallback(() => {
-    setIsRevealed(true);
-  }, [setIsRevealed]);
-
-  const toggleHint = useCallback(() => {
-    setIsHintVisible((currentValue) => !currentValue);
-  }, [setIsHintVisible]);
-
   usePracticeKeyboardShortcuts({
     currentItem,
     isDeckPickerOpen,
     isRevealed,
+    isSubmittingReview: isPending,
     onCheckTypedAnswer: checkTypedAnswer,
     onPlayCurrentAudio: playCurrentAudio,
     onReveal: revealCurrentCard,
@@ -586,7 +597,7 @@ export function PracticePageClient({
         shouldShowStudyModes={
           !storageError && stats.totalSourceEntries > 0 && hasAnyModeCards
         }
-        totalCount={items.length}
+        totalCount={catalogItems.length}
       />
 
       <DeckPickerDialog

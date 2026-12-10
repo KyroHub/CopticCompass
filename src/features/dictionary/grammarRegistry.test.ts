@@ -7,7 +7,6 @@ import {
   getPartOfSpeechLabelKey,
   INLINE_GRAMMAR_ABBREVIATION_PATTERNS,
   LEADING_GRAMMAR_LABEL_PATTERNS,
-  isVerbPartOfSpeech,
   normalizePartOfSpeechCode,
 } from "./grammarRegistry";
 
@@ -22,9 +21,6 @@ describe("dictionary grammar registry", () => {
     expect(getPartOfSpeechDisplayCode("V")).toBe("v");
     expect(getPartOfSpeechDisplayCode("INTJ")).toBe("intj");
     expect(getPartOfSpeechDisplayCode("UNKNOWN")).toBe("");
-    expect(isVerbPartOfSpeech("V")).toBe(true);
-    expect(isVerbPartOfSpeech("v")).toBe(true);
-    expect(isVerbPartOfSpeech("VB")).toBe(false);
   });
 
   it("keeps labels and grammar abbreviation tooltips in one map", () => {

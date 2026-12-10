@@ -153,7 +153,7 @@ async function attemptOcrTextUpload({
   const response = await fetch(targetUrl.toString(), {
     method: "POST",
     body: ocrFormData,
-    signal,
+    signal: signal ?? AbortSignal.timeout(30_000),
   });
 
   if (!response.ok) {

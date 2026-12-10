@@ -1,4 +1,4 @@
-import { useCallback, useState } from "react";
+import { useCallback, useMemo, useRef, useState } from "react";
 
 import type { ShenuteHandoffPageContext } from "@/features/shenute/handoff";
 import {
@@ -6,6 +6,13 @@ import {
   type FeedbackResponsePayload,
   type SubmitShenuteFeedbackOptions,
 } from "@/features/shenute/lib/client/shenuteClientApi";
+import {
+  createInitialShenuteFeedbackMachineState,
+  isShenuteMessageFeedbackPending,
+  reduceShenuteFeedbackMachineState,
+  type ShenuteFeedbackMachineEvent,
+  type ShenuteFeedbackMachineState,
+} from "@/features/shenute/lib/shenuteFeedbackMachine";
 import {
   getMessageText,
   type ChatMessageLike,
@@ -103,34 +110,45 @@ export function useShenuteFeedbackSubmission({
     signIn,
     writeAdminFeedback,
   } = copy;
-  const [selectedReactionByMessage, setSelectedReactionByMessage] = useState<
-    Record<string, ShenuteReactionSignal>
-  >({});
-  const [adminFeedbackDraftByMessage, setAdminFeedbackDraftByMessage] =
-    useState<Record<string, string>>({});
-  const [feedbackStateByMessage, setFeedbackStateByMessage] =
-    useState<ShenuteFeedbackStateByMessage>({});
+  const [machineState, setMachineState] = useState<ShenuteFeedbackMachineState>(
+    createInitialShenuteFeedbackMachineState,
+  );
+  const latestStateRef = useRef<ShenuteFeedbackMachineState>(machineState);
+
+  const dispatch = useCallback((event: ShenuteFeedbackMachineEvent) => {
+    const nextState = reduceShenuteFeedbackMachineState(
+      latestStateRef.current,
+      event,
+    );
+    latestStateRef.current = nextState;
+    setMachineState(nextState);
+    return nextState;
+  }, []);
 
   const setAdminFeedbackDraft = useCallback(
     (messageId: string, value: string) => {
-      setAdminFeedbackDraftByMessage((current) => ({
-        ...current,
-        [messageId]: value,
-      }));
+      dispatch({
+        draft: value,
+        messageId,
+        type: "ADMIN_DRAFT_UPDATED",
+      });
     },
-    [],
+    [dispatch],
   );
 
   const submitFeedbackSignal = useCallback(
     async (options: SubmitFeedbackSignalOptions) => {
+      const messageId = options.assistantMessage.id;
+      if (isShenuteMessageFeedbackPending(latestStateRef.current, messageId)) {
+        return false;
+      }
+
       if (!isAuthenticated) {
-        setFeedbackStateByMessage((current) => ({
-          ...current,
-          [options.assistantMessage.id]: {
-            message: signIn,
-            status: "error",
-          },
-        }));
+        dispatch({
+          errorMessage: signIn,
+          messageId,
+          type: "VALIDATION_FAILED",
+        });
         return false;
       }
 
@@ -140,27 +158,23 @@ export function useShenuteFeedbackSubmission({
         : "";
 
       if (!assistantResponse || !prompt) {
-        setFeedbackStateByMessage((current) => ({
-          ...current,
-          [options.assistantMessage.id]: {
-            message: promptMissing,
-            status: "error",
-          },
-        }));
+        dispatch({
+          errorMessage: promptMissing,
+          messageId,
+          type: "VALIDATION_FAILED",
+        });
         return false;
       }
 
-      setFeedbackStateByMessage((current) => ({
-        ...current,
-        [options.assistantMessage.id]: {
-          message: saving,
-          status: "pending",
-        },
-      }));
+      dispatch({
+        messageId,
+        pendingMessage: saving,
+        type: "SUBMIT_STARTED",
+      });
 
       try {
         const { ok, payload } = await submitFeedback({
-          assistantMessageId: options.assistantMessage.id,
+          assistantMessageId: messageId,
           assistantResponse,
           feedbackText: options.feedbackText,
           inferenceProvider,
@@ -172,45 +186,43 @@ export function useShenuteFeedbackSubmission({
         });
 
         if (!ok || !payload.success) {
-          setFeedbackStateByMessage((current) => ({
-            ...current,
-            [options.assistantMessage.id]: {
-              message: getShenuteFeedbackFailureMessage(
-                payload,
-                saveFailed,
-                language,
-              ),
-              status: "error",
-            },
-          }));
+          dispatch({
+            errorMessage: getShenuteFeedbackFailureMessage(
+              payload,
+              saveFailed,
+              language,
+            ),
+            messageId,
+            type: "SUBMIT_FAILED",
+          });
           return false;
         }
 
-        setFeedbackStateByMessage((current) => ({
-          ...current,
-          [options.assistantMessage.id]: {
-            message: getShenuteFeedbackSuccessMessage(payload, {
-              saved,
-              savedLearningDelayed,
-              savedWithRag,
-            }),
-            status: "success",
-          },
-        }));
+        dispatch({
+          messageId,
+          ragIngested: payload.ragIngested === true,
+          ragWarning: payload.ragWarning === true,
+          signal: options.signal,
+          successMessage: getShenuteFeedbackSuccessMessage(payload, {
+            saved,
+            savedLearningDelayed,
+            savedWithRag,
+          }),
+          type: "SUBMIT_SUCCEEDED",
+        });
 
         return true;
       } catch {
-        setFeedbackStateByMessage((current) => ({
-          ...current,
-          [options.assistantMessage.id]: {
-            message: saveFailed,
-            status: "error",
-          },
-        }));
+        dispatch({
+          errorMessage: saveFailed,
+          messageId,
+          type: "SUBMIT_FAILED",
+        });
         return false;
       }
     },
     [
+      dispatch,
       getShenuteSessionId,
       inferenceProvider,
       isAuthenticated,
@@ -233,20 +245,11 @@ export function useShenuteFeedbackSubmission({
       assistantMessage: ChatMessageLike,
       promptMessage: ChatMessageLike | null,
     ) => {
-      const success = await submitFeedbackSignal({
+      await submitFeedbackSignal({
         assistantMessage,
         promptMessage,
         signal,
       });
-
-      if (!success) {
-        return;
-      }
-
-      setSelectedReactionByMessage((current) => ({
-        ...current,
-        [assistantMessage.id]: signal,
-      }));
     },
     [submitFeedbackSignal],
   );
@@ -256,43 +259,63 @@ export function useShenuteFeedbackSubmission({
       assistantMessage: ChatMessageLike,
       promptMessage: ChatMessageLike | null,
     ) => {
-      const draft =
-        adminFeedbackDraftByMessage[assistantMessage.id]?.trim() ?? "";
-      if (!draft) {
-        setFeedbackStateByMessage((current) => ({
-          ...current,
-          [assistantMessage.id]: {
-            message: writeAdminFeedback,
-            status: "error",
-          },
-        }));
+      const messageId = assistantMessage.id;
+      if (isShenuteMessageFeedbackPending(latestStateRef.current, messageId)) {
         return;
       }
 
-      const success = await submitFeedbackSignal({
+      const draft =
+        latestStateRef.current.byMessageId[messageId]?.adminDraft.trim() ?? "";
+      if (!draft) {
+        dispatch({
+          errorMessage: writeAdminFeedback,
+          messageId,
+          type: "VALIDATION_FAILED",
+        });
+        return;
+      }
+
+      await submitFeedbackSignal({
         assistantMessage,
         feedbackText: draft,
         promptMessage,
         signal: "admin_feedback",
       });
-
-      if (!success) {
-        return;
-      }
-
-      setAdminFeedbackDraftByMessage((current) => ({
-        ...current,
-        [assistantMessage.id]: "",
-      }));
     },
-    [adminFeedbackDraftByMessage, submitFeedbackSignal, writeAdminFeedback],
+    [dispatch, submitFeedbackSignal, writeAdminFeedback],
   );
 
   const resetFeedbackSubmissionState = useCallback(() => {
-    setSelectedReactionByMessage({});
-    setAdminFeedbackDraftByMessage({});
-    setFeedbackStateByMessage({});
-  }, []);
+    dispatch({ type: "RESET_ALL" });
+  }, [dispatch]);
+
+  const {
+    adminFeedbackDraftByMessage,
+    feedbackStateByMessage,
+    selectedReactionByMessage,
+  } = useMemo(() => {
+    const reactions: Record<string, ShenuteReactionSignal> = {};
+    const drafts: Record<string, string> = {};
+    const states: ShenuteFeedbackStateByMessage = {};
+
+    for (const [messageId, entry] of Object.entries(machineState.byMessageId)) {
+      if (entry.committedReaction) {
+        reactions[messageId] = entry.committedReaction;
+      }
+      if (entry.adminDraft.length > 0) {
+        drafts[messageId] = entry.adminDraft;
+      }
+      if (entry.request) {
+        states[messageId] = entry.request;
+      }
+    }
+
+    return {
+      adminFeedbackDraftByMessage: drafts,
+      feedbackStateByMessage: states,
+      selectedReactionByMessage: reactions,
+    };
+  }, [machineState.byMessageId]);
 
   return {
     adminFeedbackDraftByMessage,

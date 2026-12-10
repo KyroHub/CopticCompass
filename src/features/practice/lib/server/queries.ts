@@ -342,6 +342,38 @@ export async function ensureUserPracticeItem(
   };
 }
 
+export type RecordUserPracticeReviewOptions = {
+  expectedLastReviewedAt?: string | null;
+  now?: Date;
+};
+
+async function getLatestPracticeReviewForItem(
+  supabase: AppSupabaseClient,
+  userId: string,
+  practiceItemId: string,
+): Promise<QueryResult<PracticeReviewRow>> {
+  const { data, error } = await supabase
+    .from("practice_reviews")
+    .select("*")
+    .eq("user_id", userId)
+    .eq("practice_item_id", practiceItemId)
+    .order("reviewed_at", { ascending: false })
+    .limit(1)
+    .maybeSingle();
+
+  if (error) {
+    return {
+      data: null,
+      error: normalizeQueryError(error),
+    };
+  }
+
+  return {
+    data: data ?? null,
+    error: null,
+  };
+}
+
 /**
  * Applies one learner review to a stored practice item and appends the immutable
  * review event used for future analytics or scheduler replays.
@@ -351,13 +383,47 @@ export async function recordUserPracticeReview(
   userId: string,
   practiceItem: PracticeItemRow,
   rating: FlashcardReviewRating,
-  now = new Date(),
+  nowOrOptions: Date | RecordUserPracticeReviewOptions = new Date(),
 ): Promise<QueryResult<PracticeReviewResult>> {
   if (practiceItem.user_id !== userId) {
     return {
       data: null,
       error: { message: "Practice item does not belong to the current user." },
     };
+  }
+
+  const resolvedOptions =
+    nowOrOptions instanceof Date ? { now: nowOrOptions } : nowOrOptions;
+  const now = resolvedOptions.now ?? new Date();
+
+  if (resolvedOptions.expectedLastReviewedAt !== undefined) {
+    const latestReviewResult = await getLatestPracticeReviewForItem(
+      supabase,
+      userId,
+      practiceItem.id,
+    );
+    if (latestReviewResult.error) {
+      return {
+        data: null,
+        error: latestReviewResult.error,
+      };
+    }
+
+    if (
+      latestReviewResult.data &&
+      latestReviewResult.data.reviewed_at !==
+        resolvedOptions.expectedLastReviewedAt
+    ) {
+      return {
+        data: {
+          dueAt: practiceItem.due_at,
+          practiceItem,
+          review: latestReviewResult.data,
+          reviewedAt: latestReviewResult.data.reviewed_at,
+        },
+        error: null,
+      };
+    }
   }
 
   let schedulerResult: ReturnType<typeof reviewFlashcardSchedulerState>;
@@ -390,13 +456,41 @@ export async function recordUserPracticeReview(
     .update(updatePayload)
     .eq("id", practiceItem.id)
     .eq("user_id", userId)
+    .eq("updated_at", practiceItem.updated_at)
     .select("*")
-    .single();
+    .maybeSingle();
 
   if (updateResult.error) {
     return {
       data: null,
       error: normalizeQueryError(updateResult.error),
+    };
+  }
+
+  if (!updateResult.data) {
+    const [latestItemResult, latestReviewResult] = await Promise.all([
+      getUserPracticeItemById(supabase, userId, practiceItem.id),
+      getLatestPracticeReviewForItem(supabase, userId, practiceItem.id),
+    ]);
+
+    if (latestItemResult.data && latestReviewResult.data) {
+      return {
+        data: {
+          dueAt: latestItemResult.data.due_at,
+          practiceItem: latestItemResult.data,
+          review: latestReviewResult.data,
+          reviewedAt: latestReviewResult.data.reviewed_at,
+        },
+        error: null,
+      };
+    }
+
+    return {
+      data: null,
+      error: {
+        code: "409",
+        message: "Practice item was concurrently updated by another review.",
+      },
     };
   }
 

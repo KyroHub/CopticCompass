@@ -291,10 +291,6 @@ export function getPartOfSpeechLabelKey(value: string): TranslationKey {
   return PART_OF_SPEECH_DEFINITIONS[normalizePartOfSpeechCode(value)].labelKey;
 }
 
-export function isVerbPartOfSpeech(value: string) {
-  return normalizePartOfSpeechCode(value) === "V";
-}
-
 export function getGrammarAbbreviationTooltips(
   translate: (key: TranslationKey) => string,
 ) {

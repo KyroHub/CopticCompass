@@ -1,7 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 
+import {
+  createInitialAdminRagRunState,
+  reduceAdminRagRunState,
+} from "@/features/admin/lib/adminRagRunMachine";
 import {
   createAdminRagFileIngestionRequest,
   getAdminRagLiveLogTargets,
@@ -17,8 +21,8 @@ import {
   type AdminRagBulkJsonIngestionResponse,
   type AdminRagLogEntry,
   type AdminRagStatusResponse,
-} from "@/lib/admin/ragDashboard";
-import type { AdminRagEmbeddingProvider } from "@/lib/admin/ragRequestPayload";
+} from "@/features/admin/lib/ragDashboard";
+import type { AdminRagEmbeddingProvider } from "@/features/admin/lib/ragRequestPayload";
 
 import type { RagIngestionState } from "../lib/ragIngestionTypes";
 import type { Dispatch, FormEvent, SetStateAction } from "react";
@@ -55,6 +59,7 @@ type AdminRagIngestionController = {
   state: RagIngestionState | null;
 };
 
+const LIVE_LOG_POLL_DELAY_MS = 1400;
 const defaultCreateIngestId = () => crypto.randomUUID();
 const defaultFetch: typeof fetch = (input, init) =>
   globalThis.fetch(input, init);
@@ -69,13 +74,14 @@ export function useAdminRagIngestionController(
   const createIngestId = dependencies.createIngestId ?? defaultCreateIngestId;
   const now = dependencies.now ?? defaultNow;
   const warn = dependencies.warn ?? defaultWarn;
-  const [activeIngestId, setActiveIngestId] = useState<string | null>(null);
-  const [activeBulkIngestId, setActiveBulkIngestId] = useState<string | null>(
-    null,
+  const [runState, dispatchRunEvent] = useReducer(
+    reduceAdminRagRunState,
+    undefined,
+    createInitialAdminRagRunState,
   );
+  const runInFlightRef = useRef(false);
   const [bulkJsonState, setBulkJsonState] =
     useState<AdminRagBulkJsonIngestionResponse | null>(null);
-  const [bulkJsonPending, setBulkJsonPending] = useState(false);
   const [embeddingProvider, setEmbeddingProvider] =
     useState<AdminRagEmbeddingProvider>("hf");
   const [ragStatus, setRagStatus] = useState<AdminRagStatusResponse | null>(
@@ -84,13 +90,19 @@ export function useAdminRagIngestionController(
   const [ragStatusError, setRagStatusError] = useState<string | null>(null);
   const [statusLoading, setStatusLoading] = useState(true);
   const [state, setState] = useState<RagIngestionState | null>(null);
-  const [isPending, setIsPending] = useState(false);
-  const [liveLogs, setLiveLogs] = useState<AdminRagLogEntry[]>([]);
+
+  const isPending = runState.phase === "running" && runState.kind === "file";
+  const bulkJsonPending =
+    runState.phase === "running" && runState.kind === "bulk_json";
+  const trackedIngestId =
+    runState.phase === "running" ? runState.ingestId : null;
+  const activeIngestId = isPending ? trackedIngestId : null;
+  const activeBulkIngestId = bulkJsonPending ? trackedIngestId : null;
   const bulkLogs = collectAdminRagBulkLogs(bulkJsonState);
   const dashboardLogs = collectAdminRagDashboardLogs(
     state?.logs,
     bulkLogs,
-    liveLogs,
+    runState.liveLogs,
   );
   const failedBulkJsonResults = getFailedAdminRagBulkJsonResults(bulkJsonState);
 
@@ -119,6 +131,11 @@ export function useAdminRagIngestionController(
   }, [loadRagStatus]);
 
   useEffect(() => {
+    if (runState.phase !== "running" || !trackedIngestId) {
+      return;
+    }
+
+    const currentIngestId = trackedIngestId;
     const targets = getAdminRagLiveLogTargets({
       activeBulkIngestId,
       activeIngestId,
@@ -127,49 +144,72 @@ export function useAdminRagIngestionController(
     });
 
     if (targets.length === 0) {
-      queueMicrotask(() => {
-        setLiveLogs([]);
-      });
       return;
     }
 
     let cancelled = false;
+    let timeoutId: ReturnType<typeof setTimeout> | null = null;
+    let activeAbortController: AbortController | null = null;
 
-    async function pollLiveLogs() {
+    async function pollSequentially() {
+      activeAbortController = new AbortController();
       try {
-        const logs = await requestAdminRagLiveLogs({ fetcher, targets });
+        const logs = await requestAdminRagLiveLogs({
+          fetcher,
+          signal: activeAbortController.signal,
+          targets,
+        });
 
-        if (!cancelled) {
-          queueMicrotask(() => {
-            setLiveLogs(logs);
+        if (!cancelled && logs.length > 0) {
+          dispatchRunEvent({
+            ingestId: currentIngestId,
+            logs,
+            type: "LIVE_LOGS_RECEIVED",
           });
         }
       } catch {
+        // Preserve previously streamed live logs across transient network or timeout errors.
+      } finally {
         if (!cancelled) {
-          queueMicrotask(() => {
-            setLiveLogs([]);
-          });
+          timeoutId = setTimeout(() => {
+            void pollSequentially();
+          }, LIVE_LOG_POLL_DELAY_MS);
         }
       }
     }
 
-    void pollLiveLogs();
-    const intervalId = setInterval(() => {
-      void pollLiveLogs();
-    }, 1400);
+    void pollSequentially();
 
     return () => {
       cancelled = true;
-      clearInterval(intervalId);
+      if (timeoutId !== null) {
+        clearTimeout(timeoutId);
+      }
+      activeAbortController?.abort();
     };
-  }, [activeBulkIngestId, activeIngestId, bulkJsonPending, fetcher, isPending]);
+  }, [
+    activeBulkIngestId,
+    activeIngestId,
+    bulkJsonPending,
+    fetcher,
+    isPending,
+    runState.phase,
+    trackedIngestId,
+  ]);
 
   const handleIngestJsonSources = useCallback(async () => {
+    if (runInFlightRef.current) {
+      return;
+    }
+
+    runInFlightRef.current = true;
     const ingestId = createIngestId();
-    setBulkJsonPending(true);
     setBulkJsonState(null);
-    setActiveBulkIngestId(ingestId);
-    setLiveLogs([]);
+    dispatchRunEvent({
+      ingestId,
+      kind: "bulk_json",
+      type: "RUN_STARTED",
+    });
 
     try {
       const result = await requestAdminRagBulkJsonIngestion({
@@ -188,8 +228,11 @@ export function useAdminRagIngestionController(
         void loadRagStatus();
       }
     } finally {
-      setBulkJsonPending(false);
-      setActiveBulkIngestId(null);
+      runInFlightRef.current = false;
+      dispatchRunEvent({
+        ingestId,
+        type: "RUN_FINISHED",
+      });
     }
   }, [
     createIngestId,
@@ -203,14 +246,21 @@ export function useAdminRagIngestionController(
   const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
-      setIsPending(true);
+      if (runInFlightRef.current) {
+        return;
+      }
+
+      runInFlightRef.current = true;
+      const ingestId = createIngestId();
       setState(null);
-      setLiveLogs([]);
+      dispatchRunEvent({
+        ingestId,
+        kind: "file",
+        type: "RUN_STARTED",
+      });
 
       try {
         const startedAt = now();
-        const ingestId = createIngestId();
-        setActiveIngestId(ingestId);
         const { formData, selectedProvider } =
           createAdminRagFileIngestionRequest(event.currentTarget, ingestId);
         setEmbeddingProvider(selectedProvider);
@@ -245,8 +295,11 @@ export function useAdminRagIngestionController(
           error: error instanceof Error ? error.message : messages.uploadError,
         });
       } finally {
-        setIsPending(false);
-        setActiveIngestId(null);
+        runInFlightRef.current = false;
+        dispatchRunEvent({
+          ingestId,
+          type: "RUN_FINISHED",
+        });
       }
     },
     [

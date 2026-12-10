@@ -21,7 +21,3 @@ export function readBooleanEnv(
 
   return defaultValue ? value !== "false" : value === "true";
 }
-
-export function hasEnvValue(env: EnvSource, key: string) {
-  return Boolean(env[key]);
-}

@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AdminRagIngestFormPayload } from "@/lib/admin/ragRequestPayload";
+import type { AdminRagIngestFormPayload } from "@/features/admin/lib/ragRequestPayload";
 
 import {
   ingestAdminRagFile,
@@ -15,10 +15,9 @@ function createParsedForm(
   return {
     embeddingProvider: "hf",
     enableOcr: true,
-    file: new File(["content"], "lexicon.pdf", {
-      type: "application/pdf",
+    file: new File(["content"], "lexicon.docx", {
+      type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     }),
-    forceOcr: false,
     requestId: "file-1",
     sourceTitle: "Lexicon",
     success: true,
@@ -46,7 +45,6 @@ describe("admin RAG file ingestion workflow", () => {
     const dependencies = createDependencies();
     const parsedForm = createParsedForm({
       embeddingProvider: "openrouter",
-      forceOcr: true,
       requestId: "file-2",
       sourceTitle: "Uploaded Lexicon",
     });
@@ -63,12 +61,11 @@ describe("admin RAG file ingestion workflow", () => {
       message: "Ingested 12 chunks.",
     });
     expect(dependencies.log).toHaveBeenCalledWith(
-      "[RAG:file-2] API request received for lexicon.pdf with provider=openrouter.",
+      "[RAG:file-2] API request received for lexicon.docx with provider=openrouter.",
     );
     expect(dependencies.ingestRagFile).toHaveBeenCalledWith({
       embeddingProvider: "openrouter",
       enableOcr: true,
-      forceOcr: true,
       file: parsedForm.file,
       ingestId: "file-2",
       sourceTitle: "Uploaded Lexicon",

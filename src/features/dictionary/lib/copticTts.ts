@@ -38,7 +38,7 @@ const CONSONANTS: Record<string, string> = {
   "\u2caf": "Epsi", // ⲯ
   "\u03e3": "Shai", // ϣ
   "\u03e5": "Fai", // ϥ
-  "\u03e7": "Khai", // ϧ
+  "\u2cf3": "Khai", // ⳳ
   "\u03e9": "Hoori", // ϩ
   "\u03eb": "Janja", // ϫ
   "\u03ed": "Cheema", // ϭ
@@ -1089,6 +1089,21 @@ export const VOICES = {
 
 export type VoiceKey = keyof typeof VOICES;
 
+const NON_JINKIM_COMBINING_MARKS_RE =
+  /[\u0301-\u0306\u0308-\u036f\u0483-\u0489\u1dc0-\u1dff\u20d0-\u20ff\u2cef-\u2cf1\ufe20-\ufe2f]/g;
+const ALTERNATE_KHEI_RE = /[\u03e6\u03e7]/g;
+
+function normalizeCopticForIpa(copticText: string): string {
+  if (!copticText) {
+    return "";
+  }
+
+  return copticText
+    .normalize("NFD")
+    .replace(ALTERNATE_KHEI_RE, "ⳳ")
+    .replace(NON_JINKIM_COMBINING_MARKS_RE, "");
+}
+
 /**
  * Convert Coptic Unicode text to an IPA string.
  * @param {string} copticText
@@ -1099,5 +1114,5 @@ export function copticToIPA(
   copticText: string,
   pronunciation: Pronunciation = Pronunciation.Shenutean,
 ): string {
-  return mappers[pronunciation].map(copticText);
+  return mappers[pronunciation].map(normalizeCopticForIpa(copticText));
 }

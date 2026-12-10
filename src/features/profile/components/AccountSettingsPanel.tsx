@@ -147,6 +147,7 @@ function PasswordSettingsForm({
 
   return (
     <form action={handleSubmit} className="space-y-5 text-ink">
+      <input type="hidden" name="locale" value={language} />
       <FormField htmlFor="password" label={copy.account.newPasswordLabel}>
         <input
           id="password"

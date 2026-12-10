@@ -24,11 +24,6 @@ type MatchDocumentsRpcArgs = {
   query_text: string;
 };
 
-type MatchDocumentsRpcResult = {
-  data: CopticDocumentMatch[] | null;
-  error: { message: string } | null;
-};
-
 /**
  * Lists Coptic document metadata rows for a source title, used before replacing
  * an existing RAG source.
@@ -51,16 +46,38 @@ export async function listCopticDocumentMetadataBySourceName(
 }
 
 /**
- * Deletes all RAG document chunks for one source title.
+ * Deletes staged RAG document chunks belonging to one failed ingestion run so
+ * partial batch inserts roll back without touching previously indexed versions.
  */
-export async function deleteCopticDocumentsBySourceName(
+export async function deleteCopticDocumentsByIngestionId(
   supabase: AppSupabaseClient,
-  sourceName: string,
+  ingestionId: string,
 ) {
   const { error } = await supabase
     .from("coptic_documents")
     .delete()
-    .eq("metadata->>sourceName", sourceName);
+    .eq("metadata->>ingestionId", ingestionId);
+
+  return { error };
+}
+
+/**
+ * Sweeps superseded RAG document chunks for one source title after a newly
+ * staged ingestion run finishes inserting all replacement batches.
+ */
+export async function deleteStaleCopticDocumentsBySourceName(
+  supabase: AppSupabaseClient,
+  sourceName: string,
+  activeIngestionId: string,
+) {
+  const quotedIngestionId = JSON.stringify(activeIngestionId);
+  const { error } = await supabase
+    .from("coptic_documents")
+    .delete()
+    .eq("metadata->>sourceName", sourceName)
+    .or(
+      `metadata->>ingestionId.is.null,metadata->>ingestionId.neq.${quotedIngestionId}`,
+    );
 
   return { error };
 }
@@ -78,18 +95,23 @@ export async function insertCopticDocumentRows(
 }
 
 /**
- * Runs the vector-search RPC with a bound Supabase client context.
+ * Runs the vector-search RPC with the typed 4-argument signature.
  */
 export async function matchCopticDocuments(
   supabase: AppSupabaseClient,
   args: MatchDocumentsRpcArgs,
 ) {
-  const matchDocuments = supabase.rpc.bind(supabase) as unknown as (
-    fn: "match_coptic_documents",
-    args: MatchDocumentsRpcArgs,
-  ) => Promise<MatchDocumentsRpcResult>;
+  const { data, error } = await supabase.rpc("match_coptic_documents", {
+    filter_metadata: args.filter_metadata as Json,
+    match_count: args.match_count,
+    query_embedding: args.query_embedding,
+    query_text: args.query_text,
+  });
 
-  return matchDocuments("match_coptic_documents", args);
+  return {
+    data: (data ?? null) as CopticDocumentMatch[] | null,
+    error,
+  };
 }
 
 /**

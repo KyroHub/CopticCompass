@@ -100,6 +100,7 @@ export function ShenuteMessageList({
         copy={copy}
         isDisabled={isLoading || isShenuteAccessBlocked}
         onSelectPrompt={onSelectStarterPrompt}
+        showStarterPrompts={!isShenuteAccessBlocked}
         starterPrompts={starterPrompts}
       />
     );

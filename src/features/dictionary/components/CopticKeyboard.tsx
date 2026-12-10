@@ -81,6 +81,7 @@ export default function CopticKeyboard({
           <button
             type="button"
             key={char}
+            onPointerDown={(event) => event.preventDefault()}
             onClick={() => onAppend(char)}
             className="flex h-10 cursor-pointer select-none items-center justify-center rounded-lg border border-line bg-elevated/70 font-coptic text-xl text-ink shadow-sm transition-colors hover:border-coptic/35 hover:bg-coptic-soft hover:text-coptic active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 sm:h-12 sm:text-2xl"
           >
@@ -94,6 +95,7 @@ export default function CopticKeyboard({
           <button
             type="button"
             key={char}
+            onPointerDown={(event) => event.preventDefault()}
             onClick={() => onAppend(char)}
             aria-label={`${t("dict.keyboardCombine")}: ◌${char}`}
             className="flex h-10 flex-1 cursor-pointer select-none items-center justify-center rounded-lg border border-accent/25 bg-accent-soft/70 text-ink transition-colors hover:border-accent/45 hover:bg-accent-soft active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 sm:h-11"
@@ -109,6 +111,7 @@ export default function CopticKeyboard({
 
         <button
           type="button"
+          onPointerDown={(event) => event.preventDefault()}
           onClick={onBackspace}
           className="flex h-10 flex-1 cursor-pointer select-none flex-col items-center justify-center rounded-lg border border-danger/25 bg-danger/5 text-sm font-semibold text-danger transition-colors hover:bg-danger/10 active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:bg-danger/10 sm:h-11"
           aria-label={t("dict.keyboardBackspace")}
@@ -119,6 +122,7 @@ export default function CopticKeyboard({
       <div className="flex">
         <button
           type="button"
+          onPointerDown={(event) => event.preventDefault()}
           onClick={() => onAppend(" ")}
           className="flex h-10 w-full cursor-pointer select-none items-center justify-center rounded-lg border border-line bg-elevated text-sm font-semibold uppercase tracking-widest text-muted transition-colors hover:bg-surface hover:text-ink active:scale-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 sm:h-11"
         >

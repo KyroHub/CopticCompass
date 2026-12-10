@@ -10,7 +10,6 @@ import {
   formatImperativeForms,
   getAllPluralForms,
   formatPrincipalDialectForms,
-  getDialectImperativeForms,
   getDialectImperativeVariantForms,
   getDialectPluralForms,
   getDialectPrimaryImperativeForms,
@@ -257,19 +256,11 @@ describe("dictionary entry display helpers", () => {
       "ϯ ϯ-/ⲧⲏⲓ= ⲧⲟⲓ†",
     );
     expect(getDialectVariantRows(entry.dialects.B)).toEqual([]);
-    expect(getDialectImperativeForms(entry, "B")).toEqual([
-      "ⲙⲟⲓ",
-      "ⲙⲁ-",
-      "ⲙⲏⲓ=",
-    ]);
     expect(getDialectPrimaryImperativeForms(entry, "B")).toEqual({
       absolute: "ⲙⲟⲓ",
       nominal: "ⲙⲁ-",
       pronominal: "ⲙⲏⲓ=",
     });
-    expect(formatImperativeForms(getDialectImperativeForms(entry, "B"))).toBe(
-      "ⲙⲟⲓ ⲙⲁ-/ⲙⲏⲓ=",
-    );
     expect(
       formatImperativeForms(getDialectPrimaryImperativeForms(entry, "B")),
     ).toBe("ⲙⲟⲓ ⲙⲁ-/ⲙⲏⲓ=");
@@ -359,14 +350,6 @@ describe("dictionary entry display helpers", () => {
       nominal: "ⲙⲁ-",
       pronominal: "ⲙⲏⲓ=",
     });
-    expect(getDialectImperativeForms(entry, "B")).toEqual([
-      "ⲙⲟⲓ",
-      "ⲙⲁ-",
-      "ⲙⲉ-",
-      "ⲙⲏⲓ=",
-      "ⲙⲏⲓⲧ=",
-      "ⲙⲟⲓⲧ=",
-    ]);
     expect(getDialectImperativeVariantForms(entry, "B")).toEqual([
       "ⲙⲉ-",
       "ⲙⲏⲓⲧ=",
