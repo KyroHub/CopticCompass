@@ -177,22 +177,30 @@ async function enforceContactRateLimit(
     };
   }
 
-  const clientIdentifier = await getClientRateLimitIdentifier();
-  const contactRateLimit = await consumeRateLimit({
-    identifier: clientIdentifier,
-    limit: 3,
-    namespace: "contact",
-    windowMs: 15 * 60 * 1000,
-  });
+  try {
+    const clientIdentifier = await getClientRateLimitIdentifier();
+    const contactRateLimit = await consumeRateLimit({
+      identifier: clientIdentifier,
+      limit: 3,
+      namespace: "contact",
+      windowMs: 15 * 60 * 1000,
+    });
 
-  if (!contactRateLimit.ok) {
+    if (!contactRateLimit.ok) {
+      return {
+        success: false,
+        error: copy.rateLimited,
+      };
+    }
+
+    return null;
+  } catch (error) {
+    console.error("Contact rate-limit check failed:", error);
     return {
       success: false,
-      error: copy.rateLimited,
+      error: copy.rateLimitUnavailable,
     };
   }
-
-  return null;
 }
 
 /**

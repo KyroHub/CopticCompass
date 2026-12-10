@@ -416,6 +416,45 @@ function summarizeExerciseActionState(state: ExerciseActionState) {
   };
 }
 
+async function enforceExerciseSubmissionRateLimit(options: {
+  copy: (typeof EXERCISE_ACTION_COPY)[Language];
+  exerciseId: string;
+  scalabilityMetadata: ScalabilityMetadata;
+  userId: string;
+}): Promise<ExerciseActionState | null> {
+  if (!hasAvailableRateLimitProtection()) {
+    return {
+      success: false,
+      error: options.copy.unavailable,
+    };
+  }
+
+  try {
+    const exerciseRateLimit = await consumeRateLimit({
+      identifier: getUserRateLimitIdentifier(options.userId),
+      limit: 6,
+      namespace: `exercise:${options.exerciseId}`,
+      windowMs: 60 * 60 * 1000,
+    });
+
+    if (exerciseRateLimit.ok) {
+      return null;
+    }
+
+    options.scalabilityMetadata.rateLimited = true;
+    return {
+      success: false,
+      error: options.copy.rateLimited,
+    };
+  } catch (error) {
+    console.error("Exercise rate-limit check failed:", error);
+    return {
+      success: false,
+      error: options.copy.unavailable,
+    };
+  }
+}
+
 async function storeExerciseSubmission(
   context: ExerciseSubmissionContext,
 ): Promise<ExerciseActionState> {
@@ -432,26 +471,14 @@ async function storeExerciseSubmission(
   }
 
   const copy = EXERCISE_ACTION_COPY[context.exerciseLanguage];
-  if (!hasAvailableRateLimitProtection()) {
-    return {
-      success: false,
-      error: copy.unavailable,
-    };
-  }
-
-  const exerciseRateLimit = await consumeRateLimit({
-    identifier: getUserRateLimitIdentifier(context.user.id),
-    limit: 6,
-    namespace: `exercise:${context.exerciseDefinition.id}`,
-    windowMs: 60 * 60 * 1000,
+  const rateLimitError = await enforceExerciseSubmissionRateLimit({
+    copy,
+    exerciseId: context.exerciseDefinition.id,
+    scalabilityMetadata: context.scalabilityMetadata,
+    userId: context.user.id,
   });
-
-  if (!exerciseRateLimit.ok) {
-    context.scalabilityMetadata.rateLimited = true;
-    return {
-      success: false,
-      error: copy.rateLimited,
-    };
+  if (rateLimitError) {
+    return rateLimitError;
   }
 
   const submission: SubmissionInsert = {

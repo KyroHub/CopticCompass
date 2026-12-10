@@ -61,8 +61,10 @@ function createLoginFormData(
 async function loadAuthModule(options?: {
   hasEnv?: boolean;
   hasRateLimitProtection?: boolean;
+  rateLimitError?: unknown;
   rateLimitOk?: boolean;
   resetPasswordError?: unknown;
+  signInTransportError?: unknown;
   signInWithOAuthError?: unknown;
   signInWithOAuthUrl?: string | null;
   updateUserError?: unknown;
@@ -77,12 +79,14 @@ async function loadAuthModule(options?: {
 
   const revalidatePathMock = vi.fn();
   const redirectMock = createRedirectMock();
-  const consumeRateLimitMock = vi.fn().mockResolvedValue({
-    ok: options?.rateLimitOk ?? true,
-    remaining: 1,
-    resetAt: Date.now() + 60_000,
-    retryAfterMs: 60_000,
-  });
+  const consumeRateLimitMock = options?.rateLimitError
+    ? vi.fn().mockRejectedValue(options.rateLimitError)
+    : vi.fn().mockResolvedValue({
+        ok: options?.rateLimitOk ?? true,
+        remaining: 1,
+        resetAt: Date.now() + 60_000,
+        retryAfterMs: 60_000,
+      });
   const getClientRateLimitIdentifierMock = vi
     .fn()
     .mockResolvedValue("client-fingerprint");
@@ -97,9 +101,9 @@ async function loadAuthModule(options?: {
       : "/login",
   );
   const hasSupabaseRuntimeEnvMock = vi.fn(() => options?.hasEnv ?? true);
-  const signInWithPasswordMock = vi
-    .fn()
-    .mockResolvedValue({ error: options?.signInError ?? null });
+  const signInWithPasswordMock = options?.signInTransportError
+    ? vi.fn().mockRejectedValue(options.signInTransportError)
+    : vi.fn().mockResolvedValue({ error: options?.signInError ?? null });
   const signInWithOAuthMock = vi.fn().mockResolvedValue({
     data: {
       url: options?.signInWithOAuthUrl ?? "https://accounts.google.com/mock",
@@ -271,6 +275,69 @@ describe("auth actions", () => {
 
     expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith("/dictionary");
     expect(createClientMock).not.toHaveBeenCalled();
+  });
+
+  it("fails closed to auth-unavailable when the rate-limit backend throws a transport error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const {
+      createClientMock,
+      login,
+      resetPassword,
+      signInWithGoogle,
+      signup,
+      updatePasswordFromDashboard,
+    } = await loadAuthModule({
+      rateLimitError: new TypeError("fetch failed"),
+    });
+
+    await expect(
+      login(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      signup(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      resetPassword(createLoginFormData({ password: "password123" })),
+    ).rejects.toMatchObject({
+      destination: "/login?state=auth-unavailable&messageType=error",
+    });
+    await expect(
+      signInWithGoogle(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      updatePasswordFromDashboard(
+        createPasswordUpdateFormData({ locale: "nl" }),
+      ),
+    ).resolves.toEqual({
+      error: "Authenticatie is momenteel niet beschikbaar.",
+      success: false,
+    });
+    expect(createClientMock).not.toHaveBeenCalled();
+    errorSpy.mockRestore();
+  });
+
+  it("fails closed to auth-unavailable when Supabase sign-in throws a transport error", async () => {
+    const errorSpy = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { login } = await loadAuthModule({
+      signInTransportError: new TypeError("fetch failed"),
+    });
+
+    await expect(
+      login(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    errorSpy.mockRestore();
   });
 
   it("normalizes login credentials and redirects to a safe local path", async () => {

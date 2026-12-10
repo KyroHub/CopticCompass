@@ -172,15 +172,22 @@ async function enforceTtsRateLimit(): Promise<void> {
     throw new Error("TTS service is temporarily unavailable.");
   }
 
-  const identifier = await getClientRateLimitIdentifier();
-  const limitResult = await consumeRateLimit({
-    identifier,
-    limit: TTS_RATE_LIMIT,
-    namespace: "tts:premium",
-    windowMs: TTS_RATE_LIMIT_WINDOW_MS,
-  });
+  let limitResultOk = false;
+  try {
+    const identifier = await getClientRateLimitIdentifier();
+    const limitResult = await consumeRateLimit({
+      identifier,
+      limit: TTS_RATE_LIMIT,
+      namespace: "tts:premium",
+      windowMs: TTS_RATE_LIMIT_WINDOW_MS,
+    });
+    limitResultOk = limitResult.ok;
+  } catch (error) {
+    console.error("TTS rate-limit check failed:", error);
+    throw new Error("TTS service is temporarily unavailable.");
+  }
 
-  if (!limitResult.ok) {
+  if (!limitResultOk) {
     throw new Error("Too many audio synthesis requests. Please wait a moment.");
   }
 }
