@@ -4,7 +4,6 @@ const PRACTICE_ITEM_ID = "00000000-0000-4000-8000-000000000001";
 const REVIEW_ID = "00000000-0000-4000-8000-000000000002";
 
 type PracticeActionModuleContext = {
-  ensurePracticeItemForSource: typeof import("./practice").ensurePracticeItemForSource;
   ensureUserPracticeItemMock: ReturnType<typeof vi.fn>;
   getAuthenticatedServerContextMock: ReturnType<typeof vi.fn>;
   getDictionaryEntryByIdMock: ReturnType<typeof vi.fn>;
@@ -66,11 +65,13 @@ function createPracticeItemRow(overrides: Record<string, unknown> = {}) {
   };
 }
 
-function createEnsureFormData(
+function createCandidateReviewFormData(
   overrides?: Partial<
     Record<
       | "entryId"
+      | "expectedLastReviewedAt"
       | "language"
+      | "rating"
       | "selectedDialect"
       | "sourceId"
       | "sourceType"
@@ -82,8 +83,12 @@ function createEnsureFormData(
 ) {
   const formData = new FormData();
   formData.set("language", overrides?.language ?? "en");
+  formData.set("rating", overrides?.rating ?? "good");
   formData.set("entryId", overrides?.entryId ?? overrides?.sourceId ?? "10");
   formData.set("selectedDialect", overrides?.selectedDialect ?? "B");
+  if (overrides?.expectedLastReviewedAt) {
+    formData.set("expectedLastReviewedAt", overrides.expectedLastReviewedAt);
+  }
   if (overrides?.sourceId) {
     formData.set("sourceId", overrides.sourceId);
   }
@@ -232,13 +237,13 @@ describe("practice actions", () => {
 
   it("rejects entries that cannot produce practice items before auth", async () => {
     const {
-      ensurePracticeItemForSource,
       ensureUserPracticeItemMock,
       getAuthenticatedServerContextMock,
+      submitPracticeReview,
     } = await loadPracticeActionModule({ dictionaryEntry: null });
 
     await expect(
-      ensurePracticeItemForSource(null, createEnsureFormData()),
+      submitPracticeReview(null, createCandidateReviewFormData()),
     ).resolves.toEqual({
       success: false,
       error: "This material cannot be turned into practice.",
@@ -249,13 +254,13 @@ describe("practice actions", () => {
   });
 
   it("returns a localized storage error when Supabase is unavailable", async () => {
-    const { ensurePracticeItemForSource, getAuthenticatedServerContextMock } =
+    const { getAuthenticatedServerContextMock, submitPracticeReview } =
       await loadPracticeActionModule({ hasEnv: false });
 
     await expect(
-      ensurePracticeItemForSource(
+      submitPracticeReview(
         null,
-        createEnsureFormData({ language: "nl" }),
+        createCandidateReviewFormData({ language: "nl" }),
       ),
     ).resolves.toEqual({
       success: false,
@@ -265,12 +270,12 @@ describe("practice actions", () => {
     expect(getAuthenticatedServerContextMock).not.toHaveBeenCalled();
   });
 
-  it("requires auth before materializing a practice item", async () => {
-    const { ensurePracticeItemForSource, ensureUserPracticeItemMock } =
+  it("requires auth before materializing and reviewing a practice item", async () => {
+    const { ensureUserPracticeItemMock, submitPracticeReview } =
       await loadPracticeActionModule({ authContext: null });
 
     await expect(
-      ensurePracticeItemForSource(null, createEnsureFormData()),
+      submitPracticeReview(null, createCandidateReviewFormData()),
     ).resolves.toEqual({
       success: false,
       error: "Please sign in before saving practice progress.",
@@ -279,15 +284,22 @@ describe("practice actions", () => {
     expect(ensureUserPracticeItemMock).not.toHaveBeenCalled();
   });
 
-  it("materializes a practice item from a dictionary entry", async () => {
-    const { ensurePracticeItemForSource, ensureUserPracticeItemMock } =
-      await loadPracticeActionModule();
+  it("materializes and reviews a practice item from a dictionary entry in one roundtrip", async () => {
+    const {
+      ensureUserPracticeItemMock,
+      recordUserPracticeReviewMock,
+      submitPracticeReview,
+    } = await loadPracticeActionModule();
 
     await expect(
-      ensurePracticeItemForSource(null, createEnsureFormData()),
-    ).resolves.toEqual({
-      dueAt: "2026-05-26T10:00:00.000Z",
+      submitPracticeReview(
+        null,
+        createCandidateReviewFormData({ expectedLastReviewedAt: "__none__" }),
+      ),
+    ).resolves.toMatchObject({
+      dueAt: "2026-05-26T10:15:00.000Z",
       practiceItemId: PRACTICE_ITEM_ID,
+      reviewId: REVIEW_ID,
       success: true,
     });
 
@@ -301,16 +313,23 @@ describe("practice actions", () => {
         template: "coptic_to_meaning",
       }),
     );
+    expect(recordUserPracticeReviewMock).toHaveBeenCalledWith(
+      {},
+      "user-123",
+      expect.objectContaining({ id: PRACTICE_ITEM_ID }),
+      "good",
+      { expectedLastReviewedAt: null },
+    );
   });
 
-  it("materializes the requested advanced card template", async () => {
-    const { ensurePracticeItemForSource, ensureUserPracticeItemMock } =
+  it("materializes and reviews the requested advanced card template", async () => {
+    const { ensureUserPracticeItemMock, submitPracticeReview } =
       await loadPracticeActionModule();
 
     await expect(
-      ensurePracticeItemForSource(
+      submitPracticeReview(
         null,
-        createEnsureFormData({ template: "meaning_to_coptic" }),
+        createCandidateReviewFormData({ template: "meaning_to_coptic" }),
       ),
     ).resolves.toMatchObject({
       practiceItemId: PRACTICE_ITEM_ID,
@@ -328,22 +347,22 @@ describe("practice actions", () => {
     );
   });
 
-  it("materializes a practice item from a grammar seed", async () => {
-    const { ensurePracticeItemForSource, ensureUserPracticeItemMock } =
+  it("materializes and reviews a practice item from a grammar seed", async () => {
+    const { ensureUserPracticeItemMock, submitPracticeReview } =
       await loadPracticeActionModule();
 
     await expect(
-      ensurePracticeItemForSource(
+      submitPracticeReview(
         null,
-        createEnsureFormData({
+        createCandidateReviewFormData({
           sourceId: "grammar.flashcard.lesson01.nominal-sentence.they-are-men",
           sourceType: "grammar",
           template: "grammar_translation_to_coptic",
           variantKey: "default",
         }),
       ),
-    ).resolves.toEqual({
-      dueAt: "2026-05-26T10:00:00.000Z",
+    ).resolves.toMatchObject({
+      dueAt: "2026-05-26T10:15:00.000Z",
       practiceItemId: PRACTICE_ITEM_ID,
       success: true,
     });
@@ -379,7 +398,7 @@ describe("practice actions", () => {
     expect(getUserPracticeItemByIdMock).not.toHaveBeenCalled();
   });
 
-  it("records a practice review for the authenticated user", async () => {
+  it("records a practice review for an existing stored practiceItemId", async () => {
     const {
       getUserPracticeItemByIdMock,
       recordUserPracticeReviewMock,
@@ -428,5 +447,25 @@ describe("practice actions", () => {
     });
 
     expect(recordUserPracticeReviewMock).not.toHaveBeenCalled();
+  });
+
+  it("returns the materialized practiceItemId when review persistence fails so retries skip re-materializing", async () => {
+    const { submitPracticeReview } = await loadPracticeActionModule({
+      reviewResult: {
+        data: null,
+        error: { message: "Transient write error" },
+      },
+    });
+
+    await expect(
+      submitPracticeReview(
+        null,
+        createCandidateReviewFormData({ rating: "hard" }),
+      ),
+    ).resolves.toEqual({
+      error: "Could not save this practice review right now.",
+      practiceItemId: PRACTICE_ITEM_ID,
+      success: false,
+    });
   });
 });

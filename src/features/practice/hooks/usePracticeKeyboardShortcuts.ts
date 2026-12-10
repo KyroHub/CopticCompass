@@ -9,6 +9,7 @@ type UsePracticeKeyboardShortcutsOptions = {
   currentItem: AppFlashcardDeckItem | null | undefined;
   isDeckPickerOpen: boolean;
   isRevealed: boolean;
+  isSubmittingReview?: boolean;
   onCheckTypedAnswer: () => void;
   onPlayCurrentAudio: () => void;
   onReveal: () => void;
@@ -20,6 +21,7 @@ export function usePracticeKeyboardShortcuts({
   currentItem,
   isDeckPickerOpen,
   isRevealed,
+  isSubmittingReview = false,
   onCheckTypedAnswer,
   onPlayCurrentAudio,
   onReveal,
@@ -28,6 +30,10 @@ export function usePracticeKeyboardShortcuts({
 }: UsePracticeKeyboardShortcutsOptions) {
   useEffect(() => {
     function handleKeyDown(event: KeyboardEvent) {
+      if (event.repeat || isSubmittingReview) {
+        return;
+      }
+
       const activeEl = document.activeElement;
       const isTyping =
         activeEl &&
@@ -94,6 +100,7 @@ export function usePracticeKeyboardShortcuts({
     currentItem,
     isDeckPickerOpen,
     isRevealed,
+    isSubmittingReview,
     onCheckTypedAnswer,
     onPlayCurrentAudio,
     onReveal,

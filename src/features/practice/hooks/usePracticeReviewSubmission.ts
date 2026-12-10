@@ -1,124 +1,167 @@
 "use client";
 
-import { useCallback, useState, useTransition } from "react";
+import { useCallback, useTransition } from "react";
 
-import {
-  ensurePracticeItemForSource,
-  submitPracticeReview,
-} from "@/actions/practice";
+import { submitPracticeReview } from "@/actions/practice";
+import type {
+  CompletePracticeCardReviewOptions,
+  FailPracticeCardReviewOptions,
+  StartedPracticeCardReview,
+} from "@/features/practice/hooks/usePracticeSession";
 import { isDictionaryFlashcardCandidate } from "@/features/practice/lib/practicePageHelpers";
-import type { AppFlashcardDeckItem } from "@/features/practice/lib/practiceSessionTypes";
+import type { CompletedPracticeCatalogReview } from "@/features/practice/lib/practiceSessionReducer";
 import type { FlashcardReviewRating } from "@/features/practice/types";
 import type { Language } from "@/types/i18n";
 
-type SavedPracticeReview = {
-  cardId: string;
-  dueAt: string | null;
-  rating: FlashcardReviewRating;
-};
-
 type UsePracticeReviewSubmissionOptions = {
-  currentItem: AppFlashcardDeckItem | null | undefined;
+  beginCardReview: (
+    rating: FlashcardReviewRating,
+  ) => StartedPracticeCardReview | null;
   isPersistenceEnabled: boolean;
+  isSubmittingReview: boolean;
   language: Language;
-  onReviewSaved: (review: SavedPracticeReview) => void;
+  onCardFlashcardMaterialized: (
+    candidateId: string,
+    flashcardId: string,
+  ) => void;
+  onCatalogReviewCompleted: (review: CompletedPracticeCatalogReview) => void;
+  onReviewCompleted: (review: CompletePracticeCardReviewOptions) => void;
+  onReviewFailed: (failure: FailPracticeCardReviewOptions) => void;
   reviewFailedMessage: string;
 };
 
 export function usePracticeReviewSubmission({
-  currentItem,
+  beginCardReview,
   isPersistenceEnabled,
+  isSubmittingReview,
   language,
-  onReviewSaved,
+  onCardFlashcardMaterialized,
+  onCatalogReviewCompleted,
+  onReviewCompleted,
+  onReviewFailed,
   reviewFailedMessage,
 }: UsePracticeReviewSubmissionOptions) {
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [isPending, startTransition] = useTransition();
+  const [isTransitionPending, startTransition] = useTransition();
 
   const reviewCurrentCard = useCallback(
     (rating: FlashcardReviewRating) => {
-      if (!currentItem || isPending) {
+      const started = beginCardReview(rating);
+      if (!started) {
         return;
       }
 
-      setErrorMessage(null);
+      const { item, sessionEpoch } = started;
 
       if (!isPersistenceEnabled) {
-        onReviewSaved({
-          cardId: currentItem.candidate.id,
+        const reviewedAt = new Date().toISOString();
+        onCatalogReviewCompleted({
+          candidateId: item.candidate.id,
+          dueAt: null,
+          flashcardId: item.flashcardId,
+          rating,
+          reviewedAt,
+        });
+        onReviewCompleted({
+          candidateId: item.candidate.id,
+          cardId: item.candidate.id,
           dueAt: null,
           rating,
+          reviewedAt,
+          sessionEpoch,
         });
         return;
       }
 
       startTransition(async () => {
-        let practiceItemId = currentItem.flashcardId;
+        const reviewFormData = new FormData();
+        reviewFormData.set("language", language);
+        reviewFormData.set("rating", rating);
+        reviewFormData.set(
+          "expectedLastReviewedAt",
+          item.lastReviewedAt ?? "__none__",
+        );
 
-        if (!practiceItemId) {
-          const ensureFormData = new FormData();
-          ensureFormData.set("language", language);
-          ensureFormData.set("sourceType", currentItem.candidate.sourceType);
-          ensureFormData.set("sourceId", currentItem.candidate.sourceId);
-          ensureFormData.set("variantKey", currentItem.candidate.variantKey);
-          ensureFormData.set("template", currentItem.candidate.template);
+        if (item.flashcardId) {
+          reviewFormData.set("practiceItemId", item.flashcardId);
+        } else {
+          reviewFormData.set("sourceType", item.candidate.sourceType);
+          reviewFormData.set("sourceId", item.candidate.sourceId);
+          reviewFormData.set("variantKey", item.candidate.variantKey);
+          reviewFormData.set("template", item.candidate.template);
 
-          if (isDictionaryFlashcardCandidate(currentItem.candidate)) {
-            ensureFormData.set(
-              "entryId",
-              String(currentItem.candidate.entryId),
-            );
-            ensureFormData.set(
+          if (isDictionaryFlashcardCandidate(item.candidate)) {
+            reviewFormData.set("entryId", String(item.candidate.entryId));
+            reviewFormData.set(
               "selectedDialect",
-              currentItem.candidate.selectedDialect,
+              item.candidate.selectedDialect,
             );
           }
+        }
 
-          const ensureResult = await ensurePracticeItemForSource(
-            null,
-            ensureFormData,
-          );
+        try {
+          const reviewResult = await submitPracticeReview(null, reviewFormData);
 
-          if (!ensureResult?.success || !ensureResult.practiceItemId) {
-            setErrorMessage(ensureResult?.error ?? reviewFailedMessage);
+          if (!reviewResult?.success) {
+            if (reviewResult?.practiceItemId) {
+              onCardFlashcardMaterialized(
+                item.candidate.id,
+                reviewResult.practiceItemId,
+              );
+            }
+            onReviewFailed({
+              candidateId: item.candidate.id,
+              errorMessage: reviewResult?.error ?? reviewFailedMessage,
+              sessionEpoch,
+            });
             return;
           }
 
-          practiceItemId = ensureResult.practiceItemId;
+          const persistedId =
+            reviewResult.practiceItemId ??
+            item.flashcardId ??
+            item.candidate.id;
+          const reviewedAt =
+            reviewResult.reviewedAt ?? new Date().toISOString();
+          const dueAt = reviewResult.dueAt ?? null;
+
+          onCatalogReviewCompleted({
+            candidateId: item.candidate.id,
+            dueAt,
+            flashcardId: reviewResult.practiceItemId ?? item.flashcardId,
+            rating,
+            reviewedAt,
+          });
+          onReviewCompleted({
+            candidateId: item.candidate.id,
+            cardId: persistedId,
+            dueAt,
+            rating,
+            reviewedAt,
+            sessionEpoch,
+          });
+        } catch {
+          onReviewFailed({
+            candidateId: item.candidate.id,
+            errorMessage: reviewFailedMessage,
+            sessionEpoch,
+          });
         }
-
-        const reviewFormData = new FormData();
-        reviewFormData.set("language", language);
-        reviewFormData.set("practiceItemId", practiceItemId);
-        reviewFormData.set("rating", rating);
-
-        const reviewResult = await submitPracticeReview(null, reviewFormData);
-
-        if (!reviewResult?.success) {
-          setErrorMessage(reviewResult?.error ?? reviewFailedMessage);
-          return;
-        }
-
-        onReviewSaved({
-          cardId: practiceItemId,
-          dueAt: reviewResult.dueAt ?? null,
-          rating,
-        });
       });
     },
     [
-      currentItem,
-      isPending,
+      beginCardReview,
       isPersistenceEnabled,
       language,
-      onReviewSaved,
+      onCardFlashcardMaterialized,
+      onCatalogReviewCompleted,
+      onReviewCompleted,
+      onReviewFailed,
       reviewFailedMessage,
     ],
   );
 
   return {
-    errorMessage,
-    isPending,
+    isPending: isSubmittingReview || isTransitionPending,
     reviewCurrentCard,
   };
 }

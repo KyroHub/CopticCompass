@@ -20,6 +20,7 @@ import {
   ensureUserPracticeItem,
   getUserPracticeItemById,
   recordUserPracticeReview,
+  type FlashcardRow,
 } from "@/features/practice/lib/server/persistence";
 import type { FlashcardReviewRating } from "@/features/practice/types";
 import type { Language } from "@/lib/i18n";
@@ -27,6 +28,7 @@ import { revalidateDashboardPaths } from "@/lib/server/revalidation";
 import { getAuthenticatedServerContext } from "@/lib/supabase/auth";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
+import type { AppSupabaseClient } from "@/lib/supabase/queryTypes";
 import {
   getFormLanguage,
   getFormString,
@@ -105,6 +107,7 @@ function getPracticeActionFailureState(options: {
   error: { code?: string | null; message: string } | null;
   language: Language;
   metadata: Record<string, string>;
+  practiceItemId?: string;
 }) {
   const copy = PRACTICE_ACTION_COPY[options.language];
   console.error("Practice action failed", {
@@ -120,6 +123,9 @@ function getPracticeActionFailureState(options: {
   }
 
   return {
+    ...(options.practiceItemId
+      ? { practiceItemId: options.practiceItemId }
+      : {}),
     success: false,
     error: errorMessage,
   } satisfies NonNullable<PracticeActionState>;
@@ -196,11 +202,34 @@ function parsePracticeEnsureSubmission(
   };
 }
 
+type ParsedPracticeReviewTarget =
+  | { kind: "id"; practiceItemId: string }
+  | {
+      candidate: FlashcardCandidate;
+      kind: "candidate";
+      sourceId: string;
+      sourceType: string;
+    };
+
 type ParsedPracticeReviewSubmission = {
-  practiceItemId: string;
+  expectedLastReviewedAt?: string | null;
   language: Language;
   rating: FlashcardReviewRating;
+  target: ParsedPracticeReviewTarget;
 };
+
+function parseExpectedLastReviewedAt(
+  formData: FormData,
+): string | null | undefined {
+  const raw = normalizeWhitespace(
+    getFormString(formData, "expectedLastReviewedAt"),
+  );
+  if (!raw) {
+    return undefined;
+  }
+
+  return raw === "__none__" ? null : raw;
+}
 
 function parsePracticeReviewSubmission(
   formData: FormData,
@@ -211,7 +240,7 @@ function parsePracticeReviewSubmission(
   );
   const rating = normalizeWhitespace(getFormString(formData, "rating"));
 
-  if (!isUuid(practiceItemId) || !isFlashcardReviewRating(rating)) {
+  if (!isFlashcardReviewRating(rating)) {
     return {
       error: {
         success: false,
@@ -220,68 +249,130 @@ function parsePracticeReviewSubmission(
     };
   }
 
+  const expectedLastReviewedAt = parseExpectedLastReviewedAt(formData);
+
+  if (practiceItemId) {
+    if (!isUuid(practiceItemId)) {
+      return {
+        error: {
+          success: false,
+          error: PRACTICE_ACTION_COPY[language].invalidReview,
+        },
+      };
+    }
+
+    return {
+      values: {
+        expectedLastReviewedAt,
+        language,
+        rating,
+        target: { kind: "id", practiceItemId },
+      },
+    };
+  }
+
+  const hasSourceFields = Boolean(
+    normalizeWhitespace(getFormString(formData, "sourceId")) ||
+    normalizeWhitespace(getFormString(formData, "entryId")),
+  );
+  if (!hasSourceFields) {
+    return {
+      error: {
+        success: false,
+        error: PRACTICE_ACTION_COPY[language].invalidReview,
+      },
+    };
+  }
+
+  const ensureParse = parsePracticeEnsureSubmission(formData);
+  if ("error" in ensureParse) {
+    return ensureParse;
+  }
+
   return {
     values: {
-      practiceItemId,
+      expectedLastReviewedAt,
       language,
       rating,
+      target: {
+        candidate: ensureParse.values.candidate,
+        kind: "candidate",
+        sourceId: ensureParse.values.sourceId,
+        sourceType: ensureParse.values.sourceType,
+      },
     },
   };
 }
 
-/**
- * Materializes an authenticated user's scheduler row for one source-derived
- * practice item. Existing rows are returned without resetting progress.
- */
-export async function ensurePracticeItemForSource(
-  _prevState: PracticeActionState,
-  formData: FormData,
-): Promise<PracticeActionState> {
-  const parseResult = parsePracticeEnsureSubmission(formData);
-  if ("error" in parseResult) {
-    return parseResult.error;
+async function resolvePracticeItemForReview(options: {
+  language: Language;
+  supabase: AppSupabaseClient;
+  target: ParsedPracticeReviewTarget;
+  userId: string;
+}): Promise<
+  | { errorState: NonNullable<PracticeActionState> }
+  | { practiceItem: FlashcardRow }
+> {
+  if (options.target.kind === "id") {
+    const result = await getUserPracticeItemById(
+      options.supabase,
+      options.userId,
+      options.target.practiceItemId,
+    );
+
+    if (result.error) {
+      return {
+        errorState: getPracticeActionFailureState({
+          action: "review",
+          error: result.error,
+          language: options.language,
+          metadata: {
+            practiceItemId: options.target.practiceItemId,
+            userId: options.userId,
+          },
+        }),
+      };
+    }
+
+    if (!result.data) {
+      return {
+        errorState: {
+          success: false,
+          error: PRACTICE_ACTION_COPY[options.language].notFound,
+        } satisfies NonNullable<PracticeActionState>,
+      };
+    }
+
+    return { practiceItem: result.data };
   }
 
-  const { candidate, language, sourceId, sourceType } = parseResult.values;
-
-  if (!hasSupabaseRuntimeEnv()) {
-    return getPracticeStorageUnavailableState(language);
-  }
-
-  const authContext = await getAuthenticatedServerContext();
-  if (!authContext) {
-    return getPracticeAuthRequiredState(language);
-  }
-
-  const result = await ensureUserPracticeItem(
-    authContext.supabase,
-    authContext.user.id,
-    candidate,
+  const ensureResult = await ensureUserPracticeItem(
+    options.supabase,
+    options.userId,
+    options.target.candidate,
   );
-
-  if (result.error || !result.data) {
-    return getPracticeActionFailureState({
-      action: "ensure",
-      error: result.error,
-      language,
-      metadata: {
-        sourceId,
-        sourceType,
-        userId: authContext.user.id,
-      },
-    });
+  if (ensureResult.error || !ensureResult.data) {
+    return {
+      errorState: getPracticeActionFailureState({
+        action: "ensure",
+        error: ensureResult.error,
+        language: options.language,
+        metadata: {
+          sourceId: options.target.sourceId,
+          sourceType: options.target.sourceType,
+          userId: options.userId,
+        },
+      }),
+    };
   }
 
-  return {
-    dueAt: result.data.due_at,
-    practiceItemId: result.data.id,
-    success: true,
-  };
+  return { practiceItem: ensureResult.data };
 }
 
 /**
- * Records one authenticated practice review and advances the stored FSRS
- * scheduler state.
+ * Records one authenticated practice review—materializing a new source-derived
+ * scheduler row first when `practiceItemId` is not yet persisted—and advances
+ * the stored FSRS scheduler state.
  */
 export async function submitPracticeReview(
   _prevState: PracticeActionState,
@@ -292,7 +383,8 @@ export async function submitPracticeReview(
     return parseResult.error;
   }
 
-  const { practiceItemId, language, rating } = parseResult.values;
+  const { expectedLastReviewedAt, language, rating, target } =
+    parseResult.values;
 
   if (!hasSupabaseRuntimeEnv()) {
     return getPracticeStorageUnavailableState(language);
@@ -303,37 +395,32 @@ export async function submitPracticeReview(
     return getPracticeAuthRequiredState(language);
   }
 
-  const practiceItemResult = await getUserPracticeItemById(
-    authContext.supabase,
-    authContext.user.id,
-    practiceItemId,
-  );
-
-  if (practiceItemResult.error) {
-    return getPracticeActionFailureState({
-      action: "review",
-      error: practiceItemResult.error,
-      language,
-      metadata: {
-        practiceItemId,
-        userId: authContext.user.id,
-      },
-    });
+  const resolvedItem = await resolvePracticeItemForReview({
+    language,
+    supabase: authContext.supabase,
+    target,
+    userId: authContext.user.id,
+  });
+  if ("errorState" in resolvedItem) {
+    return resolvedItem.errorState;
   }
 
-  if (!practiceItemResult.data) {
-    return {
-      success: false,
-      error: PRACTICE_ACTION_COPY[language].notFound,
-    };
-  }
-
-  const reviewResult = await recordUserPracticeReview(
-    authContext.supabase,
-    authContext.user.id,
-    practiceItemResult.data,
-    rating,
-  );
+  const { practiceItem } = resolvedItem;
+  const reviewResult =
+    expectedLastReviewedAt !== undefined
+      ? await recordUserPracticeReview(
+          authContext.supabase,
+          authContext.user.id,
+          practiceItem,
+          rating,
+          { expectedLastReviewedAt },
+        )
+      : await recordUserPracticeReview(
+          authContext.supabase,
+          authContext.user.id,
+          practiceItem,
+          rating,
+        );
 
   if (reviewResult.error || !reviewResult.data) {
     return getPracticeActionFailureState({
@@ -341,9 +428,10 @@ export async function submitPracticeReview(
       error: reviewResult.error,
       language,
       metadata: {
-        practiceItemId,
+        practiceItemId: practiceItem.id,
         userId: authContext.user.id,
       },
+      practiceItemId: practiceItem.id,
     });
   }
 

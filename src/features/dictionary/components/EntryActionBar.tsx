@@ -6,9 +6,8 @@ import { useCallback, useState, type ComponentType } from "react";
 import { AuthGatedActionButton } from "@/components/AuthGatedActionButton";
 import { buttonClassName, iconButtonClassName } from "@/components/Button";
 import { useLanguage } from "@/components/LanguageProvider";
+import type { EntryActionIntent } from "@/features/dictionary/lib/entryActionBar";
 import type { LexicalEntry } from "@/features/dictionary/types";
-
-type EntryActionIntent = "favorite" | "report" | "share";
 
 type EntryActionBarProps = {
   compact?: boolean;

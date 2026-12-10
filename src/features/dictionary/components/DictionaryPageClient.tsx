@@ -27,6 +27,7 @@ function DictionaryPageBody({ searchPath }: DictionaryPageBodyProps) {
   const { language, t } = useLanguage();
   const [resultMode, setResultMode] = useDictionaryResultMode();
   const {
+    clearFilters,
     dictionaryLength,
     exactMatch,
     fetchError,
@@ -122,15 +123,7 @@ function DictionaryPageBody({ searchPath }: DictionaryPageBodyProps) {
           isKeyboardOpen={isKeyboardOpen}
           onAppend={handleKeyboardAppend}
           onBackspace={handleKeyboardBackspace}
-          onClearFilters={() => {
-            setSelectedDialect("ALL");
-            setSelectedPartOfSpeech("ALL");
-            setSelectedEtymology("ALL");
-            setExactMatch(false);
-            setHasGreek(false);
-            setHasInflections(false);
-            setHasRelatedEntries(false);
-          }}
+          onClearFilters={clearFilters}
           onQueryChange={setQuery}
           onSelectionChange={handleSelectionChange}
           onToggleKeyboard={() => setKeyboardOpen(!isKeyboardOpen)}

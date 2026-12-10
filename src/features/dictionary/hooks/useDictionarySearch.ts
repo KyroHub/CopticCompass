@@ -4,17 +4,13 @@ import {
   useCallback,
   useDeferredValue,
   useEffect,
+  useReducer,
   useRef,
   useState,
 } from "react";
 
 import {
-  DEFAULT_DICTIONARY_DIALECT_FILTER,
-  DEFAULT_DICTIONARY_ETYMOLOGY_FILTER,
-  DEFAULT_PART_OF_SPEECH_FILTER,
   isDialectFilter,
-  isDictionaryEtymologyFilter,
-  isDictionaryPartOfSpeechFilter,
   type DialectFilter,
   type DictionaryEtymologyFilter,
   type DictionaryPartOfSpeechFilter,
@@ -25,6 +21,14 @@ import {
   reduceCopticInputComposition,
   type CopticInputCompositionEvent,
 } from "@/features/dictionary/lib/copticInputComposition";
+import {
+  appendUniqueDictionaryEntries,
+  createInitialDictionarySearchFilterState,
+  parseDictionaryUrlSearchParams,
+  reduceDictionarySearchFilterState,
+  serializeDictionaryUrlSearchParams,
+  shouldLoadDictionaryProfileDialect,
+} from "@/features/dictionary/lib/dictionarySearchState";
 import {
   DEFAULT_DICTIONARY_SEARCH_PAGE_SIZE,
   type DictionarySearchPage,
@@ -117,16 +121,21 @@ function buildDictionarySearchUrl(
 
 /**
  * Loads dictionary search results page by page, applies saved user dialect
- * preferences, and exposes the state used by the interactive dictionary UI.
+ * preferences without clobbering URL deep links or active user searches, and
+ * exposes the state used by the interactive dictionary UI.
  */
 export function useDictionarySearch({
   searchPath,
 }: UseDictionarySearchOptions) {
+  const [filterState, dispatchFilter] = useReducer(
+    reduceDictionarySearchFilterState,
+    undefined,
+    createInitialDictionarySearchFilterState,
+  );
   const [dictionaryLength, setDictionaryLength] = useState(0);
   const [filteredResults, setFilteredResults] = useState<
     DictionaryClientEntry[]
   >([]);
-  const [query, setQueryState] = useState("");
   const [loading, setLoading] = useState(true);
   const [loadingMore, setLoadingMore] = useState(false);
   const [hasMoreResults, setHasMoreResults] = useState(false);
@@ -134,96 +143,55 @@ export function useDictionarySearch({
   const searchInputRef = useRef<HTMLInputElement>(null);
   const compositionRef = useRef(createInitialCopticInputCompositionState());
   const pendingVirtualCursorRef = useRef<number | null>(null);
-  const [selectedPartOfSpeech, setSelectedPartOfSpeech] =
-    useState<DictionaryPartOfSpeechFilter>(DEFAULT_PART_OF_SPEECH_FILTER);
-  const [selectedDialect, setSelectedDialectState] = useState<DialectFilter>(
-    DEFAULT_DICTIONARY_DIALECT_FILTER,
-  );
-  const [selectedEtymology, setSelectedEtymology] =
-    useState<DictionaryEtymologyFilter>(DEFAULT_DICTIONARY_ETYMOLOGY_FILTER);
-  const [exactMatch, setExactMatch] = useState<boolean>(false);
-  const [hasGreek, setHasGreek] = useState(false);
-  const [hasInflections, setHasInflections] = useState(false);
-  const [hasRelatedEntries, setHasRelatedEntries] = useState(false);
   const [preferenceUserId, setPreferenceUserId] = useState<string | null>(null);
+  const lastLoadedPreferenceUserIdRef = useRef<string | null>(null);
   const [totalMatches, setTotalMatches] = useState(0);
-  const [initialSearchStateReady, setInitialSearchStateReady] = useState(false);
   const [fetchError, setFetchError] =
     useState<DictionarySearchFetchError>(null);
   const [retryNonce, setRetryNonce] = useState(0);
+
+  const {
+    exactMatch,
+    hasGreek,
+    hasInflections,
+    hasRelatedEntries,
+    hydrated: initialSearchStateReady,
+    query,
+    selectedDialect,
+    selectedEtymology,
+    selectedPartOfSpeech,
+  } = filterState;
+
   const deferredQuery = useDeferredValue(query);
   const activeSearchKeyRef = useRef("");
-  const hasDeepLinkedSearchStateRef = useRef(false);
+  const inFlightLoadMoreKeyRef = useRef<string | null>(null);
+  const loadMoreAbortRef = useRef<AbortController | null>(null);
+
+  const hydrateFromLocationSearch = useCallback((search: string) => {
+    const parsed = parseDictionaryUrlSearchParams(search);
+    compositionRef.current = reduceCopticInputComposition(
+      compositionRef.current,
+      { text: parsed.query, type: "HYDRATED" },
+    );
+    dispatchFilter({ search, type: "URL_HYDRATED" });
+  }, []);
 
   useEffect(() => {
-    /**
-     * Deep-linked searches hydrate from URL params so shared dictionary URLs
-     * open with the intended query, filters, and match behavior already applied.
-     */
-    const searchParams =
-      typeof window === "undefined"
-        ? new URLSearchParams()
-        : new URLSearchParams(window.location.search);
-    const initialQuery = searchParams.get("q")?.trim() ?? "";
-    const initialDialect = searchParams.get("dialect");
-    const initialEtymology = searchParams.get("etymology");
-    const initialPartOfSpeech = searchParams.get("partOfSpeech");
-    const initialExactMatch = searchParams.get("exact") === "true";
-    const initialHasGreek = searchParams.get("hasGreek") === "true";
-    const initialHasInflections = searchParams.get("hasInflections") === "true";
-    const initialHasRelatedEntries =
-      searchParams.get("hasRelatedEntries") === "true";
-    const validatedInitialDialect =
-      initialDialect && isDialectFilter(initialDialect) ? initialDialect : null;
-    const validatedInitialEtymology =
-      initialEtymology && isDictionaryEtymologyFilter(initialEtymology)
-        ? initialEtymology
-        : null;
-    const validatedInitialPartOfSpeech =
-      initialPartOfSpeech && isDictionaryPartOfSpeechFilter(initialPartOfSpeech)
-        ? initialPartOfSpeech
-        : null;
-    const hasInitialSearchState =
-      initialQuery.length > 0 ||
-      validatedInitialDialect !== null ||
-      validatedInitialEtymology !== null ||
-      validatedInitialPartOfSpeech !== null ||
-      initialExactMatch ||
-      initialHasGreek ||
-      initialHasInflections ||
-      initialHasRelatedEntries;
-
-    hasDeepLinkedSearchStateRef.current = hasInitialSearchState;
-
-    if (hasInitialSearchState) {
-      compositionRef.current = reduceCopticInputComposition(
-        compositionRef.current,
-        { type: "HYDRATED", text: initialQuery },
-      );
-      queueMicrotask(() => {
-        setQueryState(initialQuery);
-        if (validatedInitialDialect) {
-          setSelectedDialectState(validatedInitialDialect);
-        } else if (initialQuery.length > 0) {
-          setSelectedDialectState("ALL");
-        }
-        if (validatedInitialPartOfSpeech) {
-          setSelectedPartOfSpeech(validatedInitialPartOfSpeech);
-        }
-        if (validatedInitialEtymology) {
-          setSelectedEtymology(validatedInitialEtymology);
-        }
-        setExactMatch(initialExactMatch);
-        setHasGreek(initialHasGreek);
-        setHasInflections(initialHasInflections);
-        setHasRelatedEntries(initialHasRelatedEntries);
-      });
+    if (typeof window === "undefined") {
+      return;
     }
 
-    queueMicrotask(() => {
-      setInitialSearchStateReady(true);
-    });
-  }, []);
+    hydrateFromLocationSearch(window.location.search);
+
+    function handlePopState() {
+      hydrateFromLocationSearch(window.location.search);
+    }
+
+    window.addEventListener("popstate", handlePopState);
+    return () => {
+      window.removeEventListener("popstate", handlePopState);
+    };
+  }, [hydrateFromLocationSearch]);
 
   useEffect(() => {
     const supabaseClient = createClient();
@@ -239,13 +207,22 @@ export function useDictionarySearch({
         return;
       }
 
-      queueMicrotask(() => {
-        setPreferenceUserId(nextUserId);
-      });
+      setPreferenceUserId(nextUserId);
 
-      if (!nextUserId || hasDeepLinkedSearchStateRef.current) {
+      if (!nextUserId) {
+        lastLoadedPreferenceUserIdRef.current = null;
         return;
       }
+
+      if (
+        !shouldLoadDictionaryProfileDialect(
+          lastLoadedPreferenceUserIdRef.current,
+          nextUserId,
+        )
+      ) {
+        return;
+      }
+      lastLoadedPreferenceUserIdRef.current = nextUserId;
 
       const { data, error } = await supabase
         .from("profiles")
@@ -257,12 +234,13 @@ export function useDictionarySearch({
         return;
       }
 
-      const preferredDialect = data?.preferred_dictionary_dialect;
-      if (preferredDialect && isDialectFilter(preferredDialect)) {
-        queueMicrotask(() => {
-          setSelectedDialectState(preferredDialect);
-        });
-      }
+      const rawDialect = data?.preferred_dictionary_dialect;
+      const preferredDialect =
+        rawDialect && isDialectFilter(rawDialect) ? rawDialect : null;
+      dispatchFilter({
+        preferredDialect,
+        type: "PROFILE_DIALECT_LOADED",
+      });
     }
 
     void loadBrowserUser(supabase)
@@ -305,13 +283,16 @@ export function useDictionarySearch({
           selectionEnd === undefined
           ? { type: "CLEARED" }
           : {
-              type: "DOM_INPUT_CHANGED",
-              text: nextQuery,
-              selectionStart,
               selectionEnd,
+              selectionStart,
+              text: nextQuery,
+              type: "DOM_INPUT_CHANGED",
             },
       );
-      setQueryState(nextComposition.text);
+      dispatchFilter({
+        query: nextComposition.text,
+        type: "QUERY_CHANGED",
+      });
     },
     [applyCompositionEvent],
   );
@@ -323,9 +304,9 @@ export function useDictionarySearch({
       }
 
       applyCompositionEvent({
-        type: "DOM_SELECTION_CHANGED",
-        selectionStart: start,
         selectionEnd: end,
+        selectionStart: start,
+        type: "DOM_SELECTION_CHANGED",
       });
     },
     [applyCompositionEvent],
@@ -359,61 +340,19 @@ export function useDictionarySearch({
       return;
     }
 
-    const params = new URLSearchParams(window.location.search);
-    const trimmedQuery = deferredQuery.trim();
-
-    if (trimmedQuery.length > 0) {
-      params.set("q", trimmedQuery);
-    } else {
-      params.delete("q");
-    }
-
-    if (
-      selectedDialect !== DEFAULT_DICTIONARY_DIALECT_FILTER ||
-      trimmedQuery.length > 0
-    ) {
-      params.set("dialect", selectedDialect);
-    } else {
-      params.delete("dialect");
-    }
-
-    if (selectedPartOfSpeech !== DEFAULT_PART_OF_SPEECH_FILTER) {
-      params.set("partOfSpeech", selectedPartOfSpeech);
-    } else {
-      params.delete("partOfSpeech");
-    }
-
-    if (selectedEtymology !== DEFAULT_DICTIONARY_ETYMOLOGY_FILTER) {
-      params.set("etymology", selectedEtymology);
-    } else {
-      params.delete("etymology");
-    }
-
-    if (exactMatch) {
-      params.set("exact", "true");
-    } else {
-      params.delete("exact");
-    }
-
-    if (hasGreek) {
-      params.set("hasGreek", "true");
-    } else {
-      params.delete("hasGreek");
-    }
-
-    if (hasInflections) {
-      params.set("hasInflections", "true");
-    } else {
-      params.delete("hasInflections");
-    }
-
-    if (hasRelatedEntries) {
-      params.set("hasRelatedEntries", "true");
-    } else {
-      params.delete("hasRelatedEntries");
-    }
-
-    const nextSearch = params.toString();
+    const nextSearch = serializeDictionaryUrlSearchParams(
+      window.location.search,
+      {
+        exactMatch,
+        hasGreek,
+        hasInflections,
+        hasRelatedEntries,
+        query: deferredQuery,
+        selectedDialect,
+        selectedEtymology,
+        selectedPartOfSpeech,
+      },
+    );
     const nextUrl = `${window.location.pathname}${nextSearch ? `?${nextSearch}` : ""}${window.location.hash}`;
     const currentUrl = `${window.location.pathname}${window.location.search}${window.location.hash}`;
 
@@ -436,6 +375,10 @@ export function useDictionarySearch({
     if (!initialSearchStateReady) {
       return;
     }
+
+    loadMoreAbortRef.current?.abort();
+    loadMoreAbortRef.current = null;
+    inFlightLoadMoreKeyRef.current = null;
 
     const controller = new AbortController();
     const requestKey = resultsKey;
@@ -518,6 +461,9 @@ export function useDictionarySearch({
 
     return () => {
       controller.abort();
+      loadMoreAbortRef.current?.abort();
+      loadMoreAbortRef.current = null;
+      inFlightLoadMoreKeyRef.current = null;
     };
   }, [
     deferredQuery,
@@ -535,15 +481,24 @@ export function useDictionarySearch({
   ]);
 
   const loadMoreResults = useCallback(() => {
-    if (!initialSearchStateReady || loading || loadingMore || !hasMoreResults) {
+    if (
+      !initialSearchStateReady ||
+      loading ||
+      loadingMore ||
+      !hasMoreResults ||
+      inFlightLoadMoreKeyRef.current !== null
+    ) {
       return;
     }
 
     const requestKey = resultsKey;
-    queueMicrotask(() => {
-      setFetchError(null);
-      setLoadingMore(true);
-    });
+    const offset = filteredResults.length;
+    const pageLockKey = `${requestKey}\u0000${offset}`;
+    const controller = new AbortController();
+    inFlightLoadMoreKeyRef.current = pageLockKey;
+    loadMoreAbortRef.current = controller;
+    setFetchError(null);
+    setLoadingMore(true);
 
     async function loadNextPage() {
       try {
@@ -554,12 +509,13 @@ export function useDictionarySearch({
             hasInflections,
             hasRelatedEntries,
             limit: DEFAULT_DICTIONARY_SEARCH_PAGE_SIZE,
-            offset: filteredResults.length,
+            offset,
             query: deferredQuery,
             selectedDialect,
             selectedEtymology,
             selectedPartOfSpeech,
           }),
+          { signal: controller.signal },
         );
 
         if (!response.ok) {
@@ -567,33 +523,39 @@ export function useDictionarySearch({
         }
 
         const page = (await response.json()) as DictionarySearchPage;
-        if (activeSearchKeyRef.current !== requestKey) {
+        if (
+          controller.signal.aborted ||
+          activeSearchKeyRef.current !== requestKey ||
+          inFlightLoadMoreKeyRef.current !== pageLockKey
+        ) {
           return;
         }
 
-        queueMicrotask(() => {
-          setDictionaryLength(page.totalEntries);
-          setFetchError(null);
-          setFilteredResults((previousResults) =>
-            activeSearchKeyRef.current === requestKey
-              ? [...previousResults, ...page.entries]
-              : previousResults,
-          );
-          setHasMoreResults(page.hasMore);
-          setTotalMatches(page.totalMatches);
-        });
+        setDictionaryLength(page.totalEntries);
+        setFetchError(null);
+        setFilteredResults((previousResults) =>
+          activeSearchKeyRef.current === requestKey
+            ? appendUniqueDictionaryEntries(previousResults, page.entries)
+            : previousResults,
+        );
+        setHasMoreResults(page.hasMore);
+        setTotalMatches(page.totalMatches);
       } catch (error) {
+        if (controller.signal.aborted) {
+          return;
+        }
+
         console.warn("Dictionary results could not be extended.", error);
         if (activeSearchKeyRef.current === requestKey) {
-          queueMicrotask(() => {
-            setFetchError("more");
-          });
+          setFetchError("more");
         }
       } finally {
-        if (activeSearchKeyRef.current === requestKey) {
-          queueMicrotask(() => {
+        if (inFlightLoadMoreKeyRef.current === pageLockKey) {
+          inFlightLoadMoreKeyRef.current = null;
+          loadMoreAbortRef.current = null;
+          if (activeSearchKeyRef.current === requestKey) {
             setLoadingMore(false);
-          });
+          }
         }
       }
     }
@@ -604,8 +566,8 @@ export function useDictionarySearch({
     exactMatch,
     filteredResults.length,
     hasGreek,
-    hasMoreResults,
     hasInflections,
+    hasMoreResults,
     hasRelatedEntries,
     initialSearchStateReady,
     loading,
@@ -627,7 +589,10 @@ export function useDictionarySearch({
       const nextComposition = applyCompositionEvent(
         createVirtualKeyCompositionEvent(char),
       );
-      setQueryState(nextComposition.text);
+      dispatchFilter({
+        query: nextComposition.text,
+        type: "QUERY_CHANGED",
+      });
       restoreInputSelection(nextComposition.selection.end);
     },
     [applyCompositionEvent, restoreInputSelection],
@@ -637,15 +602,16 @@ export function useDictionarySearch({
     const nextComposition = applyCompositionEvent({
       type: "VIRTUAL_BACKSPACE",
     });
-    setQueryState(nextComposition.text);
+    dispatchFilter({
+      query: nextComposition.text,
+      type: "QUERY_CHANGED",
+    });
     restoreInputSelection(nextComposition.selection.start);
   }, [applyCompositionEvent, restoreInputSelection]);
 
   const setSelectedDialect = useCallback(
     (value: DialectFilter) => {
-      queueMicrotask(() => {
-        setSelectedDialectState(value);
-      });
+      dispatchFilter({ dialect: value, type: "DIALECT_SELECTED" });
 
       if (!preferenceUserId) {
         return;
@@ -664,7 +630,48 @@ export function useDictionarySearch({
     [preferenceUserId],
   );
 
+  const setSelectedPartOfSpeech = useCallback(
+    (partOfSpeech: DictionaryPartOfSpeechFilter) => {
+      dispatchFilter({ partOfSpeech, type: "PART_OF_SPEECH_CHANGED" });
+    },
+    [],
+  );
+
+  const setSelectedEtymology = useCallback(
+    (etymology: DictionaryEtymologyFilter) => {
+      dispatchFilter({ etymology, type: "ETYMOLOGY_CHANGED" });
+    },
+    [],
+  );
+
+  const setExactMatch = useCallback((nextExactMatch: boolean) => {
+    dispatchFilter({ exactMatch: nextExactMatch, type: "EXACT_MATCH_CHANGED" });
+  }, []);
+
+  const setHasGreek = useCallback((nextHasGreek: boolean) => {
+    dispatchFilter({ hasGreek: nextHasGreek, type: "HAS_GREEK_CHANGED" });
+  }, []);
+
+  const setHasInflections = useCallback((nextHasInflections: boolean) => {
+    dispatchFilter({
+      hasInflections: nextHasInflections,
+      type: "HAS_INFLECTIONS_CHANGED",
+    });
+  }, []);
+
+  const setHasRelatedEntries = useCallback((nextHasRelatedEntries: boolean) => {
+    dispatchFilter({
+      hasRelatedEntries: nextHasRelatedEntries,
+      type: "HAS_RELATED_ENTRIES_CHANGED",
+    });
+  }, []);
+
+  const clearFilters = useCallback(() => {
+    dispatchFilter({ type: "FILTERS_CLEARED" });
+  }, []);
+
   return {
+    clearFilters,
     dictionaryLength,
     exactMatch,
     fetchError,

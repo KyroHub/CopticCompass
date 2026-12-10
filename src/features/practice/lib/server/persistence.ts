@@ -6,6 +6,7 @@ import {
   getUserPracticeItemById as getUserPracticeItemByIdQuery,
   getUserPracticeItemsForCandidates as getUserPracticeItemsForCandidatesQuery,
   recordUserPracticeReview as recordUserPracticeReviewQuery,
+  type RecordUserPracticeReviewOptions,
 } from "@/features/practice/lib/server/queries";
 import type {
   FlashcardReviewRow,
@@ -73,6 +74,7 @@ export async function recordUserPracticeReview(
   userId: string,
   practiceItem: PracticePersistenceRow,
   rating: FlashcardReviewRating,
+  options?: RecordUserPracticeReviewOptions,
 ): Promise<
   QueryResult<{
     dueAt: string;
@@ -81,5 +83,13 @@ export async function recordUserPracticeReview(
     reviewedAt: string;
   }>
 > {
-  return recordUserPracticeReviewQuery(supabase, userId, practiceItem, rating);
+  return options
+    ? recordUserPracticeReviewQuery(
+        supabase,
+        userId,
+        practiceItem,
+        rating,
+        options,
+      )
+    : recordUserPracticeReviewQuery(supabase, userId, practiceItem, rating);
 }

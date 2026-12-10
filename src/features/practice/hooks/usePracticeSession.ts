@@ -1,28 +1,40 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
-import type {
-  AppFlashcardDeckItem,
-  PracticeReviewOutcome,
-} from "@/features/practice/lib/practiceSessionTypes";
+import {
+  createInitialPracticeSessionState,
+  reducePracticeSessionState,
+  type PracticeSessionEvent,
+  type PracticeSessionState,
+} from "@/features/practice/lib/practiceSessionReducer";
+import type { AppFlashcardDeckItem } from "@/features/practice/lib/practiceSessionTypes";
 import {
   FLASHCARD_STUDY_MODES,
-  getFlashcardStudyModeCounts,
-  getFlashcardStudyModeItems,
-  getInitialFlashcardStudyMode,
   isWeakFlashcardRating,
   type FlashcardStudyMode,
   type FlashcardStudyModeCounts,
 } from "@/features/practice/lib/studyFlow";
-import type { TypedFlashcardAnswerResult } from "@/features/practice/lib/typedAnswer";
-import { compareTypedFlashcardAnswer } from "@/features/practice/lib/typedAnswer";
 import type { FlashcardReviewRating } from "@/features/practice/types";
 
-type AdvanceSessionReviewOptions = {
+export type StartedPracticeCardReview = {
+  item: AppFlashcardDeckItem;
+  sessionEpoch: number;
+};
+
+export type CompletePracticeCardReviewOptions = {
+  candidateId: string;
   cardId: string;
   dueAt: string | null;
   rating: FlashcardReviewRating;
+  reviewedAt: string;
+  sessionEpoch: number;
+};
+
+export type FailPracticeCardReviewOptions = {
+  candidateId: string;
+  errorMessage: string;
+  sessionEpoch: number;
 };
 
 type UsePracticeSessionOptions = {
@@ -36,143 +48,164 @@ export function usePracticeSession({
   initialStudyMode,
   studyModeCounts,
 }: UsePracticeSessionOptions) {
-  const [activeMode, setActiveMode] =
-    useState<FlashcardStudyMode>(initialStudyMode);
-  const [sessionItems, setSessionItems] = useState<AppFlashcardDeckItem[]>(() =>
-    getFlashcardStudyModeItems({
-      items: filteredItems,
-      mode: initialStudyMode,
+  const [state, setState] = useState<PracticeSessionState>(() =>
+    createInitialPracticeSessionState({
+      filteredItems,
+      initialStudyMode,
     }),
   );
-  const [currentIndex, setCurrentIndex] = useState(0);
-  const [isHintVisible, setIsHintVisible] = useState(false);
-  const [isRevealed, setIsRevealed] = useState(false);
-  const [typedAnswer, setTypedAnswer] = useState("");
-  const [typedAnswerStatus, setTypedAnswerStatus] =
-    useState<TypedFlashcardAnswerResult | null>(null);
-  const [shouldShake, setShouldShake] = useState(false);
-  const [reviews, setReviews] = useState<PracticeReviewOutcome[]>([]);
+  const latestStateRef = useRef<PracticeSessionState>(state);
 
-  const totalCards = sessionItems.length;
-  const isComplete = totalCards > 0 && currentIndex >= totalCards;
-  const currentItem = isComplete ? null : sessionItems[currentIndex];
+  const dispatch = useCallback((event: PracticeSessionEvent) => {
+    const nextState = reducePracticeSessionState(latestStateRef.current, event);
+    latestStateRef.current = nextState;
+    setState(nextState);
+    return nextState;
+  }, []);
+
+  useEffect(() => {
+    if (!state.shouldShake) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      dispatch({ type: "CLEAR_SHAKE" });
+    }, 500);
+
+    return () => {
+      window.clearTimeout(timer);
+    };
+  }, [dispatch, state.shouldShake]);
+
+  const totalCards = state.sessionItems.length;
+  const isComplete =
+    totalCards > 0 &&
+    (state.cardPhase === "completed" || state.currentIndex >= totalCards);
+  const currentItem =
+    state.cardPhase === "completed"
+      ? null
+      : (state.sessionItems[state.currentIndex] ?? null);
   const currentPosition = isComplete
     ? totalCards
-    : Math.min(currentIndex + 1, totalCards);
-
-  const resetStudySessionState = useCallback(() => {
-    setCurrentIndex(0);
-    setIsHintVisible(false);
-    setIsRevealed(false);
-    setTypedAnswer("");
-    setTypedAnswerStatus(null);
-    setShouldShake(false);
-    setReviews([]);
-  }, []);
+    : Math.min(state.currentIndex + 1, totalCards);
+  const isRevealed =
+    state.cardPhase === "revealed" || state.cardPhase === "submitting_review";
+  const isSubmittingReview = state.cardPhase === "submitting_review";
 
   const startStudyMode = useCallback(
     (
       mode: FlashcardStudyMode,
       forcedItems?: readonly AppFlashcardDeckItem[],
     ) => {
-      setActiveMode(mode);
-      setSessionItems(
-        forcedItems
-          ? [...forcedItems]
-          : getFlashcardStudyModeItems({
-              items: filteredItems,
-              mode,
-            }),
-      );
-      resetStudySessionState();
+      dispatch({
+        filteredItems,
+        forcedItems,
+        mode,
+        type: "START_STUDY_MODE",
+      });
     },
-    [filteredItems, resetStudySessionState],
+    [dispatch, filteredItems],
   );
 
   const resetSessionForFilteredItems = useCallback(
     (nextItems: readonly AppFlashcardDeckItem[]) => {
-      const nextCounts = getFlashcardStudyModeCounts(nextItems);
-      const nextMode = getInitialFlashcardStudyMode({
-        counts: nextCounts,
-        requestedMode: activeMode,
+      dispatch({
+        filteredItems: nextItems,
+        type: "RESET_FOR_FILTERED_ITEMS",
       });
-
-      setActiveMode(nextMode);
-      setSessionItems(
-        getFlashcardStudyModeItems({
-          items: nextItems,
-          mode: nextMode,
-        }),
-      );
-      resetStudySessionState();
     },
-    [activeMode, resetStudySessionState],
+    [dispatch],
   );
 
-  const advanceSessionReview = useCallback(
-    (options: AdvanceSessionReviewOptions) => {
-      if (!currentItem) {
-        return;
-      }
+  const revealCurrentCard = useCallback(() => {
+    dispatch({ type: "REVEAL_CARD" });
+  }, [dispatch]);
 
-      setReviews((currentReviews) => [
-        ...currentReviews,
-        {
-          cardId: options.cardId,
-          candidateId: currentItem.candidate.id,
-          dueAt: options.dueAt,
-          rating: options.rating,
-        },
-      ]);
-      setCurrentIndex((index) => index + 1);
-      setIsHintVisible(false);
-      setIsRevealed(false);
-      setTypedAnswer("");
-      setTypedAnswerStatus(null);
-      setShouldShake(false);
+  const toggleHint = useCallback(() => {
+    dispatch({ type: "TOGGLE_HINT" });
+  }, [dispatch]);
+
+  const updateTypedAnswer = useCallback(
+    (value: string) => {
+      dispatch({ type: "TYPED_ANSWER_UPDATED", value });
     },
-    [currentItem],
+    [dispatch],
   );
-
-  const updateTypedAnswer = useCallback((value: string) => {
-    setTypedAnswer(value);
-    setTypedAnswerStatus(null);
-  }, []);
 
   const checkTypedAnswer = useCallback(() => {
-    if (!currentItem || currentItem.candidate.back.kind !== "coptic") {
-      return;
-    }
+    dispatch({ type: "TYPED_ANSWER_CHECKED" });
+  }, [dispatch]);
 
-    const status = compareTypedFlashcardAnswer({
-      expected: currentItem.candidate.back.text,
-      input: typedAnswer,
-    });
-    setTypedAnswerStatus(status);
+  const beginCardReview = useCallback(
+    (rating: FlashcardReviewRating): StartedPracticeCardReview | null => {
+      const previousState = latestStateRef.current;
+      const activeItem = previousState.sessionItems[previousState.currentIndex];
+      if (previousState.cardPhase !== "revealed" || !activeItem) {
+        return null;
+      }
 
-    if (status === "correct") {
-      setIsRevealed(true);
-    } else if (status === "incorrect") {
-      setShouldShake(true);
-      setTimeout(() => setShouldShake(false), 500);
-    }
-  }, [currentItem, typedAnswer]);
+      const nextState = dispatch({
+        rating,
+        type: "RATE_CARD_STARTED",
+      });
+      if (nextState.cardPhase !== "submitting_review") {
+        return null;
+      }
 
-  const weakReviewCount = reviews.filter((review) =>
+      return {
+        item: activeItem,
+        sessionEpoch: nextState.sessionEpoch,
+      };
+    },
+    [dispatch],
+  );
+
+  const materializeCardFlashcardId = useCallback(
+    (candidateId: string, flashcardId: string) => {
+      dispatch({
+        candidateId,
+        flashcardId,
+        type: "CARD_FLASHCARD_MATERIALIZED",
+      });
+    },
+    [dispatch],
+  );
+
+  const completeCardReview = useCallback(
+    (options: CompletePracticeCardReviewOptions) => {
+      dispatch({
+        ...options,
+        type: "RATE_CARD_SUCCEEDED",
+      });
+    },
+    [dispatch],
+  );
+
+  const failCardReview = useCallback(
+    (options: FailPracticeCardReviewOptions) => {
+      dispatch({
+        ...options,
+        type: "RATE_CARD_FAILED",
+      });
+    },
+    [dispatch],
+  );
+
+  const weakReviewCount = state.reviews.filter((review) =>
     isWeakFlashcardRating(review.rating),
   ).length;
 
   const weakReviewItems = useMemo(() => {
     const weakCandidateIds = new Set(
-      reviews
+      state.reviews
         .filter((review) => isWeakFlashcardRating(review.rating))
         .map((review) => review.candidateId),
     );
 
-    return sessionItems.filter((item) =>
+    return state.sessionItems.filter((item) =>
       weakCandidateIds.has(item.candidate.id),
     );
-  }, [reviews, sessionItems]);
+  }, [state.reviews, state.sessionItems]);
 
   const visibleStudyModeCounts = useMemo(
     () =>
@@ -180,36 +213,45 @@ export function usePracticeSession({
         ...studyModeCounts,
         weak: Math.max(
           studyModeCounts.weak,
-          activeMode === "weak" ? totalCards : weakReviewItems.length,
+          state.activeMode === "weak" ? totalCards : weakReviewItems.length,
         ),
       }) satisfies FlashcardStudyModeCounts,
-    [activeMode, studyModeCounts, totalCards, weakReviewItems.length],
+    [state.activeMode, studyModeCounts, totalCards, weakReviewItems.length],
   );
 
   const hasAnyModeCards = useMemo(
-    () => FLASHCARD_STUDY_MODES.some((mode) => studyModeCounts[mode] > 0),
-    [studyModeCounts],
+    () =>
+      FLASHCARD_STUDY_MODES.some(
+        (mode) => visibleStudyModeCounts[mode] > 0 || studyModeCounts[mode] > 0,
+      ),
+    [studyModeCounts, visibleStudyModeCounts],
   );
 
   return {
-    activeMode,
-    advanceSessionReview,
+    activeMode: state.activeMode,
+    beginCardReview,
+    cardPhase: state.cardPhase,
     checkTypedAnswer,
+    completeCardReview,
     currentItem,
     currentPosition,
+    errorMessage: state.errorMessage,
+    failCardReview,
     hasAnyModeCards,
     isComplete,
-    isHintVisible,
+    isHintVisible: state.isHintVisible,
     isRevealed,
+    isSubmittingReview,
+    materializeCardFlashcardId,
     resetSessionForFilteredItems,
-    reviews,
-    setIsHintVisible,
-    setIsRevealed,
-    shouldShake,
+    revealCurrentCard,
+    reviews: state.reviews,
+    shouldShake: state.shouldShake,
     startStudyMode,
+    toggleHint,
     totalCards,
-    typedAnswer,
-    typedAnswerStatus,
+    typedAnswer: state.typedAnswer,
+    typedAnswerStatus: state.typedAnswerStatus,
     updateTypedAnswer,
     visibleStudyModeCounts,
     weakReviewCount,

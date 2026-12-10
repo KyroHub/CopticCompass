@@ -13,7 +13,11 @@ import { useOptionalAuthGate } from "@/lib/supabase/useOptionalAuthGate";
 
 import { EntryReportPanel } from "./EntryReportPanel";
 import { EntrySharePanel } from "./EntrySharePanel";
-import { ENTRY_FAVORITE_ERROR_LABEL_KEYS } from "../lib/entryActionBar";
+import {
+  ENTRY_FAVORITE_ERROR_LABEL_KEYS,
+  resolveDeferredEntryActionIntent,
+  type EntryActionIntent,
+} from "../lib/entryActionBar";
 import { useEntryActionBarState } from "../lib/useEntryActionBarState";
 import { useEntryFavorite } from "../lib/useEntryFavorite";
 import { useEntryShareActions } from "../lib/useEntryShareActions";
@@ -21,7 +25,7 @@ import { useEntryShareActions } from "../lib/useEntryShareActions";
 type EntryActionBarProps = {
   compact?: boolean;
   entry: LexicalEntry;
-  initialIntent?: "favorite" | "report" | "share";
+  initialIntent?: EntryActionIntent;
 };
 
 const compactActionButtonClassName = iconButtonClassName({
@@ -93,34 +97,57 @@ export function EntryActionBarPanel({
   }
 
   useEffect(() => {
-    if (!initialIntent || initialIntentAppliedRef.current) {
+    if (initialIntentAppliedRef.current) {
+      return;
+    }
+
+    const resolution = resolveDeferredEntryActionIntent({
+      hasFavoriteError: errorCode !== null,
+      initialIntent,
+      isAuthenticated: authGate.isAuthenticated,
+      isAuthReady: authGate.isReady,
+      isFavoriteLoading: isLoading,
+    });
+
+    if (resolution === "none" || resolution === "wait") {
       return;
     }
 
     initialIntentAppliedRef.current = true;
 
-    if (initialIntent === "share") {
+    if (resolution === "open_share") {
       toggleSharePanel();
       return;
     }
 
-    if (initialIntent === "report") {
-      if (authGate.isReady && authGate.isAuthenticated) {
-        toggleReportPanel();
-      } else {
-        handleLockedActionOpenChange("report", true);
-      }
+    if (resolution === "open_report") {
+      toggleReportPanel();
       return;
     }
 
-    if (!authGate.isAuthenticated) {
+    if (resolution === "show_locked_report") {
+      handleLockedActionOpenChange("report", true);
+      return;
+    }
+
+    if (resolution === "show_locked_favorite") {
       handleLockedActionOpenChange("favorite", true);
+      return;
+    }
+
+    if (resolution === "toggle_favorite") {
+      handleFavoriteClick();
+      void toggleFavorite();
     }
   }, [
     authGate.isAuthenticated,
     authGate.isReady,
+    errorCode,
+    handleFavoriteClick,
     handleLockedActionOpenChange,
     initialIntent,
+    isLoading,
+    toggleFavorite,
     toggleReportPanel,
     toggleSharePanel,
   ]);
