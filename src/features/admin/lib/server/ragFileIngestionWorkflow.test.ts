@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AdminRagIngestFormPayload } from "@/lib/admin/ragRequestPayload";
+import type { AdminRagIngestFormPayload } from "@/features/admin/lib/ragRequestPayload";
 
 import {
   ingestAdminRagFile,

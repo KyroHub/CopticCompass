@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from "vitest";
 
-import { getCopticDocumentVectorStatus } from "./copticDocumentVectorStatus";
+import type { AppSupabaseClient } from "@/lib/supabase/queryTypes";
 
-import type { AppSupabaseClient } from "./queryTypes";
+import { getCopticDocumentVectorStatus } from "./copticDocumentVectorStatus";
 
 const fakeSupabase = {} as AppSupabaseClient;
 

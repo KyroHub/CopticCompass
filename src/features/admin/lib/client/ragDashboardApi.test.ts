@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
-import type { AdminRagStatusResponse } from "@/lib/admin/ragDashboard";
+import type { AdminRagStatusResponse } from "@/features/admin/lib/ragDashboard";
 
 import {
   createAdminRagFileIngestionRequest,

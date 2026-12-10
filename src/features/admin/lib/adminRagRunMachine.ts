@@ -1,4 +1,4 @@
-import type { AdminRagLogEntry } from "@/lib/admin/ragDashboard";
+import type { AdminRagLogEntry } from "@/features/admin/lib/ragDashboard";
 
 type AdminRagRunKind = "bulk_json" | "file";
 

@@ -1,9 +1,7 @@
+import "server-only";
+
 import { readFile, readdir } from "node:fs/promises";
 import path from "node:path";
-
-import { assertServerOnly } from "./assertServerOnly.ts";
-
-assertServerOnly("src/lib/server/ragJsonSources.ts");
 
 export type RagJsonKnowledgeSource = {
   fileName: string;

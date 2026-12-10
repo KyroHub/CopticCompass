@@ -1,7 +1,5 @@
 import { describe, expect, it } from "vitest";
 
-import { MAX_ADMIN_RAG_FILE_BYTES } from "@/lib/sourceFiles";
-
 import {
   getAdminRagIngestFailureResponse,
   parseAdminRagIngestForm,
@@ -9,6 +7,7 @@ import {
   toAdminRagBoolean,
   toAdminRagEmbeddingProvider,
 } from "./ragRequestPayload";
+import { MAX_ADMIN_RAG_FILE_BYTES } from "./sourceFiles";
 
 describe("admin RAG request payload primitives", () => {
   it("normalizes supported embedding providers and defaults to HF", () => {

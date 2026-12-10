@@ -1,14 +1,14 @@
 import "server-only";
 
+import { parseShenuteFeedbackPayload } from "@/features/shenute/lib/feedbackPayload";
+import { insertChatFeedbackEvent } from "@/features/shenute/lib/server/chatFeedback";
 import { jsonErrorResponse, type AppErrorCode } from "@/lib/errors";
 import {
   consumeRateLimit,
   getUserRateLimitIdentifier,
   hasAvailableRateLimitProtection,
 } from "@/lib/rateLimit";
-import { parseShenuteFeedbackPayload } from "@/lib/shenute/feedbackPayload";
 import { getAuthenticatedUser } from "@/lib/supabase/authQueries";
-import { insertChatFeedbackEvent } from "@/lib/supabase/chatFeedback";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { isMissingSupabaseTableError } from "@/lib/supabase/errors";
 import { getProfileRole } from "@/lib/supabase/profileRole";

@@ -4,11 +4,11 @@ import {
   type AdminRagLiveLogsResponse,
   type AdminRagLogEntry,
   type AdminRagStatusResponse,
-} from "@/lib/admin/ragDashboard";
+} from "@/features/admin/lib/ragDashboard";
 import {
   toAdminRagEmbeddingProvider,
   type AdminRagEmbeddingProvider,
-} from "@/lib/admin/ragRequestPayload";
+} from "@/features/admin/lib/ragRequestPayload";
 import { readJsonResponse, summarizeResponseText } from "@/lib/response";
 
 import type { RagIngestionState } from "../ragIngestionTypes";

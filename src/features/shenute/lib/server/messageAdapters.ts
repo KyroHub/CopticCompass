@@ -1,7 +1,7 @@
 import type {
   ChatCompletionMessage,
   ReasoningChatCompletionMessage,
-} from "@/lib/ai/chatCompletions";
+} from "@/features/shenute/lib/server/chatCompletions";
 
 import { getCachedReasoningDetails } from "./openRouterReasoningCache";
 

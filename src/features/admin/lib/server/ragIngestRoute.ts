@@ -1,6 +1,10 @@
 import "server-only";
 import { NextResponse } from "next/server";
 
+import {
+  getAdminRagIngestFailureResponse,
+  parseAdminRagIngestForm,
+} from "@/features/admin/lib/ragRequestPayload";
 import { ingestAdminRagFile } from "@/features/admin/lib/server/ragFileIngestionWorkflow";
 import {
   buildAdminRagErrorResponse,
@@ -9,10 +13,6 @@ import {
   getAdminRagErrorMessage,
 } from "@/features/admin/lib/server/ragIngestionRouteResponses";
 import { requireAdminRagRouteAccess } from "@/features/admin/lib/server/ragRouteGuards";
-import {
-  getAdminRagIngestFailureResponse,
-  parseAdminRagIngestForm,
-} from "@/lib/admin/ragRequestPayload";
 
 export async function handleAdminRagIngestPost(request: Request) {
   let requestId = crypto.randomUUID();

@@ -68,8 +68,9 @@ Recent established patterns:
   session progression, review submission, shortcuts, setup, cards, answer
   context, and completion UI into named hooks/components.
 - Admin RAG ingestion keeps the public ingestion entry point stable while source
-  readers, OCR reconciliation, chunking, embeddings, persistence, JSON-source
-  ingestion, and logging live in separate modules.
+  readers (DOCX, image OCR, and structured/plain text—PDF ingestion is disabled),
+  chunking, embeddings, `ingestionId`-staged persistence, JSON-source discovery
+  and ingestion, and logging live in separate modules under `src/features/admin/lib`.
 - Dictionary entry rendering keeps `DictionaryEntry` as a composition layer and
   renders heading, meanings, morphology, relations, dialect forms, and notes
   through semantic components.
@@ -90,7 +91,7 @@ The route tree is intentionally split into two main groups:
 - `src/app/(site)/[locale]`
   Public localized pages such as `/en/dictionary`, `/nl/grammar`, and `/en/publications`.
 - `src/app/(app)`
-  Legacy non-localized routes and app-entry routes. Most of these redirect into localized public pages or host global utility pages like `/api-docs`, login, and auth callbacks.
+  Legacy non-localized routes and app-entry routes. Most of these redirect into localized public pages (and `/ocr` redirects to `/shenute`) or host global utility pages like `/shenute`, `/api-docs`, login, and auth callbacks.
 
 That split supports two goals:
 
@@ -141,9 +142,13 @@ Examples:
 - grammar dataset, lesson rendering, reading/study workspace UI, API shaping, and learner state live under `src/features/grammar`
 - public API documentation, Swagger UI wiring, and the combined OpenAPI document live under `src/features/api-docs`
 - analytics dashboards and linguistic drill-downs live under `src/features/analytics`
-- admin dashboard presentation, workspace modes, and queue UI live under `src/features/admin`
-- admin RAG route implementations live under `src/features/admin/lib/server`
-- Shenute UI, chat orchestration, retrieval, feedback, and history logic live under `src/features/shenute`
+- admin dashboard presentation, workspace modes, RAG dashboard/request/source
+  helpers, and queue UI live under `src/features/admin`
+- admin RAG route implementations, JSON source status, and vector health checks
+  live under `src/features/admin/lib/server`
+- Shenute UI, chat orchestration, prompt builders, NMT translation helpers,
+  distillation hooks, retrieval, feedback, and history persistence live under
+  `src/features/shenute`
 - audience preferences, opt-in requests, Resend sync, and content releases live under `src/features/communications`
 
 This is the default home for new product logic.
@@ -243,7 +248,7 @@ Low-level URL, JSON-LD, Open Graph, and sitemap primitives remain under
 Public localized pages should usually use those feature helpers and, when
 appropriate, inject JSON-LD through `src/components/StructuredData.tsx`.
 
-Private routes, redirect routes, and transient auth flows should use `noindex` metadata.
+Private routes, interactive assistant workspaces (`/shenute`), redirect routes (`/ocr`, legacy non-localized paths), and transient auth flows should use `noindex` metadata.
 
 ## Supabase and Background Work
 

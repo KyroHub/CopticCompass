@@ -59,22 +59,10 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "tools.applemediaservices.com",
-      },
-      {
-        protocol: "https",
-        hostname: "toolbox.marketingtools.apple.com",
-      },
-    ],
-  },
   outputFileTracingIncludes: {
     "/(.*)": ["public/data/**/*"],
   },
-  serverExternalPackages: ["pdf-img-convert"],
+  serverExternalPackages: ["mammoth"],
 };
 
 export default nextConfig;

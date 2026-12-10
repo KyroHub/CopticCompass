@@ -21,8 +21,8 @@ import {
   type AdminRagBulkJsonIngestionResponse,
   type AdminRagLogEntry,
   type AdminRagStatusResponse,
-} from "@/lib/admin/ragDashboard";
-import type { AdminRagEmbeddingProvider } from "@/lib/admin/ragRequestPayload";
+} from "@/features/admin/lib/ragDashboard";
+import type { AdminRagEmbeddingProvider } from "@/features/admin/lib/ragRequestPayload";
 
 import type { RagIngestionState } from "../lib/ragIngestionTypes";
 import type { Dispatch, FormEvent, SetStateAction } from "react";

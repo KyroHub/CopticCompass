@@ -3,7 +3,7 @@ import { SurfacePanel, surfacePanelClassName } from "@/components/SurfacePanel";
 import {
   toAdminRagEmbeddingProvider,
   type AdminRagEmbeddingProvider,
-} from "@/lib/admin/ragRequestPayload";
+} from "@/features/admin/lib/ragRequestPayload";
 
 import type { AdminRagIngestionCopy } from "./adminRagIngestionCopy";
 import type { Dispatch, SetStateAction } from "react";

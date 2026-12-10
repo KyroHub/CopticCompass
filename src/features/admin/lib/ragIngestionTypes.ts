@@ -1,4 +1,4 @@
-import type { ReadableSourceType } from "@/lib/sourceFiles";
+import type { ReadableSourceType } from "@/features/admin/lib/sourceFiles";
 
 import type { StructuredJsonChunkMode } from "./structuredJsonChunks";
 

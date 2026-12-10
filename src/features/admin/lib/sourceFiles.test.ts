@@ -4,7 +4,7 @@ import {
   detectReadableSourceType,
   getFileExtension,
   isPdfSourceFile,
-} from "@/lib/sourceFiles";
+} from "./sourceFiles";
 
 describe("source file primitives", () => {
   it("extracts lowercase file extensions", () => {

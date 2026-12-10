@@ -5,7 +5,7 @@ import {
   buildGeminiChunkEnrichmentPrompt,
   buildThothChunkEnrichmentPrompt,
   buildThothChunkProofcheckPrompt,
-} from "@/lib/ai/prompts/ragIngestion";
+} from "@/features/admin/lib/ragIngestionPrompts";
 import { getGeminiModel } from "@/lib/gemini";
 import { tryParseJsonFromModelAnswer } from "@/lib/llm";
 import {

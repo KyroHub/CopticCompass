@@ -3,6 +3,7 @@ import crypto from "node:crypto";
 
 import { NextResponse } from "next/server";
 
+import { parseAdminRagJsonSourcesRequest } from "@/features/admin/lib/ragRequestPayload";
 import {
   buildAdminRagErrorResponse,
   buildAdminRagIngestionAccessFailureResponses,
@@ -11,7 +12,6 @@ import {
 } from "@/features/admin/lib/server/ragIngestionRouteResponses";
 import { ingestAdminRagJsonSources } from "@/features/admin/lib/server/ragJsonSourceWorkflow";
 import { requireAdminRagRouteAccess } from "@/features/admin/lib/server/ragRouteGuards";
-import { parseAdminRagJsonSourcesRequest } from "@/lib/admin/ragRequestPayload";
 
 export async function handleAdminRagJsonSourcesPost(request: Request) {
   let ingestId = "initial";

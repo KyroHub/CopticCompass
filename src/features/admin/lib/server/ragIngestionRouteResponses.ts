@@ -3,7 +3,7 @@ import type {
   AdminRagBulkJsonResult,
   AdminRagLiveLogsResponse,
   AdminRagLogEntry,
-} from "@/lib/admin/ragDashboard";
+} from "@/features/admin/lib/ragDashboard";
 
 import type {
   RagEmbeddingProvider,

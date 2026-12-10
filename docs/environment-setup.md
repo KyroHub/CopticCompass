@@ -55,6 +55,25 @@ add it to `.env.example` and this guide together.
 
 In production, set `NEXT_PUBLIC_SITE_URL` and `SITE_URL` to `https://www.copticcompass.com` so auth callbacks, metadata, sitemaps, structured data, and generated share links use the canonical domain.
 
+### Resend & Communications
+
+- `RESEND_API_KEY`
+- `RESEND_API_KEY_FULL_ACCESS`
+- `RESEND_LESSONS_SEGMENT_ID`
+- `RESEND_BOOKS_SEGMENT_ID`
+- `RESEND_GENERAL_SEGMENT_ID`
+- `RESEND_LESSONS_TOPIC_ID`
+- `RESEND_BOOKS_TOPIC_ID`
+- `RESEND_GENERAL_TOPIC_ID`
+- `RESEND_LESSONS_EN_SEGMENT_ID` / `RESEND_LESSONS_NL_SEGMENT_ID` (optional localized segment overrides)
+- `RESEND_BOOKS_EN_SEGMENT_ID` / `RESEND_BOOKS_NL_SEGMENT_ID` (optional localized segment overrides)
+- `RESEND_GENERAL_EN_SEGMENT_ID` / `RESEND_GENERAL_NL_SEGMENT_ID` (optional localized segment overrides)
+- `RESEND_WEBHOOK_SECRET`
+- `RESEND_WEBHOOK_PROCESSING_ENABLED`
+- `CONTACT_EMAIL`
+- `OWNER_ALERT_EMAIL`
+- `NOTIFICATION_FROM_EMAIL`
+
 ### Shenute AI / LLM Routing
 
 - `OPENROUTER_API_KEY`
@@ -114,7 +133,6 @@ production, protected routes fail closed when no shared backend is configured.
 - `RAG_THOTH_PROOFCHECK_REQUIRED`
 - `RAG_THOTH_CHUNK_INPUT_LIMIT`
 - `RAG_THOTH_JSON_SAMPLE_LIMIT`
-- `RAG_THOTH_RECONCILE_TEXT_LIMIT`
 
 ### Embedding Network Retry Tuning
 

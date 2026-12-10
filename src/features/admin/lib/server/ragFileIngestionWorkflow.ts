@@ -1,7 +1,7 @@
 import "server-only";
 
 import { ingestRagFile } from "@/features/admin/lib/ragIngestion";
-import type { AdminRagIngestFormPayload } from "@/lib/admin/ragRequestPayload";
+import type { AdminRagIngestFormPayload } from "@/features/admin/lib/ragRequestPayload";
 import { revalidateAdminPaths } from "@/lib/server/revalidation";
 
 import type { RagIngestionResult } from "../ragIngestionTypes";

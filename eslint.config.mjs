@@ -12,7 +12,12 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/**/*.{ts,tsx,mts}", "supabase/functions/**/*.ts"],
+    files: [
+      "src/**/*.{ts,tsx,mts}",
+      "scripts/**/*.mts",
+      "supabase/functions/**/*.ts",
+      "tests/e2e/**/*.ts",
+    ],
     plugins: {
       import: importPlugin,
     },
@@ -43,6 +48,8 @@ const eslintConfig = defineConfig([
           devDependencies: [
             "**/*.test.{ts,tsx,mts}",
             "**/*.test-helpers.{ts,tsx,mts}",
+            "scripts/**/*.mts",
+            "tests/e2e/**/*.ts",
           ],
           optionalDependencies: false,
           peerDependencies: false,
@@ -81,7 +88,12 @@ const eslintConfig = defineConfig([
     },
   },
   {
-    files: ["src/**/*.{ts,tsx,mts}", "supabase/functions/**/*.ts"],
+    files: [
+      "src/**/*.{ts,tsx,mts}",
+      "scripts/**/*.mts",
+      "supabase/functions/**/*.ts",
+      "tests/e2e/**/*.ts",
+    ],
     rules: {
       "import/order": [
         "error",
@@ -113,6 +125,12 @@ const eslintConfig = defineConfig([
           pathGroupsExcludedImportTypes: ["builtin"],
         },
       ],
+    },
+  },
+  {
+    files: ["scripts/**/*.mts"],
+    rules: {
+      "no-console": "off",
     },
   },
   {

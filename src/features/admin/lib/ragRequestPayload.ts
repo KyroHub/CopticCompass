@@ -2,7 +2,7 @@ import {
   detectReadableSourceType,
   isPdfSourceFile,
   MAX_ADMIN_RAG_FILE_BYTES,
-} from "@/lib/sourceFiles";
+} from "./sourceFiles";
 
 export type AdminRagEmbeddingProvider = "gemini" | "hf" | "openrouter";
 

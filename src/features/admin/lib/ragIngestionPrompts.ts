@@ -1,3 +1,5 @@
+import "server-only";
+
 export function buildThothChunkEnrichmentPrompt(options: {
   chunkText: string;
   inputLimit: number;

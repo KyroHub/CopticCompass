@@ -1,15 +1,15 @@
 import "server-only";
 
-import { generateTextEmbeddings } from "@/lib/ai/embeddings";
-import { buildThothAdminFeedbackRefinementPrompt } from "@/lib/ai/prompts/shenute";
-import { hasAiProviderToken } from "@/lib/ai/providerStatus";
-import { getRagVectorRuntimeConfig } from "@/lib/ai/ragRuntimeConfig";
-import { readBooleanEnv, readNumberEnv } from "@/lib/env";
 import type {
   ShenuteFeedbackEmbeddingProvider,
   ShenuteFeedbackPageContext,
   ShenuteFeedbackSignal,
-} from "@/lib/shenute/feedbackPayload";
+} from "@/features/shenute/lib/feedbackPayload";
+import { buildThothAdminFeedbackRefinementPrompt } from "@/features/shenute/lib/server/prompts";
+import { generateTextEmbeddings } from "@/lib/ai/embeddings";
+import { hasAiProviderToken } from "@/lib/ai/providerStatus";
+import { getRagVectorRuntimeConfig } from "@/lib/ai/ragRuntimeConfig";
+import { readBooleanEnv, readNumberEnv } from "@/lib/env";
 import {
   insertCopticDocumentRows,
   type CopticDocumentInsertRow,

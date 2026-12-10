@@ -2,6 +2,8 @@ import "server-only";
 
 import { NextResponse } from "next/server";
 
+import { getCopticDocumentVectorStatus } from "@/features/admin/lib/server/copticDocumentVectorStatus";
+import { getRagJsonSourceStatuses } from "@/features/admin/lib/server/ragJsonSourceStatus";
 import { requireAdminRagRouteAccess } from "@/features/admin/lib/server/ragRouteGuards";
 import {
   buildAdminRagStatusAccessFailureResponses,
@@ -9,8 +11,6 @@ import {
   type AdminRagStatusFailurePayload,
 } from "@/features/admin/lib/server/ragStatusRouteResponses";
 import { getAiProviderTokenStatus } from "@/lib/ai/providerStatus";
-import { getRagJsonSourceStatuses } from "@/lib/server/ragJsonSourceStatus";
-import { getCopticDocumentVectorStatus } from "@/lib/supabase/copticDocumentVectorStatus";
 
 const PRIVATE_NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store",

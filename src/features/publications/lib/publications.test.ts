@@ -17,9 +17,9 @@ import {
   getPublicationYear,
   publications,
   sortPublicationsForCatalog,
-  validatePublications,
   type Publication,
 } from "@/features/publications/lib/publications";
+import { validatePublications } from "@/features/publications/lib/publicationsValidation";
 
 describe("publication descriptions", () => {
   it("describes publications as part of the Coptic Compass catalog", () => {

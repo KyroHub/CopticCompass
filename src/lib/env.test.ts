@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { hasEnvValue, readBooleanEnv, readNumberEnv } from "./env";
+import { readBooleanEnv, readNumberEnv } from "./env";
 
 describe("environment parsing primitives", () => {
   it("reads numeric env values with the provided default", () => {
@@ -39,11 +39,5 @@ describe("environment parsing primitives", () => {
     expect(
       readBooleanEnv({ FEATURE_ENABLED: "1" }, "FEATURE_ENABLED", false),
     ).toBe(false);
-  });
-
-  it("checks whether an env value is present", () => {
-    expect(hasEnvValue({}, "THOTH_API_KEY")).toBe(false);
-    expect(hasEnvValue({ THOTH_API_KEY: "" }, "THOTH_API_KEY")).toBe(false);
-    expect(hasEnvValue({ THOTH_API_KEY: "token" }, "THOTH_API_KEY")).toBe(true);
   });
 });

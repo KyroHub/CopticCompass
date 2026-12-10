@@ -1,5 +1,8 @@
 import "server-only";
-import { isPdfSourceFile, MAX_ADMIN_RAG_FILE_BYTES } from "@/lib/sourceFiles";
+import {
+  isPdfSourceFile,
+  MAX_ADMIN_RAG_FILE_BYTES,
+} from "@/features/admin/lib/sourceFiles";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { normalizeWhitespace } from "@/lib/text";
 

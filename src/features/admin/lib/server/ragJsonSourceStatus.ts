@@ -1,13 +1,12 @@
+import "server-only";
+
 import { access, readFile, readdir } from "node:fs/promises";
 import path from "node:path";
 
-import { assertServerOnly } from "./assertServerOnly.ts";
 import {
   getRagJsonSourceLocations,
   type RagJsonSourceLocations,
 } from "./ragJsonSources";
-
-assertServerOnly("src/lib/server/ragJsonSourceStatus.ts");
 
 type RagJsonSourceStatusItem = {
   healthy: boolean;

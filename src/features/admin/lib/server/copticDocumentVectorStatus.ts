@@ -23,14 +23,18 @@ type CopticDocumentVectorStatusDependencies = {
 };
 
 async function getDefaultHasServiceRoleEnv() {
-  const { hasSupabaseServiceRoleEnv } = await import("./serviceRole");
+  const { hasSupabaseServiceRoleEnv } =
+    await import("@/lib/supabase/serviceRole");
 
   return hasSupabaseServiceRoleEnv;
 }
 
 async function getDefaultVectorStatusDependencies() {
   const [{ countCopticDocuments }, { createServiceRoleClient }] =
-    await Promise.all([import("./copticDocuments"), import("./serviceRole")]);
+    await Promise.all([
+      import("@/lib/supabase/copticDocuments"),
+      import("@/lib/supabase/serviceRole"),
+    ]);
 
   return {
     countDocuments: countCopticDocuments,

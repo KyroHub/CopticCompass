@@ -7,7 +7,7 @@ describe("createShenuteAssistantResponse fallback & abort resilience", () => {
   });
 
   it("catches async OpenRouter fallback rejections after HF 429 and returns 429 instead of leaking 500", async () => {
-    vi.doMock("@/lib/ai/chatCompletions", () => ({
+    vi.doMock("@/features/shenute/lib/server/chatCompletions", () => ({
       createHfAssistantText: vi
         .fn()
         .mockRejectedValue(
@@ -46,7 +46,7 @@ describe("createShenuteAssistantResponse fallback & abort resilience", () => {
     controller.abort();
 
     const createThothAssistantText = vi.fn();
-    vi.doMock("@/lib/ai/chatCompletions", () => ({
+    vi.doMock("@/features/shenute/lib/server/chatCompletions", () => ({
       createHfAssistantText: vi.fn(),
       createOpenRouterAssistantText: vi.fn(),
       createThothAssistantText,

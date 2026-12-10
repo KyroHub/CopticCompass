@@ -1,13 +1,13 @@
 import "server-only";
 import mammoth from "mammoth";
 
+import { detectReadableSourceType } from "@/features/admin/lib/sourceFiles";
 import {
   buildOcrTargetUrl,
   extractOcrResponseText,
   getOcrUploadFieldCandidates,
   isUnexpectedOcrUploadFieldError,
 } from "@/lib/server/ocrService";
-import { detectReadableSourceType } from "@/lib/sourceFiles";
 
 import {
   OCR_MAX_RETRIES,

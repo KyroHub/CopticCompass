@@ -1,5 +1,5 @@
 import { SurfacePanel } from "@/components/SurfacePanel";
-import { formatAdminRagNumber } from "@/lib/admin/ragDashboard";
+import { formatAdminRagNumber } from "@/features/admin/lib/ragDashboard";
 import type { Language } from "@/types/i18n";
 
 import type { AdminRagIngestionCopy } from "./adminRagIngestionCopy";

@@ -26,7 +26,7 @@ describe("handleShenuteHistoryPost", () => {
     vi.doMock("./requestGuards", () => ({
       consumeShenuteHistoryRateLimit: async () => ({ ok: true }),
     }));
-    vi.doMock("@/lib/supabase/chatHistory", () => ({
+    vi.doMock("@/features/shenute/lib/server/chatHistory", () => ({
       deleteChatMessagesByIds: deleteChatMessagesByIdsMock,
       deleteChatSessionForUser: vi.fn(),
       listChatMessageSyncRows: async () => ({

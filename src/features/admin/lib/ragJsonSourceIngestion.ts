@@ -4,7 +4,7 @@ import { generateText } from "ai";
 import {
   buildGeminiStructuredSourceExtractionPrompt,
   buildThothStructuredSourceExtractionPrompt,
-} from "@/lib/ai/prompts/ragIngestion";
+} from "@/features/admin/lib/ragIngestionPrompts";
 import { getGeminiModel } from "@/lib/gemini";
 import { tryParseJsonFromModelAnswer } from "@/lib/llm";
 import { normalizeWhitespace, stripHtml, toStringArray } from "@/lib/text";

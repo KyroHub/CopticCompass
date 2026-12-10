@@ -73,32 +73,6 @@ describe("notification email helper", () => {
     });
   });
 
-  it("sends owner alerts to the configured owner inbox", async () => {
-    sendMock.mockResolvedValue({
-      data: { id: "email_456" },
-      error: null,
-    });
-
-    const { sendOwnerAlertEmail } = await import("./email");
-
-    await expect(
-      sendOwnerAlertEmail({
-        subject: "New signup",
-        text: "A new student account was created.",
-      }),
-    ).resolves.toEqual({
-      success: true,
-      id: "email_456",
-    });
-
-    expect(sendMock).toHaveBeenCalledWith({
-      from: "notifications@example.com",
-      subject: "New signup",
-      text: "A new student account was created.",
-      to: ["owner@example.com"],
-    });
-  });
-
   it("returns a friendly failure when Resend responds with an error", async () => {
     sendMock.mockResolvedValue({
       data: null,

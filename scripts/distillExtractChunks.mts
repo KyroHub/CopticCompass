@@ -1,8 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
-import { createClient } from "@supabase/supabase-js";
+
 import nextEnv from "@next/env";
+import { createClient } from "@supabase/supabase-js";
 
 type ChunkRow = {
   content: string;

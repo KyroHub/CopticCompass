@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { parseShenuteRetrievalAnalysisResponse } from "./shenute";
+import { parseShenuteRetrievalAnalysisResponse } from "./prompts";
 
 describe("parseShenuteRetrievalAnalysisResponse", () => {
   it("recovers fenced retrieval-analysis JSON and normalizes known fields", () => {

@@ -1,7 +1,7 @@
 import type {
   NMTTranslationRequest,
   NMTTranslationSuggestion,
-} from "@/lib/copticTranslator";
+} from "@/features/shenute/lib/server/copticTranslator";
 
 import type { ContextDoc } from "./chatTypes";
 

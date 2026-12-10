@@ -2,19 +2,19 @@ import "server-only";
 
 import { generateText } from "ai";
 
-import { isShenuteAbortError } from "@/features/shenute/lib/shenuteTurnMachine";
-import {
-  buildShenuteRetrievalAnalysisPrompt,
-  parseShenuteRetrievalAnalysisResponse,
-} from "@/lib/ai/prompts/shenute";
 import {
   requestNMTTranslation,
   type NMTTranslationSuggestion,
-} from "@/lib/copticTranslator";
+} from "@/features/shenute/lib/server/copticTranslator";
 import {
   formatNMTForDistillation,
   recordDistillationExample,
-} from "@/lib/distillation";
+} from "@/features/shenute/lib/server/distillation";
+import {
+  buildShenuteRetrievalAnalysisPrompt,
+  parseShenuteRetrievalAnalysisResponse,
+} from "@/features/shenute/lib/server/prompts";
+import { isShenuteAbortError } from "@/features/shenute/lib/shenuteTurnMachine";
 import { getGeminiModel } from "@/lib/gemini";
 
 import { searchCopticDocuments, searchVocabularyByKeywords } from "./retrieval";

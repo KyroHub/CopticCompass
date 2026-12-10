@@ -1,7 +1,7 @@
 import "server-only";
 
+import type { AdminRagBulkJsonResult } from "@/features/admin/lib/ragDashboard";
 import { ingestRagFile } from "@/features/admin/lib/ragIngestion";
-import type { AdminRagBulkJsonResult } from "@/lib/admin/ragDashboard";
 import {
   discoverJsonKnowledgeSources,
   getRagJsonSourceLocations,
@@ -9,7 +9,7 @@ import {
   type RagJsonKnowledgeSource,
   type RagJsonSourceDiscoveryOptions,
   type RagJsonSourceLocations,
-} from "@/lib/server/ragJsonSources";
+} from "@/features/admin/lib/server/ragJsonSources";
 
 import {
   buildAdminRagJsonSourceEmptyFileResult,

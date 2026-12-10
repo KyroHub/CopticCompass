@@ -1,7 +1,9 @@
 import * as fs from "fs";
 import * as path from "path";
 import { fileURLToPath } from "url";
+
 import { format } from "prettier";
+
 import { createGrammarStaticExportFiles } from "../src/content/grammar/build.ts";
 
 const __filename = fileURLToPath(import.meta.url);

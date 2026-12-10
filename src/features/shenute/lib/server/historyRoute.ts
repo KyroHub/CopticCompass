@@ -8,8 +8,7 @@ import {
   normalizeShenuteSavedChatRows,
   parseShenuteHistoryMessages,
   toOptionalShenuteHistorySessionId,
-} from "@/lib/shenute/historyPayload";
-import { getAuthenticatedUser } from "@/lib/supabase/authQueries";
+} from "@/features/shenute/lib/historyPayload";
 import {
   deleteChatMessagesByIds,
   deleteChatSessionForUser,
@@ -19,7 +18,8 @@ import {
   upsertChatMessages,
   upsertChatSession,
   type ChatMessageUpsertRow,
-} from "@/lib/supabase/chatHistory";
+} from "@/features/shenute/lib/server/chatHistory";
+import { getAuthenticatedUser } from "@/lib/supabase/authQueries";
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 

@@ -3,16 +3,16 @@ import "server-only";
 import { streamText, type UIMessage } from "ai";
 
 import {
+  createHfAssistantText,
+  createOpenRouterAssistantText,
+  createThothAssistantText,
+} from "@/features/shenute/lib/server/chatCompletions";
+import {
   getConfiguredHuggingFaceFallbacks,
   isShenuteAbortError,
   reduceShenuteServerTurnState,
   type ShenuteServerTurnState,
 } from "@/features/shenute/lib/shenuteTurnMachine";
-import {
-  createHfAssistantText,
-  createOpenRouterAssistantText,
-  createThothAssistantText,
-} from "@/lib/ai/chatCompletions";
 import { getGeminiModel } from "@/lib/gemini";
 
 import {
