@@ -1,3 +1,9 @@
+import {
+  normalizeWhitespace,
+  stripHtmlTags,
+  stripScriptAndStyleBlocks,
+} from "./text";
+
 export async function readJsonResponse<T>(response: Response) {
   const text = await response.text();
 
@@ -20,12 +26,9 @@ export function safeParseJson<T>(value: string) {
 }
 
 export function summarizeResponseText(value: string, fallback: string) {
-  const normalized = value
-    .replace(/<script[\s\S]*?<\/script>/gi, " ")
-    .replace(/<style[\s\S]*?<\/style>/gi, " ")
-    .replace(/<[^>]+>/g, " ")
-    .replace(/\s+/g, " ")
-    .trim();
+  const normalized = normalizeWhitespace(
+    stripHtmlTags(stripScriptAndStyleBlocks(value), " "),
+  );
 
   if (!normalized) {
     return fallback;

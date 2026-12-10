@@ -46,6 +46,15 @@ describe("summarizeResponseText", () => {
     ).toBe("An error occurred. Please retry later.");
   });
 
+  it("strips script and style blocks even with malformed closing tags or nested tag fragments", () => {
+    expect(
+      summarizeResponseText(
+        '<html><head><style>body{display:none}</style ><script>alert(1)</script foo="bar"></head><body><div<script>x</script>>Service unavailable</div></body></html>',
+        "Fallback message",
+      ),
+    ).toBe("Service unavailable");
+  });
+
   it("falls back when the response body is empty", () => {
     expect(summarizeResponseText("   ", "Fallback message")).toBe(
       "Fallback message",
