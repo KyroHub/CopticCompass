@@ -1060,6 +1060,7 @@ declare
   v_actor_id uuid := auth.uid();
   v_now timestamptz := now();
   v_release public.content_releases%rowtype;
+  v_sent_recipient_count integer := 0;
   v_target record;
   v_target_count integer := 0;
   v_total_recipient_count integer := 0;
@@ -1090,8 +1091,13 @@ begin
     raise exception 'Content release not found';
   end if;
 
-  if v_release.status not in ('approved', 'partially_failed') then
-    raise exception 'Only approved or partially failed releases can be queued';
+  if v_release.status not in ('approved', 'partially_failed')
+     and not (
+       v_release.status = 'sending'
+       and v_release.delivery_started_at is not null
+       and v_release.delivery_started_at <= v_now - interval '15 minutes'
+     ) then
+    raise exception 'Only approved, partially failed, or stale sending releases can be queued';
   end if;
 
   for v_target in
@@ -1194,15 +1200,7 @@ begin
         else excluded.subject_snapshot
       end,
       updated_at = v_now;
-
-    v_target_count := v_target_count + 1;
-    v_total_recipient_count :=
-      v_total_recipient_count + v_target.recipient_count_snapshot;
   end loop;
-
-  if v_target_count = 0 then
-    raise exception 'At least one release target is required';
-  end if;
 
   update public.content_release_targets as target
   set
@@ -1226,6 +1224,30 @@ begin
         and btrim(planned.topic_id) = target.topic_id
     );
 
+  select
+    count(*)::integer,
+    coalesce(sum(target.recipient_count_snapshot), 0)::integer,
+    coalesce(
+      sum(
+        case
+          when target.status = 'accepted' then target.recipient_count_snapshot
+          else 0
+        end
+      ),
+      0
+    )::integer
+  into
+    v_target_count,
+    v_total_recipient_count,
+    v_sent_recipient_count
+  from public.content_release_targets as target
+  where target.release_id = p_release_id
+    and target.status <> 'cancelled';
+
+  if v_target_count = 0 then
+    raise exception 'At least one release target is required';
+  end if;
+
   update public.content_releases
   set
     delivery_cursor = null,
@@ -1237,9 +1259,9 @@ begin
       'eligible_recipient_count', v_total_recipient_count,
       'failed_count', 0,
       'item_count', p_item_count,
-      'processed_recipient_count', 0,
-      'remaining_recipient_count', v_total_recipient_count,
-      'sent_count', 0,
+      'processed_recipient_count', v_sent_recipient_count,
+      'remaining_recipient_count', greatest(v_total_recipient_count - v_sent_recipient_count, 0),
+      'sent_count', v_sent_recipient_count,
       'skipped_count', 0
     ),
     last_delivery_error = null,

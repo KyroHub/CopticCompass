@@ -46,14 +46,8 @@ export async function ingestAdminRagFile({
   userId: string;
 }): Promise<RagIngestionResult> {
   const resolvedDependencies = resolveWorkflowDependencies(dependencies);
-  const {
-    embeddingProvider,
-    enableOcr,
-    file,
-    forceOcr,
-    requestId,
-    sourceTitle,
-  } = parsedForm;
+  const { embeddingProvider, enableOcr, file, requestId, sourceTitle } =
+    parsedForm;
 
   resolvedDependencies.log(
     `[RAG:${requestId}] API request received for ${file.name} with provider=${embeddingProvider}.`,
@@ -62,7 +56,6 @@ export async function ingestAdminRagFile({
   const result = await resolvedDependencies.ingestRagFile({
     embeddingProvider,
     enableOcr,
-    forceOcr,
     file,
     ingestId: requestId,
     sourceTitle,

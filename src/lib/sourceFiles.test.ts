@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 
-import { detectReadableSourceType, getFileExtension } from "@/lib/sourceFiles";
+import {
+  detectReadableSourceType,
+  getFileExtension,
+  isPdfSourceFile,
+} from "@/lib/sourceFiles";
 
 describe("source file primitives", () => {
   it("extracts lowercase file extensions", () => {
@@ -8,7 +12,7 @@ describe("source file primitives", () => {
     expect(getFileExtension("README")).toBe("readme");
   });
 
-  it("classifies readable source files by MIME type or extension", () => {
+  it("classifies supported DOCX, image, and text files while excluding PDF", () => {
     expect(
       detectReadableSourceType({
         name: "scan",
@@ -23,10 +27,22 @@ describe("source file primitives", () => {
     ).toBe("text");
     expect(
       detectReadableSourceType({
+        name: "lexicon.docx",
+        type: "",
+      }),
+    ).toBe("docx");
+    expect(
+      isPdfSourceFile({
         name: "grammar.pdf",
         type: "",
       }),
-    ).toBe("pdf");
+    ).toBe(true);
+    expect(
+      detectReadableSourceType({
+        name: "grammar.pdf",
+        type: "application/pdf",
+      }),
+    ).toBeNull();
   });
 
   it("rejects unsupported source files", () => {

@@ -119,23 +119,3 @@ Output ONLY a valid JSON Array. Do not wrap with \`\`\`json.
 Data:
 ${options.sampleText}`;
 }
-
-export function buildThothPdfOcrReconciliationPrompt(options: {
-  inputLimit: number;
-  nativePdfText: string;
-  ocrText: string;
-}) {
-  return `You are THOTH AI reconciling OCR and native PDF extraction for Coptic language sources.
-Return only valid JSON with schema:
-{
-  "strategy": "merge" | "ocr" | "pdf",
-  "confidence": 0.0,
-  "reconciledText": "single cleaned text"
-}
-
-Native PDF text:
-${options.nativePdfText.slice(0, options.inputLimit)}
-
-OCR text:
-${options.ocrText.slice(0, options.inputLimit)}`;
-}

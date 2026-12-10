@@ -1,4 +1,6 @@
-export type ReadableSourceType = "docx" | "image" | "pdf" | "text";
+export type ReadableSourceType = "docx" | "image" | "text";
+
+export const MAX_ADMIN_RAG_FILE_BYTES = 15 * 1024 * 1024;
 
 const IMAGE_MIME_PREFIX = "image/";
 const PDF_MIME = "application/pdf";
@@ -45,23 +47,39 @@ const TEXT_EXTENSIONS = new Set([
 ]);
 
 export function getFileExtension(fileName: string) {
-  const extension = fileName.split(".").pop();
+  const parts = fileName.split(".");
+  if (parts.length < 2) {
+    return fileName.toLowerCase();
+  }
+
+  const extension = parts.pop();
   return extension ? extension.toLowerCase() : "";
 }
 
 /**
- * Classifies readable uploads by MIME type first and extension second so
- * browser-blank `File.type` values still route common source formats correctly.
+ * Identifies PDF uploads explicitly so Admin RAG can reject them with a clear
+ * contract message instead of a generic unsupported-file failure.
+ */
+export function isPdfSourceFile(file: { name: string; type: string }) {
+  const hasDot = file.name.includes(".");
+  const extension = hasDot ? getFileExtension(file.name) : "";
+  return file.type === PDF_MIME || extension === "pdf";
+}
+
+/**
+ * Classifies readable Admin RAG uploads by MIME type first and extension second
+ * so browser-blank `File.type` values still route supported source formats.
  */
 export function detectReadableSourceType(file: {
   name: string;
   type: string;
 }): ReadableSourceType | null {
-  const extension = getFileExtension(file.name);
-
-  if (file.type === PDF_MIME || extension === "pdf") {
-    return "pdf";
+  if (isPdfSourceFile(file)) {
+    return null;
   }
+
+  const hasDot = file.name.includes(".");
+  const extension = hasDot ? getFileExtension(file.name) : "";
 
   if (
     file.type.startsWith(IMAGE_MIME_PREFIX) ||

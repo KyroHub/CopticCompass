@@ -90,7 +90,6 @@ const privilegedServerOnlyModules = [
   "src/features/admin/lib/ragIngestionLogging.ts",
   "src/features/admin/lib/ragIngestionUtils.ts",
   "src/features/admin/lib/ragJsonSourceIngestion.ts",
-  "src/features/admin/lib/ragOcrReconciliation.ts",
   "src/features/admin/lib/ragPersistence.ts",
   "src/features/admin/lib/ragSourceReaders.ts",
   "src/features/admin/lib/server/ragFileIngestionWorkflow.ts",

@@ -60,9 +60,10 @@ describe("admin content release actions", () => {
     expect(contentReleaseItemInsertMock).not.toHaveBeenCalled();
   });
 
-  it("updates content release status and revalidates admin pages", async () => {
+  it("updates content release status with editable-status SQL guard and revalidates admin pages", async () => {
     const {
       contentReleaseUpdateEqMock,
+      contentReleaseUpdateInMock,
       revalidatePathMock,
       updateContentReleaseStatus,
     } = await loadAdminModule();
@@ -75,6 +76,11 @@ describe("admin content release actions", () => {
       "id",
       "44444444-4444-4444-8444-444444444444",
     );
+    expect(contentReleaseUpdateInMock).toHaveBeenCalledWith("status", [
+      "draft",
+      "approved",
+      "cancelled",
+    ]);
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
     expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
     expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
@@ -212,9 +218,35 @@ describe("admin content release actions", () => {
     expect(invokeSupabaseEdgeFunctionMock).not.toHaveBeenCalled();
   });
 
-  it("queues partially failed content releases for target retry", async () => {
+  it("locks already-accepted locale targets verbatim when retrying partially failed releases", async () => {
     const { contentReleaseQueueRpcMock, sendContentRelease } =
       await loadAdminModule({
+        acceptedReleaseTargets: [
+          {
+            language: "en",
+            recipient_count_snapshot: 42,
+            segment_id: "segment_lessons_en_locked",
+            subject_snapshot: "Locked sent EN subject",
+            topic_id: "topic_lessons",
+          },
+        ],
+        audienceContacts: [
+          {
+            books_opt_in: true,
+            consented_at: "2026-03-28T10:00:00.000Z",
+            created_at: "2026-03-28T10:00:00.000Z",
+            email: "nl-reader@example.com",
+            full_name: "NL Reader",
+            general_updates_opt_in: true,
+            id: "contact_nl_1",
+            lessons_opt_in: true,
+            locale: "nl",
+            profile_id: null,
+            source: "signup",
+            unsubscribed_at: null,
+            updated_at: "2026-03-28T10:00:00.000Z",
+          },
+        ],
         release: createDefaultRelease({
           last_delivery_error: "Dutch broadcast failed.",
           status: "partially_failed",
@@ -229,7 +261,26 @@ describe("admin content release actions", () => {
       success: true,
     });
 
-    expect(contentReleaseQueueRpcMock).toHaveBeenCalledOnce();
+    expect(contentReleaseQueueRpcMock).toHaveBeenCalledWith({
+      p_item_count: 1,
+      p_release_id: "44444444-4444-4444-8444-444444444444",
+      p_targets: [
+        {
+          language: "en",
+          recipient_count_snapshot: 42,
+          segment_id: "segment_lessons_en_locked",
+          subject_snapshot: "Locked sent EN subject",
+          topic_id: "topic_lessons",
+        },
+        {
+          language: "nl",
+          recipient_count_snapshot: 1,
+          segment_id: "segment_lessons_nl",
+          subject_snapshot: "Nieuwe les beschikbaar",
+          topic_id: "topic_lessons",
+        },
+      ],
+    });
   });
 
   it("blocks release queueing when Broadcast Topic configuration is incomplete", async () => {
@@ -280,16 +331,17 @@ describe("admin content release actions", () => {
     expect(contentReleaseUpdateEqMock).not.toHaveBeenCalled();
   });
 
-  it("rejects release queueing when background delivery is already in progress", async () => {
+  it("rejects release queueing when background delivery is actively in progress", async () => {
+    const recentStart = new Date(Date.now() - 2 * 60 * 1000).toISOString();
     const { invokeSupabaseEdgeFunctionMock, sendContentRelease } =
       await loadAdminModule({
         release: createDefaultRelease({
           delivery_cursor: "reader-025@example.com",
-          delivery_requested_at: "2026-03-28T11:00:00.000Z",
+          delivery_requested_at: recentStart,
           delivery_requested_by: "admin_123",
-          delivery_started_at: "2026-03-28T11:00:02.000Z",
+          delivery_started_at: recentStart,
           status: "sending",
-          updated_at: "2026-03-28T11:00:02.000Z",
+          updated_at: recentStart,
         }),
       });
 
@@ -301,6 +353,43 @@ describe("admin content release actions", () => {
     });
 
     expect(invokeSupabaseEdgeFunctionMock).not.toHaveBeenCalled();
+  });
+
+  it("recovers stalled sending leases older than 15 minutes without losing accepted targets", async () => {
+    const staleStart = new Date(Date.now() - 20 * 60 * 1000).toISOString();
+    const {
+      contentReleaseQueueRpcMock,
+      invokeSupabaseEdgeFunctionMock,
+      sendContentRelease,
+    } = await loadAdminModule({
+      acceptedReleaseTargets: [
+        {
+          language: "en",
+          recipient_count_snapshot: 7,
+          segment_id: "segment_lessons_en",
+          subject_snapshot: "New lesson available",
+          topic_id: "topic_lessons",
+        },
+      ],
+      release: createDefaultRelease({
+        delivery_requested_at: staleStart,
+        delivery_requested_by: "admin_123",
+        delivery_started_at: staleStart,
+        status: "sending",
+        updated_at: staleStart,
+      }),
+    });
+
+    await expect(
+      sendContentRelease(null, createContentReleaseStatusFormData()),
+    ).resolves.toEqual({
+      message:
+        "Stalled release recovered and re-queued. Delivery will continue in the background.",
+      success: true,
+    });
+
+    expect(contentReleaseQueueRpcMock).toHaveBeenCalledOnce();
+    expect(invokeSupabaseEdgeFunctionMock).toHaveBeenCalledOnce();
   });
 
   it("resumes queued releases without resetting their progress cursor", async () => {
@@ -363,6 +452,34 @@ describe("admin content release actions", () => {
       1,
       "id",
       "44444444-4444-4444-8444-444444444444",
+    );
+  });
+
+  it("preserves partially_failed status instead of regressing to approved when a retry worker invocation fails", async () => {
+    const { contentReleaseUpdateMock, sendContentRelease } =
+      await loadAdminModule({
+        invokeWorkerResult: {
+          error: "Worker unavailable",
+          status: 500,
+          success: false,
+        },
+        release: createDefaultRelease({
+          last_delivery_error: "Dutch broadcast failed.",
+          status: "partially_failed",
+        }),
+      });
+
+    await expect(
+      sendContentRelease(null, createContentReleaseStatusFormData()),
+    ).resolves.toEqual({
+      message: "The background release worker could not be started right now.",
+      success: false,
+    });
+
+    expect(contentReleaseUpdateMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        status: "partially_failed",
+      }),
     );
   });
 });

@@ -1,4 +1,5 @@
 import "server-only";
+import { isPdfSourceFile, MAX_ADMIN_RAG_FILE_BYTES } from "@/lib/sourceFiles";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
 import { normalizeWhitespace } from "@/lib/text";
 
@@ -14,8 +15,9 @@ import {
   markLiveIngestionDone,
 } from "./ragIngestionLogging";
 import {
+  checkExistingRagDocumentSource,
   insertRagDocumentChunks,
-  prepareRagDocumentUpdate,
+  sweepSupersededRagDocumentChunks,
 } from "./ragPersistence";
 import { detectSourceType, extractSourceText } from "./ragSourceReaders";
 
@@ -28,14 +30,14 @@ import type {
 export { getRagIngestionLogs };
 
 /**
- * Runs the full admin RAG ingestion pipeline for one uploaded source: replace
- * any recent matching source, extract text, chunk/proofcheck it, embed the
- * chunks, and persist them with progress logs for the admin console.
+ * Runs the full admin RAG ingestion pipeline for one uploaded source: validate
+ * upload contract before DB mutation, extract text, chunk/proofcheck, embed,
+ * stage new chunks by `ingestionId`, and sweep superseded versions only after
+ * replacement chunks succeed.
  */
 export async function ingestRagFile({
   embeddingProvider = "hf",
   enableOcr,
-  forceOcr = false,
   file,
   ingestId,
   jsonChunkMode = "default",
@@ -47,20 +49,48 @@ export async function ingestRagFile({
   const ingestionId = ingestId ?? crypto.randomUUID();
   const startMs = Date.now();
   const logs: RagIngestionLogEntry[] = [];
-  const serviceRoleClient = createServiceRoleClient();
   logIngestion(
     ingestionId,
-    `Started ingestion for ${file.name} with provider=${embeddingProvider}, OCR=${enableOcr}, forceOcr=${forceOcr}.`,
+    `Started ingestion for ${file.name} with provider=${embeddingProvider}, OCR=${enableOcr}.`,
     logs,
   );
 
   try {
-    const { isUpdate } = await prepareRagDocumentUpdate({
-      ingestionId,
-      logs,
-      sourceTitle,
-      supabase: serviceRoleClient,
-    });
+    if (file.size <= 0) {
+      logIngestion(ingestionId, "Rejected empty file upload.", logs);
+      return {
+        success: false,
+        error: "The uploaded file is empty.",
+        logs,
+      };
+    }
+
+    if (file.size > MAX_ADMIN_RAG_FILE_BYTES) {
+      logIngestion(
+        ingestionId,
+        `Rejected oversized file (${file.size} bytes).`,
+        logs,
+      );
+      return {
+        success: false,
+        error: "File exceeds the 15 MB Admin RAG upload limit.",
+        logs,
+      };
+    }
+
+    if (isPdfSourceFile(file)) {
+      logIngestion(
+        ingestionId,
+        `Rejected disabled PDF upload: ${file.name}.`,
+        logs,
+      );
+      return {
+        success: false,
+        error:
+          "PDF ingestion is disabled in Admin RAG. Upload a DOCX, image (OCR), or plain-text file.",
+        logs,
+      };
+    }
 
     const sourceType = detectSourceType(file);
     if (!sourceType) {
@@ -72,10 +102,18 @@ export async function ingestRagFile({
       return {
         success: false,
         error:
-          "Unsupported file type. Try PDF, DOCX, image, or plain text formats (txt/md/csv/json/xml/html).",
+          "Unsupported file type. Upload a DOCX, image (OCR), or plain-text file (txt/md/csv/json/xml/html/yaml).",
         logs,
       };
     }
+
+    const serviceRoleClient = createServiceRoleClient();
+    const { isUpdate } = await checkExistingRagDocumentSource({
+      ingestionId,
+      logs,
+      sourceTitle,
+      supabase: serviceRoleClient,
+    });
 
     const extractStartMs = Date.now();
     logIngestion(
@@ -83,29 +121,16 @@ export async function ingestRagFile({
       `Extracting text from ${sourceType} source...`,
       logs,
     );
-    const { ocrUsed, reconciliation, text } = await extractSourceText(
+    const { ocrUsed, text } = await extractSourceText(
       file,
       sourceType,
       enableOcr,
-      forceOcr,
-      {
-        ingestId: ingestionId,
-        userId,
-      },
     );
     logIngestion(
       ingestionId,
       `Text extraction finished in ${Date.now() - extractStartMs} ms (${text.length} chars, OCR used=${ocrUsed}).`,
       logs,
     );
-
-    if (sourceType === "pdf" && reconciliation) {
-      logIngestion(
-        ingestionId,
-        `PDF verification: strategy=${reconciliation.strategy}, similarity=${reconciliation.similarity.toFixed(2)}, extractedChars=${reconciliation.extractedChars}, ocrChars=${reconciliation.ocrChars}.`,
-        logs,
-      );
-    }
 
     if (normalizeWhitespace(text).length < 60) {
       logIngestion(
@@ -116,7 +141,9 @@ export async function ingestRagFile({
       return {
         success: false,
         error:
-          "Could not extract enough text from this file. Try a clearer file or enable OCR.",
+          sourceType === "image" && !enableOcr
+            ? "Enable OCR for image uploads before ingesting."
+            : "Could not extract enough text from this file. Try a clearer file or enable OCR for images.",
         logs,
       };
     }
@@ -207,6 +234,14 @@ export async function ingestRagFile({
       supabase: serviceRoleClient,
       uploadedAt,
       userId,
+    });
+
+    await sweepSupersededRagDocumentChunks({
+      ingestionId,
+      isUpdate,
+      logs,
+      sourceTitle,
+      supabase: serviceRoleClient,
     });
 
     const totalMs = Date.now() - startMs;

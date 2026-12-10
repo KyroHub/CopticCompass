@@ -50,6 +50,15 @@ const nextConfig: NextConfig = {
       },
     ];
   },
+  async redirects() {
+    return [
+      {
+        source: "/:locale(en|nl)/ocr",
+        destination: "/shenute",
+        permanent: false,
+      },
+    ];
+  },
   images: {
     remotePatterns: [
       {

@@ -9,7 +9,10 @@ import {
   getAdminRagErrorMessage,
 } from "@/features/admin/lib/server/ragIngestionRouteResponses";
 import { requireAdminRagRouteAccess } from "@/features/admin/lib/server/ragRouteGuards";
-import { parseAdminRagIngestForm } from "@/lib/admin/ragRequestPayload";
+import {
+  getAdminRagIngestFailureResponse,
+  parseAdminRagIngestForm,
+} from "@/lib/admin/ragRequestPayload";
 
 export async function handleAdminRagIngestPost(request: Request) {
   let requestId = crypto.randomUUID();
@@ -28,12 +31,14 @@ export async function handleAdminRagIngestPost(request: Request) {
     requestId = parsedForm.requestId;
 
     if (!parsedForm.success) {
+      const failure = getAdminRagIngestFailureResponse(parsedForm.reason);
       const response = buildAdminRagErrorResponse(
         {
           success: false,
-          error: "Upload a file to ingest.",
+          error: failure.message,
+          ingestId: requestId,
         },
-        400,
+        failure.status,
       );
       return NextResponse.json(response.payload, response.init);
     }

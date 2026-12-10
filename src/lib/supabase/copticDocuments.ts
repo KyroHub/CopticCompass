@@ -46,16 +46,38 @@ export async function listCopticDocumentMetadataBySourceName(
 }
 
 /**
- * Deletes all RAG document chunks for one source title.
+ * Deletes staged RAG document chunks belonging to one failed ingestion run so
+ * partial batch inserts roll back without touching previously indexed versions.
  */
-export async function deleteCopticDocumentsBySourceName(
+export async function deleteCopticDocumentsByIngestionId(
   supabase: AppSupabaseClient,
-  sourceName: string,
+  ingestionId: string,
 ) {
   const { error } = await supabase
     .from("coptic_documents")
     .delete()
-    .eq("metadata->>sourceName", sourceName);
+    .eq("metadata->>ingestionId", ingestionId);
+
+  return { error };
+}
+
+/**
+ * Sweeps superseded RAG document chunks for one source title after a newly
+ * staged ingestion run finishes inserting all replacement batches.
+ */
+export async function deleteStaleCopticDocumentsBySourceName(
+  supabase: AppSupabaseClient,
+  sourceName: string,
+  activeIngestionId: string,
+) {
+  const quotedIngestionId = JSON.stringify(activeIngestionId);
+  const { error } = await supabase
+    .from("coptic_documents")
+    .delete()
+    .eq("metadata->>sourceName", sourceName)
+    .or(
+      `metadata->>ingestionId.is.null,metadata->>ingestionId.neq.${quotedIngestionId}`,
+    );
 
   return { error };
 }

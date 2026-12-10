@@ -1,9 +1,11 @@
 import "server-only";
 
-import type {
-  ContentReleaseCandidate,
-  ContentReleaseItemRow,
-  ContentReleaseRow,
+import {
+  CONTENT_RELEASE_EDITABLE_STATUSES,
+  type ContentReleaseCandidate,
+  type ContentReleaseItemRow,
+  type ContentReleaseRow,
+  type ContentReleaseTargetRow,
 } from "@/features/communications/lib/releases";
 import type { QueryResult } from "@/lib/supabase/queryTypes";
 import type { Language } from "@/types/i18n";
@@ -155,7 +157,8 @@ export async function updateContentReleaseStatusRecord(options: {
       status: options.status,
       updated_at: new Date().toISOString(),
     })
-    .eq("id", options.releaseId);
+    .eq("id", options.releaseId)
+    .in("status", [...CONTENT_RELEASE_EDITABLE_STATUSES]);
 }
 
 /**
@@ -243,24 +246,65 @@ export async function queueContentReleaseDeliveryRecord(options: {
   };
 }
 
+type AcceptedContentReleaseTargetSnapshot = Pick<
+  ContentReleaseTargetRow,
+  | "language"
+  | "recipient_count_snapshot"
+  | "segment_id"
+  | "subject_snapshot"
+  | "topic_id"
+>;
+
+/**
+ * Loads already-accepted Broadcast target snapshots for a release so retries
+ * preserve delivered locale targets verbatim without re-counting or re-sending.
+ */
+export async function loadAcceptedContentReleaseTargets(options: {
+  releaseId: string;
+  supabase: AdminSupabase;
+}): Promise<QueryResult<AcceptedContentReleaseTargetSnapshot[]>> {
+  const { data, error } = await options.supabase
+    .from("content_release_targets")
+    .select(
+      "language, recipient_count_snapshot, segment_id, subject_snapshot, topic_id",
+    )
+    .eq("release_id", options.releaseId)
+    .eq("status", "accepted");
+
+  return {
+    data: (data ?? []) as AcceptedContentReleaseTargetSnapshot[],
+    error,
+  };
+}
+
 /**
  * Restores the release status after the background worker could not be started,
- * preserving queued releases as queued while returning newly queued drafts to
- * the approved state.
+ * preserving queued releases as queued, partially delivered releases as
+ * partially_failed, and newly queued drafts as approved.
  */
 export async function revertQueuedContentReleaseRecord(options: {
-  isResumingQueuedRelease: boolean;
+  previousStatus: ContentReleaseRow["status"];
   releaseId: string;
   supabase: AdminSupabase;
 }): Promise<ContentReleaseMutationResult> {
   const revertTimestamp = new Date().toISOString();
+  let restoredStatus: ContentReleaseRow["status"] = "approved";
+
+  if (options.previousStatus === "queued") {
+    restoredStatus = "queued";
+  } else if (
+    options.previousStatus === "partially_failed" ||
+    options.previousStatus === "sending"
+  ) {
+    restoredStatus = "partially_failed";
+  }
 
   return options.supabase
     .from("content_releases")
     .update({
       last_delivery_error:
         "The background delivery worker could not be started.",
-      status: options.isResumingQueuedRelease ? "queued" : "approved",
+      status: restoredStatus,
       updated_at: revertTimestamp,
     })
     .eq("id", options.releaseId);

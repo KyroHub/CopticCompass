@@ -6,6 +6,8 @@ type AdminModuleContext = {
   contentReleaseItemInsertMock: ReturnType<typeof vi.fn>;
   contentReleaseQueueRpcMock: ReturnType<typeof vi.fn>;
   contentReleaseUpdateEqMock: ReturnType<typeof vi.fn>;
+  contentReleaseUpdateInMock: ReturnType<typeof vi.fn>;
+  contentReleaseUpdateMock: ReturnType<typeof vi.fn>;
   createContentReleaseDraft: typeof import("./admin").createContentReleaseDraft;
   deleteContentReleaseDraft: typeof import("./admin").deleteContentReleaseDraft;
   deleteSubmission: typeof import("./admin").deleteSubmission;
@@ -31,6 +33,13 @@ type AdminModuleContext = {
 };
 
 type AdminHarnessOptions = {
+  acceptedReleaseTargets?: Array<{
+    language: "en" | "nl";
+    recipient_count_snapshot: number;
+    segment_id: string;
+    subject_snapshot: string;
+    topic_id: string;
+  }>;
   audienceContacts?: AudienceContactFixture[];
   contactUpdateError?: { message?: string } | null;
   existingReleaseEvents?: {
@@ -360,9 +369,22 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
   const contactUpdateEqMock = vi.fn().mockResolvedValue({
     error: options.contactUpdateError ?? null,
   });
-  const contentReleaseUpdateEqMock = vi.fn().mockResolvedValue({
+  const contentReleaseUpdateResult = {
     error: options.contentReleaseUpdateError ?? null,
-  });
+  };
+  const contentReleaseUpdateInMock = vi
+    .fn()
+    .mockResolvedValue(contentReleaseUpdateResult);
+  const contentReleaseUpdateEqMock = vi.fn(() => ({
+    in: contentReleaseUpdateInMock,
+    then: (
+      resolve: (value: typeof contentReleaseUpdateResult) => unknown,
+      reject?: (reason: unknown) => unknown,
+    ) => Promise.resolve(contentReleaseUpdateResult).then(resolve, reject),
+  }));
+  const contentReleaseUpdateMock = vi.fn(() => ({
+    eq: contentReleaseUpdateEqMock,
+  }));
   const contentReleaseQueueRpcMock = vi.fn().mockResolvedValue({
     data: [
       {
@@ -529,8 +551,19 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
               maybeSingle: contentReleaseMaybeSingleMock,
             })),
           })),
-          update: vi.fn(() => ({
-            eq: contentReleaseUpdateEqMock,
+          update: contentReleaseUpdateMock,
+        };
+      }
+
+      if (table === "content_release_targets") {
+        return {
+          select: vi.fn(() => ({
+            eq: vi.fn(() => ({
+              eq: vi.fn().mockResolvedValue({
+                data: options.acceptedReleaseTargets ?? [],
+                error: null,
+              }),
+            })),
           })),
         };
       }
@@ -583,6 +616,8 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     contentReleaseItemInsertMock,
     contentReleaseQueueRpcMock,
     contentReleaseUpdateEqMock,
+    contentReleaseUpdateInMock,
+    contentReleaseUpdateMock,
     profileMaybeSingleMock,
     reportUpdateEqMock,
     submissionSelectMock,
@@ -707,6 +742,8 @@ export async function loadAdminModule(
     contentReleaseItemInsertMock: supabaseMocks.contentReleaseItemInsertMock,
     contentReleaseQueueRpcMock: supabaseMocks.contentReleaseQueueRpcMock,
     contentReleaseUpdateEqMock: supabaseMocks.contentReleaseUpdateEqMock,
+    contentReleaseUpdateInMock: supabaseMocks.contentReleaseUpdateInMock,
+    contentReleaseUpdateMock: supabaseMocks.contentReleaseUpdateMock,
     deleteContentReleaseDraft: mod.deleteContentReleaseDraft,
     profileMaybeSingleMock: supabaseMocks.profileMaybeSingleMock,
     reportUpdateEqMock: supabaseMocks.reportUpdateEqMock,

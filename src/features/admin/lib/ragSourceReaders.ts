@@ -8,30 +8,27 @@ import {
   isUnexpectedOcrUploadFieldError,
 } from "@/lib/server/ocrService";
 import { detectReadableSourceType } from "@/lib/sourceFiles";
-import { normalizeWhitespace } from "@/lib/text";
 
 import {
   OCR_MAX_RETRIES,
-  OCR_MIN_TEXT_LENGTH,
   OCR_TIMEOUT_MS,
   RETRY_BASE_MS,
 } from "./ragIngestionConfig";
 import { delay, shouldRetryNetworkError } from "./ragIngestionUtils";
-import { reconcilePdfExtractedAndOcrText } from "./ragOcrReconciliation";
 
-import type { PdfReconciliationSummary, SourceType } from "./ragIngestionTypes";
+import type { SourceType } from "./ragIngestionTypes";
 
 /**
  * Classifies uploads by MIME type first and extension second so browser-blank
- * `File.type` values still route common source formats correctly.
+ * `File.type` values still route supported source formats correctly.
  */
 export function detectSourceType(file: File): SourceType | null {
   return detectReadableSourceType(file);
 }
 
 /**
- * Sends one file through the configured OCR service with bounded retries across
- * both transient network failures and alternate multipart field names.
+ * Sends one image file through the configured OCR service with bounded retries
+ * across both transient network failures and alternate multipart field names.
  */
 async function runOcr(file: File): Promise<string> {
   const ocrServiceUrl = process.env.OCR_SERVICE_URL;
@@ -115,12 +112,6 @@ async function runOcr(file: File): Promise<string> {
   );
 }
 
-async function extractPdfText(_file: File): Promise<string> {
-  throw new Error(
-    "PDF processing is currently disabled due to dependency issues. Use JSON ingestion for now.",
-  );
-}
-
 async function extractDocxText(file: File): Promise<string> {
   const arrayBuffer = await file.arrayBuffer();
   const { value } = await mammoth.extractRawText({
@@ -137,26 +128,22 @@ async function extractTextFile(file: File): Promise<string> {
 }
 
 /**
- * Extracts readable source text while preserving the ingestion policy for each
- * source type: images require OCR, DOCX/text use deterministic readers, forced
- * OCR still falls back to native PDF extraction, and optional OCR reconciles
- * with native PDF text when both are available.
+ * Extracts readable source text for supported Admin RAG source types: images
+ * run through OCR when enabled, and DOCX/text use deterministic local readers.
  */
 export async function extractSourceText(
   file: File,
   sourceType: SourceType,
   enableOcr: boolean,
-  forceOcr: boolean = false,
-  context?: {
-    ingestId?: string;
-    userId?: string;
-  },
 ): Promise<{
   ocrUsed: boolean;
-  reconciliation?: PdfReconciliationSummary;
   text: string;
 }> {
   if (sourceType === "image") {
+    if (!enableOcr) {
+      return { ocrUsed: false, text: "" };
+    }
+
     const text = await runOcr(file);
     return { ocrUsed: Boolean(text), text };
   }
@@ -165,98 +152,5 @@ export async function extractSourceText(
     return { ocrUsed: false, text: await extractDocxText(file) };
   }
 
-  if (sourceType === "text") {
-    return { ocrUsed: false, text: await extractTextFile(file) };
-  }
-
-  if (forceOcr) {
-    let ocrText = "";
-    try {
-      ocrText =
-        sourceType === "pdf" ? await runOcrOnPdf(file) : await runOcr(file);
-    } catch (e) {
-      console.warn(
-        "[RAG Ingestion] Force OCR failed. Falling back to native PDF extraction.",
-        e,
-      );
-    }
-
-    let extractedText = "";
-    try {
-      extractedText = await extractPdfText(file);
-    } catch {}
-
-    if (ocrText && extractedText) {
-      const reconciled = await reconcilePdfExtractedAndOcrText(
-        extractedText,
-        ocrText,
-        context,
-      );
-      return {
-        ocrUsed: true,
-        reconciliation: reconciled.summary,
-        text: reconciled.text,
-      };
-    }
-
-    if (ocrText) {
-      return { ocrUsed: true, text: normalizeWhitespace(ocrText) };
-    }
-
-    if (extractedText) {
-      return { ocrUsed: false, text: normalizeWhitespace(extractedText) };
-    }
-
-    throw new Error(
-      "Both OCR and native PDF extraction failed for this document.",
-    );
-  }
-
-  const extractedText = await extractPdfText(file);
-
-  if (!enableOcr) {
-    return { ocrUsed: false, text: extractedText };
-  }
-
-  try {
-    const ocrText =
-      sourceType === "pdf" ? await runOcrOnPdf(file) : await runOcr(file);
-    if (!ocrText) {
-      return { ocrUsed: false, text: extractedText };
-    }
-
-    const reconciled = await reconcilePdfExtractedAndOcrText(
-      extractedText,
-      ocrText,
-      context,
-    );
-    return {
-      ocrUsed: true,
-      reconciliation: reconciled.summary,
-      text: reconciled.text,
-    };
-  } catch (error) {
-    console.warn(
-      "[RAG Ingestion] OCR failed. Falling back completely to extracted text.",
-      error,
-    );
-    if (normalizeWhitespace(extractedText).length >= OCR_MIN_TEXT_LENGTH) {
-      return { ocrUsed: false, text: extractedText };
-    }
-
-    if (normalizeWhitespace(extractedText).length > 0) {
-      return { ocrUsed: false, text: extractedText };
-    }
-
-    throw new Error(
-      `OCR processing failed and PDF extraction yielded no text. Original error: ${
-        error instanceof Error ? error.message : String(error)
-      }`,
-    );
-  }
-}
-async function runOcrOnPdf(_file: File): Promise<string> {
-  throw new Error(
-    "PDF OCR is currently disabled due to dependency issues. Use JSON ingestion for now.",
-  );
+  return { ocrUsed: false, text: await extractTextFile(file) };
 }
