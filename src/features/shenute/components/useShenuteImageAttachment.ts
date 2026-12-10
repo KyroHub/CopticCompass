@@ -1,4 +1,12 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+
+import {
+  createInitialShenuteIntakeState,
+  reduceShenuteIntakeState,
+  type ShenuteImageAttachmentSource,
+  type ShenuteIntakeEvent,
+  type ShenuteIntakeState,
+} from "@/features/shenute/lib/shenuteTurnMachine";
 
 type ShenuteImageAttachmentCopy = {
   cameraAccessFailed: string;
@@ -14,108 +22,186 @@ type UseShenuteImageAttachmentOptions = {
   onAttachmentChange?: () => void;
 };
 
-export type ShenuteImageAttachmentSource = "camera" | "upload";
+export type { ShenuteImageAttachmentSource };
+
+function stopMediaStreamTracks(stream: MediaStream | null) {
+  if (!stream) {
+    return;
+  }
+
+  for (const track of stream.getTracks()) {
+    track.stop();
+  }
+}
+
+function revokePreviewUrl(url: string | null) {
+  if (url) {
+    URL.revokeObjectURL(url);
+  }
+}
 
 export function useShenuteImageAttachment({
   copy,
   onAttachmentChange,
 }: UseShenuteImageAttachmentOptions) {
-  const [selectedImage, setSelectedImage] = useState<File | null>(null);
-  const [selectedImagePreviewUrl, setSelectedImagePreviewUrl] = useState<
-    string | null
-  >(null);
-  const [selectedImageSource, setSelectedImageSource] =
-    useState<ShenuteImageAttachmentSource | null>(null);
-  const [cameraOpen, setCameraOpen] = useState(false);
-  const [cameraError, setCameraError] = useState<string | null>(null);
+  const [state, setState] = useState<ShenuteIntakeState>(
+    createInitialShenuteIntakeState,
+  );
+  const latestStateRef = useRef<ShenuteIntakeState>(state);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const captureCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const cameraStreamRef = useRef<MediaStream | null>(null);
 
-  function clearSelectedImage() {
-    setSelectedImage(null);
-    setSelectedImageSource(null);
-    setCameraError(null);
-    onAttachmentChange?.();
+  const dispatch = useCallback((event: ShenuteIntakeEvent) => {
+    const nextState = reduceShenuteIntakeState(latestStateRef.current, event);
+    latestStateRef.current = nextState;
+    setState(nextState);
+    return nextState;
+  }, []);
 
-    setSelectedImagePreviewUrl((current) => {
-      if (current) {
-        URL.revokeObjectURL(current);
-      }
+  const currentAttachment =
+    state.phase === "streaming_response" ? null : state.attachment;
+  const selectedImage = currentAttachment?.file ?? null;
+  const selectedImagePreviewUrl = currentAttachment?.previewUrl ?? null;
+  const selectedImageSource = currentAttachment?.source ?? null;
+  const cameraOpen =
+    state.phase === "camera_live" || state.phase === "camera_capturing";
+  const cameraError =
+    state.phase === "editing" || state.phase === "camera_live"
+      ? state.cameraError
+      : null;
 
-      return null;
-    });
-
-    if (fileInputRef.current) {
-      fileInputRef.current.value = "";
-    }
-  }
-
-  function setImageAttachment(
-    file: File,
-    source: ShenuteImageAttachmentSource,
-  ) {
-    setSelectedImagePreviewUrl((current) => {
-      if (current) {
-        URL.revokeObjectURL(current);
-      }
-
-      return URL.createObjectURL(file);
-    });
-
-    setSelectedImage(file);
-    setSelectedImageSource(source);
-    onAttachmentChange?.();
-  }
-
-  function stopCamera() {
-    const stream = cameraStreamRef.current;
-    if (stream) {
-      for (const track of stream.getTracks()) {
-        track.stop();
-      }
-      cameraStreamRef.current = null;
-    }
+  const stopCamera = useCallback(() => {
+    stopMediaStreamTracks(cameraStreamRef.current);
+    cameraStreamRef.current = null;
 
     if (videoRef.current) {
       videoRef.current.srcObject = null;
     }
 
-    setCameraOpen(false);
-  }
+    dispatch({ type: "CAMERA_CLOSED" });
+  }, [dispatch]);
 
-  async function openCamera() {
+  const clearSelectedImage = useCallback(() => {
+    const prev = latestStateRef.current;
+    const prevUrl =
+      prev.phase === "streaming_response"
+        ? null
+        : (prev.attachment?.previewUrl ?? null);
+    revokePreviewUrl(prevUrl);
+
+    dispatch({ type: "ATTACHMENT_CLEARED" });
+    onAttachmentChange?.();
+
+    if (fileInputRef.current) {
+      fileInputRef.current.value = "";
+    }
+  }, [dispatch, onAttachmentChange]);
+
+  const setImageAttachment = useCallback(
+    (file: File, source: ShenuteImageAttachmentSource) => {
+      const prev = latestStateRef.current;
+      const prevUrl =
+        prev.phase === "streaming_response"
+          ? null
+          : (prev.attachment?.previewUrl ?? null);
+      revokePreviewUrl(prevUrl);
+
+      stopMediaStreamTracks(cameraStreamRef.current);
+      cameraStreamRef.current = null;
+      if (videoRef.current) {
+        videoRef.current.srcObject = null;
+      }
+
+      const previewUrl = URL.createObjectURL(file);
+      dispatch({
+        attachment: {
+          file,
+          previewUrl,
+          source,
+        },
+        type: "ATTACHMENT_SELECTED",
+      });
+      onAttachmentChange?.();
+    },
+    [dispatch, onAttachmentChange],
+  );
+
+  const openCamera = useCallback(async () => {
+    const previousState = latestStateRef.current;
+    if (previousState.phase !== "editing") {
+      return;
+    }
+
     if (
       typeof navigator === "undefined" ||
       !navigator.mediaDevices?.getUserMedia
     ) {
-      setCameraError(copy.cameraNotSupported);
+      const started = dispatch({ type: "CAMERA_OPEN_STARTED" });
+      dispatch({
+        cameraEpoch: started.cameraEpoch,
+        errorMessage: copy.cameraNotSupported,
+        type: "CAMERA_OPEN_FAILED",
+      });
       return;
     }
 
+    const startedState = dispatch({ type: "CAMERA_OPEN_STARTED" });
+    if (startedState.phase !== "camera_opening") {
+      return;
+    }
+    const attemptEpoch = startedState.cameraEpoch;
+
     try {
-      setCameraError(null);
       const stream = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "environment" },
       });
-      cameraStreamRef.current = stream;
-      setCameraOpen(true);
-    } catch (cameraOpenError) {
-      setCameraError(
-        cameraOpenError instanceof Error
-          ? cameraOpenError.message
-          : copy.cameraAccessFailed,
-      );
-    }
-  }
 
-  async function captureFromCamera() {
+      const current = latestStateRef.current;
+      if (
+        current.phase !== "camera_opening" ||
+        current.cameraEpoch !== attemptEpoch
+      ) {
+        // Camera was closed, unmounted, or superseded while getUserMedia was pending
+        stopMediaStreamTracks(stream);
+        return;
+      }
+
+      stopMediaStreamTracks(cameraStreamRef.current);
+      cameraStreamRef.current = stream;
+      dispatch({
+        cameraEpoch: attemptEpoch,
+        type: "CAMERA_OPEN_SUCCEEDED",
+      });
+    } catch (cameraOpenError) {
+      dispatch({
+        cameraEpoch: attemptEpoch,
+        errorMessage:
+          cameraOpenError instanceof Error
+            ? cameraOpenError.message
+            : copy.cameraAccessFailed,
+        type: "CAMERA_OPEN_FAILED",
+      });
+    }
+  }, [copy.cameraAccessFailed, copy.cameraNotSupported, dispatch]);
+
+  const captureFromCamera = useCallback(async () => {
+    const current = latestStateRef.current;
+    if (current.phase !== "camera_live") {
+      return;
+    }
+
+    const activeEpoch = current.cameraEpoch;
     const videoElement = videoRef.current;
     const canvasElement = captureCanvasRef.current;
 
     if (!videoElement || !canvasElement) {
-      setCameraError(copy.cameraNotReady);
+      dispatch({
+        cameraEpoch: activeEpoch,
+        errorMessage: copy.cameraNotReady,
+        type: "CAMERA_CAPTURE_FAILED",
+      });
       return;
     }
 
@@ -123,15 +209,25 @@ export function useShenuteImageAttachment({
     const height = videoElement.videoHeight || 720;
 
     if (width <= 0 || height <= 0) {
-      setCameraError(copy.cameraStillLoading);
+      dispatch({
+        cameraEpoch: activeEpoch,
+        errorMessage: copy.cameraStillLoading,
+        type: "CAMERA_CAPTURE_FAILED",
+      });
       return;
     }
+
+    dispatch({ type: "CAMERA_CAPTURE_STARTED" });
 
     canvasElement.width = width;
     canvasElement.height = height;
     const context = canvasElement.getContext("2d");
     if (!context) {
-      setCameraError(copy.cameraFrameFailed);
+      dispatch({
+        cameraEpoch: activeEpoch,
+        errorMessage: copy.cameraFrameFailed,
+        type: "CAMERA_CAPTURE_FAILED",
+      });
       return;
     }
 
@@ -141,8 +237,20 @@ export function useShenuteImageAttachment({
       canvasElement.toBlob(resolve, "image/jpeg", 0.92);
     });
 
+    const afterBlob = latestStateRef.current;
+    if (
+      afterBlob.phase !== "camera_capturing" ||
+      afterBlob.cameraEpoch !== activeEpoch
+    ) {
+      return;
+    }
+
     if (!blob) {
-      setCameraError(copy.cameraImageFailed);
+      dispatch({
+        cameraEpoch: activeEpoch,
+        errorMessage: copy.cameraImageFailed,
+        type: "CAMERA_CAPTURE_FAILED",
+      });
       return;
     }
 
@@ -150,10 +258,33 @@ export function useShenuteImageAttachment({
     const capturedFile = new File([blob], `camera-${timestamp}.jpg`, {
       type: "image/jpeg",
     });
+    const prevUrl = afterBlob.attachment?.previewUrl ?? null;
+    revokePreviewUrl(prevUrl);
 
-    setImageAttachment(capturedFile, "camera");
-    stopCamera();
-  }
+    stopMediaStreamTracks(cameraStreamRef.current);
+    cameraStreamRef.current = null;
+    if (videoRef.current) {
+      videoRef.current.srcObject = null;
+    }
+
+    dispatch({
+      attachment: {
+        file: capturedFile,
+        previewUrl: URL.createObjectURL(capturedFile),
+        source: "camera",
+      },
+      cameraEpoch: activeEpoch,
+      type: "CAMERA_CAPTURE_SUCCEEDED",
+    });
+    onAttachmentChange?.();
+  }, [
+    copy.cameraFrameFailed,
+    copy.cameraImageFailed,
+    copy.cameraNotReady,
+    copy.cameraStillLoading,
+    dispatch,
+    onAttachmentChange,
+  ]);
 
   useEffect(() => {
     const stream = cameraStreamRef.current;
@@ -167,13 +298,16 @@ export function useShenuteImageAttachment({
 
   useEffect(() => {
     return () => {
-      stopCamera();
-      setSelectedImagePreviewUrl((current) => {
-        if (current) {
-          URL.revokeObjectURL(current);
-        }
-
-        return null;
+      stopMediaStreamTracks(cameraStreamRef.current);
+      cameraStreamRef.current = null;
+      const latest = latestStateRef.current;
+      const latestUrl =
+        latest.phase === "streaming_response"
+          ? null
+          : (latest.attachment?.previewUrl ?? null);
+      revokePreviewUrl(latestUrl);
+      latestStateRef.current = reduceShenuteIntakeState(latest, {
+        type: "WORKSPACE_RESET",
       });
     };
   }, []);
@@ -189,7 +323,6 @@ export function useShenuteImageAttachment({
     selectedImage,
     selectedImagePreviewUrl,
     selectedImageSource,
-    setCameraError,
     setImageAttachment,
     stopCamera,
     videoRef,

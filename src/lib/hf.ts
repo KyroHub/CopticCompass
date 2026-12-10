@@ -277,11 +277,26 @@ function normalizeBatchEmbeddingOutput(
   );
 }
 
+function shouldRetryHfChatAttempt(
+  error: unknown,
+  attempt: number,
+  signal?: AbortSignal,
+): boolean {
+  return (
+    !signal?.aborted &&
+    attempt < HF_CHAT_MAX_RETRIES &&
+    isRetryableChatError(error)
+  );
+}
+
 /**
  * Sends chat prompts through Hugging Face's OpenAI-compatible router with the
  * same transient-error retry policy used by the Shenute fallback path.
  */
-export async function createHfChatCompletion(messages: HfChatMessage[]) {
+export async function createHfChatCompletion(
+  messages: HfChatMessage[],
+  options?: { signal?: AbortSignal },
+) {
   const { OpenAI } = await import("openai");
 
   const client = new OpenAI({
@@ -289,18 +304,24 @@ export async function createHfChatCompletion(messages: HfChatMessage[]) {
     apiKey: getRequiredHfToken(),
     timeout: HF_CHAT_TIMEOUT_MS,
   });
+  const requestOptions = options?.signal
+    ? { signal: options.signal }
+    : undefined;
 
   let lastError: unknown;
 
   for (let attempt = 1; attempt <= HF_CHAT_MAX_RETRIES; attempt += 1) {
     try {
-      return await client.chat.completions.create({
-        model: HF_CHAT_MODEL,
-        messages,
-      });
+      return await client.chat.completions.create(
+        {
+          model: HF_CHAT_MODEL,
+          messages,
+        },
+        requestOptions,
+      );
     } catch (error) {
       lastError = error;
-      if (attempt >= HF_CHAT_MAX_RETRIES || !isRetryableChatError(error)) {
+      if (!shouldRetryHfChatAttempt(error, attempt, options?.signal)) {
         throw error;
       }
 

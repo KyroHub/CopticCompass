@@ -9,6 +9,7 @@ import {
   getFirstOcrFileEntry,
   getOcrUpstreamFailure,
   isUnexpectedOcrUploadFieldError,
+  normalizeCopticOcrScript,
 } from "@/lib/ocr";
 
 describe("OCR primitives", () => {
@@ -83,6 +84,17 @@ describe("OCR primitives", () => {
     ).toBe(true);
     expect(isUnexpectedOcrUploadFieldError("plain validation failure")).toBe(
       false,
+    );
+  });
+
+  it("folds legacy Greek-block Bohairic Khei onto Ⳳ/ⳳ without corrupting Sahidic supralinear strokes or Hori", () => {
+    const legacyBohairic = "\u03e6\u2c89\u2c9b \u03e7\u2c89\u2c9b ⲫ̀ⲛⲟⲩϯ";
+    expect(normalizeCopticOcrScript(legacyBohairic)).toBe("Ⳳⲉⲛ ⳳⲉⲛ ⲫ̀ⲛⲟⲩϯ");
+
+    const sahidicText = "Ϩⲛ̄ ⲧⲉϩⲟⲩⲉⲓⲧⲉ ⲛⲉϥϣⲟⲟⲡ ⲛ̄ϭⲓ ⲡϣⲁϫⲉ ⲛ︦ⲧ︥ ⲙ̄ⲙⲟϥ";
+    expect(normalizeCopticOcrScript(sahidicText)).toBe(sahidicText);
+    expect(extractOcrText({ text: `\u03e7ⲉⲛ  ${sahidicText}` })).toBe(
+      `ⳳⲉⲛ ${sahidicText}`,
     );
   });
 });

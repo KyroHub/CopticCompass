@@ -19,7 +19,7 @@ type ChatMessageHistoryRow = Pick<
 
 type ChatMessageSyncRow = Pick<
   Tables<"chat_messages">,
-  "client_message_id" | "id"
+  "client_message_id" | "created_at" | "id"
 >;
 
 type ChatSessionUpsertRow = Pick<
@@ -93,7 +93,8 @@ export async function upsertChatSession(
 }
 
 /**
- * Lists existing message ids for conflict-aware synchronization by client id.
+ * Lists existing message ids and timestamps for conflict-aware synchronization
+ * by client message id without overwriting historical `created_at` values.
  */
 export async function listChatMessageSyncRows(
   supabase: AppSupabaseClient,
@@ -101,7 +102,7 @@ export async function listChatMessageSyncRows(
 ) {
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id, client_message_id")
+    .select("id, client_message_id, created_at")
     .eq("session_id", sessionId);
 
   return {
@@ -120,6 +121,30 @@ export async function upsertChatMessages(
   const { error } = await supabase
     .from("chat_messages")
     .upsert([...rows], { onConflict: "session_id, client_message_id" });
+
+  return { error };
+}
+
+/**
+ * Deletes stale `chat_messages` rows whose database IDs are no longer present
+ * in the synchronized conversation (e.g., after regeneration or deletion).
+ */
+export async function deleteChatMessagesByIds(
+  supabase: AppSupabaseClient,
+  options: {
+    messageIds: readonly string[];
+    sessionId: string;
+  },
+) {
+  if (options.messageIds.length === 0) {
+    return { error: null };
+  }
+
+  const { error } = await supabase
+    .from("chat_messages")
+    .delete()
+    .eq("session_id", options.sessionId)
+    .in("id", [...options.messageIds]);
 
   return { error };
 }

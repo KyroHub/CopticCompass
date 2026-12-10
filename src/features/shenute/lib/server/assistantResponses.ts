@@ -3,6 +3,12 @@ import "server-only";
 import { streamText, type UIMessage } from "ai";
 
 import {
+  getConfiguredHuggingFaceFallbacks,
+  isShenuteAbortError,
+  reduceShenuteServerTurnState,
+  type ShenuteServerTurnState,
+} from "@/features/shenute/lib/shenuteTurnMachine";
+import {
   createHfAssistantText,
   createOpenRouterAssistantText,
   createThothAssistantText,
@@ -30,13 +36,19 @@ import { createStaticAssistantStream } from "./staticAssistantStream";
 import type { InferenceProvider } from "./chatTypes";
 
 type ShenuteAssistantResponseOptions = {
+  abortSignal?: AbortSignal;
   authenticatedUserId: string;
   inferenceProvider: InferenceProvider;
   latestMessageText: string;
   messages: UIMessage[];
   shenuteSessionId: string;
   systemPrompt: string;
+  turnState?: ShenuteServerTurnState;
 };
+
+export function createShenuteAbortedResponse() {
+  return new Response(null, { status: 499 });
+}
 
 /**
  * Calls OpenRouter in non-streaming mode so reasoning details can be cached
@@ -45,14 +57,23 @@ type ShenuteAssistantResponseOptions = {
 async function createOpenRouterAssistantResponse(
   options: Pick<
     ShenuteAssistantResponseOptions,
-    "latestMessageText" | "messages" | "shenuteSessionId" | "systemPrompt"
+    | "abortSignal"
+    | "authenticatedUserId"
+    | "latestMessageText"
+    | "messages"
+    | "shenuteSessionId"
+    | "systemPrompt"
   >,
 ) {
   const { reasoningDetails, responseText } =
     await createOpenRouterAssistantText(
       [
         { role: "system" as const, content: options.systemPrompt },
-        ...toOpenRouterMessages(options.messages, options.shenuteSessionId),
+        ...toOpenRouterMessages(
+          options.messages,
+          options.shenuteSessionId,
+          options.authenticatedUserId,
+        ),
         ...(options.latestMessageText
           ? []
           : [
@@ -66,11 +87,17 @@ async function createOpenRouterAssistantResponse(
         enableReasoning: true,
         fallbackText:
           "I could not generate a response from OpenRouter right now.",
+        signal: options.abortSignal,
       },
     );
 
+  if (options.abortSignal?.aborted) {
+    return createShenuteAbortedResponse();
+  }
+
   if (typeof reasoningDetails !== "undefined") {
     cacheReasoningDetails(
+      options.authenticatedUserId,
       options.shenuteSessionId,
       responseText,
       reasoningDetails,
@@ -85,27 +112,40 @@ async function createOpenRouterAssistantResponse(
  * shared Shenute public-error copy.
  */
 function createGeminiStreamResponse(
-  options: Pick<ShenuteAssistantResponseOptions, "messages" | "systemPrompt">,
+  options: Pick<
+    ShenuteAssistantResponseOptions,
+    "abortSignal" | "messages" | "systemPrompt"
+  >,
   logPrefix = "Gemini streaming failed:",
 ) {
   const result = streamText({
+    abortSignal: options.abortSignal,
     model: getGeminiModel(),
     system: options.systemPrompt,
     messages: toGeminiMessages(options.messages),
   });
 
   return result.toUIMessageStreamResponse({
-    onError: (error) => getShenuteProviderErrorMessage(error, logPrefix),
+    onError: (error) => {
+      if (isShenuteAbortError(error, options.abortSignal)) {
+        return "";
+      }
+      return getShenuteProviderErrorMessage(error, logPrefix);
+    },
   });
 }
 
 /**
- * Handles the Hugging Face provider path and falls back to configured Gemini or
- * OpenRouter providers only for HF rate-limit failures.
+ * Handles the Hugging Face provider path and transitions through configured
+ * Gemini or OpenRouter fallbacks via `reduceShenuteServerTurnState` when HF
+ * returns a rate-limit failure.
  */
 async function createHuggingFaceResponseWithFallback(
   options: ShenuteAssistantResponseOptions,
+  initialState: ShenuteServerTurnState,
 ) {
+  let state = initialState;
+
   try {
     const { responseText } = await createHfAssistantText(
       [
@@ -123,39 +163,69 @@ async function createHuggingFaceResponseWithFallback(
       {
         fallbackText:
           "I could not generate a response from Hugging Face right now.",
+        signal: options.abortSignal,
       },
     );
 
+    if (options.abortSignal?.aborted) {
+      return createShenuteAbortedResponse();
+    }
+
+    reduceShenuteServerTurnState(state, { type: "PRIMARY_STREAM_READY" });
     return createStaticAssistantStream(responseText);
   } catch (hfError) {
-    if (!isRateLimitError(hfError)) {
+    if (isShenuteAbortError(hfError, options.abortSignal)) {
+      reduceShenuteServerTurnState(state, { type: "ABORTED" });
+      return createShenuteAbortedResponse();
+    }
+
+    const availableFallbacks = getConfiguredHuggingFaceFallbacks({
+      hasGemini: hasGeminiConfigured(),
+      hasOpenRouter: hasOpenRouterConfigured(),
+    });
+    const rateLimited = isRateLimitError(hfError);
+    state = reduceShenuteServerTurnState(state, {
+      availableFallbacks,
+      isRateLimited: rateLimited,
+      type: "PRIMARY_FAILED",
+    });
+
+    if (!rateLimited) {
       throw hfError;
     }
 
     console.warn("HF rate-limited, attempting provider fallback.", hfError);
 
-    if (hasGeminiConfigured()) {
-      try {
-        return createGeminiStreamResponse(
-          options,
-          "Gemini fallback streaming failed:",
-        );
-      } catch (geminiFallbackError) {
-        console.error(
-          "Gemini fallback failed after HF 429:",
-          geminiFallbackError,
-        );
+    while (state.phase === "invoking_fallback") {
+      if (options.abortSignal?.aborted) {
+        return createShenuteAbortedResponse();
       }
-    }
 
-    if (hasOpenRouterConfigured()) {
+      const activeFallback = state.fallbackProvider;
       try {
-        return createOpenRouterAssistantResponse(options);
-      } catch (openRouterFallbackError) {
+        const response =
+          activeFallback === "gemini"
+            ? createGeminiStreamResponse(
+                options,
+                "Gemini fallback streaming failed:",
+              )
+            : await createOpenRouterAssistantResponse(options);
+        state = reduceShenuteServerTurnState(state, {
+          type: "FALLBACK_STREAM_READY",
+        });
+        return response;
+      } catch (fallbackError) {
+        if (isShenuteAbortError(fallbackError, options.abortSignal)) {
+          return createShenuteAbortedResponse();
+        }
         console.error(
-          "OpenRouter fallback failed after HF 429:",
-          openRouterFallbackError,
+          `${activeFallback} fallback failed after HF 429:`,
+          fallbackError,
         );
+        state = reduceShenuteServerTurnState(state, {
+          availableFallbacks,
+          type: "FALLBACK_FAILED",
+        });
       }
     }
 
@@ -170,27 +240,48 @@ async function createHuggingFaceResponseWithFallback(
 export async function createShenuteAssistantResponse(
   options: ShenuteAssistantResponseOptions,
 ) {
-  if (
-    options.inferenceProvider === "gemini" ||
-    options.inferenceProvider === "gemini_nmt"
-  ) {
-    return createGeminiStreamResponse(options);
+  if (options.abortSignal?.aborted) {
+    return createShenuteAbortedResponse();
   }
 
-  if (options.inferenceProvider === "openrouter") {
-    return createOpenRouterAssistantResponse(options);
+  const invokingState: ShenuteServerTurnState =
+    options.turnState && options.turnState.phase === "invoking_primary"
+      ? options.turnState
+      : { phase: "invoking_primary", provider: options.inferenceProvider };
+
+  try {
+    if (
+      options.inferenceProvider === "gemini" ||
+      options.inferenceProvider === "gemini_nmt"
+    ) {
+      return createGeminiStreamResponse(options);
+    }
+
+    if (options.inferenceProvider === "openrouter") {
+      return await createOpenRouterAssistantResponse(options);
+    }
+
+    if (options.inferenceProvider === "thoth") {
+      const { responseText } = await createThothAssistantText({
+        fallbackText:
+          "I could not generate a response from Shenute AI Expert right now.",
+        query: buildThothQuery(options.systemPrompt, options.messages),
+        signal: options.abortSignal,
+        user: options.authenticatedUserId,
+      });
+
+      if (options.abortSignal?.aborted) {
+        return createShenuteAbortedResponse();
+      }
+
+      return createStaticAssistantStream(responseText);
+    }
+
+    return await createHuggingFaceResponseWithFallback(options, invokingState);
+  } catch (error) {
+    if (isShenuteAbortError(error, options.abortSignal)) {
+      return createShenuteAbortedResponse();
+    }
+    throw error;
   }
-
-  if (options.inferenceProvider === "thoth") {
-    const { responseText } = await createThothAssistantText({
-      fallbackText:
-        "I could not generate a response from Shenute AI Expert right now.",
-      query: buildThothQuery(options.systemPrompt, options.messages),
-      user: options.authenticatedUserId,
-    });
-
-    return createStaticAssistantStream(responseText);
-  }
-
-  return createHuggingFaceResponseWithFallback(options);
 }

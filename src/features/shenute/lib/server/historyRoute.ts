@@ -11,6 +11,7 @@ import {
 } from "@/lib/shenute/historyPayload";
 import { getAuthenticatedUser } from "@/lib/supabase/authQueries";
 import {
+  deleteChatMessagesByIds,
   deleteChatSessionForUser,
   listChatMessagesForSession,
   listChatMessageSyncRows,
@@ -22,28 +23,76 @@ import {
 import { hasSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import { createClient } from "@/lib/supabase/server";
 
+import { consumeShenuteHistoryRateLimit } from "./requestGuards";
+
 type HistoryRequestPayload = {
   sessionId?: unknown;
   messages?: unknown;
 };
+
+const HISTORY_NO_STORE_HEADERS = {
+  "Cache-Control": "private, no-store, max-age=0",
+} as const;
+
+function createHistoryJsonResponse(
+  body: Record<string, unknown>,
+  status = 200,
+  extraHeaders?: Record<string, string>,
+) {
+  return NextResponse.json(body, {
+    headers: {
+      ...HISTORY_NO_STORE_HEADERS,
+      ...extraHeaders,
+    },
+    status,
+  });
+}
 
 function getPayloadTooLargeResponse(headers: Headers) {
   if (!isShenuteHistoryPayloadTooLarge(headers.get("content-length"))) {
     return null;
   }
 
-  return NextResponse.json(
+  return createHistoryJsonResponse(
     { success: false, error: "Shenute history payload is too large." },
-    { status: 413 },
+    413,
+  );
+}
+
+async function getHistoryRateLimitFailureResponse(
+  userId: string,
+  operation: "read" | "write",
+) {
+  const rateLimit = await consumeShenuteHistoryRateLimit(userId, operation);
+  if (rateLimit.ok) {
+    return null;
+  }
+
+  if (rateLimit.status === 429) {
+    return createHistoryJsonResponse(
+      {
+        error: "Too many history requests. Please wait a moment.",
+        success: false,
+      },
+      429,
+      rateLimit.retryAfterSeconds
+        ? { "Retry-After": String(rateLimit.retryAfterSeconds) }
+        : undefined,
+    );
+  }
+
+  return createHistoryJsonResponse(
+    { success: false, error: "Shenute history is unavailable right now." },
+    503,
   );
 }
 
 export async function handleShenuteHistoryGet(request: Request) {
   try {
     if (!hasSupabaseRuntimeEnv()) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Shenute history is unavailable right now." },
-        { status: 503 },
+        503,
       );
     }
 
@@ -56,10 +105,18 @@ export async function handleShenuteHistoryGet(request: Request) {
     const user = await getAuthenticatedUser(supabase);
 
     if (!user) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Sign in required." },
-        { status: 401 },
+        401,
       );
+    }
+
+    const rateLimitFailure = await getHistoryRateLimitFailureResponse(
+      user.id,
+      "read",
+    );
+    if (rateLimitFailure) {
+      return rateLimitFailure;
     }
 
     const { data: sessions, error: sessionsError } =
@@ -67,9 +124,9 @@ export async function handleShenuteHistoryGet(request: Request) {
 
     if (sessionsError) {
       console.error("Failed to fetch Shenute history sessions:", sessionsError);
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Could not load history." },
-        { status: 500 },
+        500,
       );
     }
 
@@ -84,7 +141,7 @@ export async function handleShenuteHistoryGet(request: Request) {
     }
 
     if (!sessionId) {
-      return NextResponse.json({
+      return createHistoryJsonResponse({
         success: true,
         sessionId: null,
         sessions: sessions ?? [],
@@ -97,15 +154,15 @@ export async function handleShenuteHistoryGet(request: Request) {
 
     if (messagesError) {
       console.error("Failed to fetch Shenute history messages:", messagesError);
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Could not load history." },
-        { status: 500 },
+        500,
       );
     }
 
     const sanitizedMessages = normalizeShenuteSavedChatRows(messages ?? []);
 
-    return NextResponse.json({
+    return createHistoryJsonResponse({
       success: true,
       sessionId,
       sessions: sessions ?? [],
@@ -113,12 +170,12 @@ export async function handleShenuteHistoryGet(request: Request) {
     });
   } catch (error) {
     console.error("Shenute history GET failed:", error);
-    return NextResponse.json(
+    return createHistoryJsonResponse(
       {
         success: false,
         error: "Could not load history.",
       },
-      { status: 500 },
+      500,
     );
   }
 }
@@ -131,9 +188,9 @@ export async function handleShenuteHistoryPost(request: Request) {
     }
 
     if (!hasSupabaseRuntimeEnv()) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Shenute history is unavailable right now." },
-        { status: 503 },
+        503,
       );
     }
 
@@ -141,10 +198,18 @@ export async function handleShenuteHistoryPost(request: Request) {
     const user = await getAuthenticatedUser(supabase);
 
     if (!user) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Sign in required." },
-        { status: 401 },
+        401,
       );
+    }
+
+    const rateLimitFailure = await getHistoryRateLimitFailureResponse(
+      user.id,
+      "write",
+    );
+    if (rateLimitFailure) {
+      return rateLimitFailure;
     }
 
     const body = (await request.json()) as HistoryRequestPayload;
@@ -155,9 +220,9 @@ export async function handleShenuteHistoryPost(request: Request) {
     );
 
     if (messages.length === 0) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "No valid messages to save." },
-        { status: 400 },
+        400,
       );
     }
 
@@ -175,9 +240,9 @@ export async function handleShenuteHistoryPost(request: Request) {
         "Failed to create or update Shenute session:",
         sessionError,
       );
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Could not save history." },
-        { status: 500 },
+        500,
       );
     }
 
@@ -188,13 +253,34 @@ export async function handleShenuteHistoryPost(request: Request) {
       console.error("Failed to fetch existing messages for sync:", fetchError);
     }
 
-    const rows: ChatMessageUpsertRow[] = messages.map((message, index) => {
-      const existing = existingMessages?.find(
-        (m) => m.client_message_id === message.id,
-      );
+    const existingByClientId = new Map(
+      (existingMessages ?? [])
+        .filter(
+          (
+            row,
+          ): row is typeof row & {
+            client_message_id: string;
+          } => typeof row.client_message_id === "string",
+        )
+        .map((row) => [row.client_message_id, row]),
+    );
 
-      // Add a 1ms offset to each message to ensure stable ordering by created_at
-      const messageDate = new Date(new Date(now).getTime() + index);
+    const maxExistingCreatedAtMs = (existingMessages ?? []).reduce(
+      (maxMs, row) => {
+        const parsedMs = row.created_at ? Date.parse(row.created_at) : 0;
+        return Number.isFinite(parsedMs) ? Math.max(maxMs, parsedMs) : maxMs;
+      },
+      0,
+    );
+    let nextTimestampMs = Math.max(Date.parse(now), maxExistingCreatedAtMs + 1);
+
+    const rows: ChatMessageUpsertRow[] = messages.map((message) => {
+      const existing = existingByClientId.get(message.id);
+      let createdAt = existing?.created_at ?? null;
+      if (!createdAt) {
+        createdAt = new Date(nextTimestampMs).toISOString();
+        nextTimestampMs += 1;
+      }
 
       return {
         id: existing?.id ?? crypto.randomUUID(),
@@ -205,7 +291,7 @@ export async function handleShenuteHistoryPost(request: Request) {
         metadata: {
           parts: message.parts ?? null,
         },
-        created_at: messageDate.toISOString(),
+        created_at: createdAt,
       };
     });
 
@@ -213,10 +299,28 @@ export async function handleShenuteHistoryPost(request: Request) {
 
     if (messagesError) {
       console.error("Failed to upsert Shenute messages:", messagesError);
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Could not save history." },
-        { status: 500 },
+        500,
       );
+    }
+
+    const activeClientIds = new Set(messages.map((message) => message.id));
+    const staleRowIds = (existingMessages ?? [])
+      .filter(
+        (row) =>
+          !row.client_message_id || !activeClientIds.has(row.client_message_id),
+      )
+      .map((row) => row.id);
+
+    if (staleRowIds.length > 0) {
+      const { error: pruneError } = await deleteChatMessagesByIds(supabase, {
+        messageIds: staleRowIds,
+        sessionId,
+      });
+      if (pruneError) {
+        console.error("Failed to prune removed Shenute messages:", pruneError);
+      }
     }
 
     const { data: refreshedSessions, error: refreshedSessionsError } =
@@ -229,19 +333,19 @@ export async function handleShenuteHistoryPost(request: Request) {
       );
     }
 
-    return NextResponse.json({
+    return createHistoryJsonResponse({
       success: true,
       sessionId,
       sessions: refreshedSessions ?? [],
     });
   } catch (error) {
     console.error("Shenute history POST failed:", error);
-    return NextResponse.json(
+    return createHistoryJsonResponse(
       {
         success: false,
         error: "Could not save history.",
       },
-      { status: 500 },
+      500,
     );
   }
 }
@@ -249,9 +353,9 @@ export async function handleShenuteHistoryPost(request: Request) {
 export async function handleShenuteHistoryDelete(request: Request) {
   try {
     if (!hasSupabaseRuntimeEnv()) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Shenute history is unavailable right now." },
-        { status: 503 },
+        503,
       );
     }
 
@@ -261,9 +365,9 @@ export async function handleShenuteHistoryDelete(request: Request) {
     );
 
     if (!sessionId) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "A valid session id is required." },
-        { status: 400 },
+        400,
       );
     }
 
@@ -271,10 +375,18 @@ export async function handleShenuteHistoryDelete(request: Request) {
     const user = await getAuthenticatedUser(supabase);
 
     if (!user) {
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Sign in required." },
-        { status: 401 },
+        401,
       );
+    }
+
+    const rateLimitFailure = await getHistoryRateLimitFailureResponse(
+      user.id,
+      "write",
+    );
+    if (rateLimitFailure) {
+      return rateLimitFailure;
     }
 
     const { error } = await deleteChatSessionForUser(supabase, {
@@ -284,21 +396,21 @@ export async function handleShenuteHistoryDelete(request: Request) {
 
     if (error) {
       console.error("Failed to delete Shenute history session:", error);
-      return NextResponse.json(
+      return createHistoryJsonResponse(
         { success: false, error: "Could not clear conversation." },
-        { status: 500 },
+        500,
       );
     }
 
-    return NextResponse.json({ success: true, sessionId });
+    return createHistoryJsonResponse({ success: true, sessionId });
   } catch (error) {
     console.error("Shenute history DELETE failed:", error);
-    return NextResponse.json(
+    return createHistoryJsonResponse(
       {
         success: false,
         error: "Could not clear conversation.",
       },
-      { status: 500 },
+      500,
     );
   }
 }

@@ -89,10 +89,19 @@ async function createOpenRouterClient() {
   });
 }
 
+const OPENROUTER_CHAT_TIMEOUT_MS = Number(
+  process.env.OPENROUTER_CHAT_TIMEOUT_MS ?? "60000",
+);
+
 export async function createOpenRouterChatCompletion(
   messages: OpenRouterChatMessage[],
-  options?: { enableReasoning?: boolean },
+  options?: { enableReasoning?: boolean; signal?: AbortSignal },
 ): Promise<OpenRouterChatCompletionResponse> {
+  const timeoutSignal = AbortSignal.timeout(OPENROUTER_CHAT_TIMEOUT_MS);
+  const signal = options?.signal
+    ? AbortSignal.any([options.signal, timeoutSignal])
+    : timeoutSignal;
+
   const response = await fetch(`${OPENROUTER_BASE_URL}/chat/completions`, {
     method: "POST",
     headers: {
@@ -110,6 +119,7 @@ export async function createOpenRouterChatCompletion(
       messages,
       ...(options?.enableReasoning ? { reasoning: { enabled: true } } : {}),
     }),
+    signal,
   });
 
   if (!response.ok) {

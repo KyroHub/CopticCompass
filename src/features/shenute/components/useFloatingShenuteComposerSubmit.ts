@@ -1,4 +1,4 @@
-import { useCallback, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, type FormEvent } from "react";
 
 import { processOCRImage } from "@/actions/ocrActions";
 import type { ShenuteProvider } from "@/features/shenute/shared";
@@ -29,6 +29,7 @@ type ComposeFloatingShenuteOcrPrompt = (
 ) => ReturnType<typeof composeShenuteOcrPrompt>;
 
 export type SubmitFloatingShenuteComposerOptions = {
+  abortSignal?: AbortSignal;
   clearSelectedImage: () => void;
   closeAttachmentMenu: () => void;
   composeOcrPrompt?: ComposeFloatingShenuteOcrPrompt;
@@ -47,12 +48,14 @@ export type SubmitFloatingShenuteComposerOptions = {
   setIsAnswerStylePanelOpen: (value: boolean) => void;
   setOcrError: (value: string | null) => void;
   setOcrPending: (value: boolean) => void;
+  submissionLockRef?: { current: boolean };
 };
 
 type SubmitFloatingShenuteComposerResult =
   | {
       reason:
         | "access_blocked"
+        | "cancelled"
         | "composer_disabled"
         | "empty_prompt"
         | "no_text_extracted"
@@ -66,6 +69,7 @@ type SubmitFloatingShenuteComposerResult =
     };
 
 export async function submitFloatingShenuteComposer({
+  abortSignal,
   clearSelectedImage,
   closeAttachmentMenu,
   composeOcrPrompt = composeShenuteOcrPrompt,
@@ -84,6 +88,7 @@ export async function submitFloatingShenuteComposer({
   setIsAnswerStylePanelOpen,
   setOcrError,
   setOcrPending,
+  submissionLockRef,
 }: SubmitFloatingShenuteComposerOptions): Promise<SubmitFloatingShenuteComposerResult> {
   if (isShenuteAccessBlocked) {
     return { reason: "access_blocked", submitted: false };
@@ -94,60 +99,84 @@ export async function submitFloatingShenuteComposer({
     return { reason: "empty_prompt", submitted: false };
   }
 
-  if (isComposerDisabled) {
+  if (isComposerDisabled || submissionLockRef?.current) {
     return { reason: "composer_disabled", submitted: false };
   }
 
-  let composedPrompt = trimmed;
+  if (submissionLockRef) {
+    submissionLockRef.current = true;
+  }
 
-  if (selectedImage) {
-    setOcrPending(true);
-    setOcrError(null);
+  try {
+    let composedPrompt = trimmed;
 
-    const ocrPrompt = await composeOcrPrompt({
-      basePrompt: composedPrompt,
-      image: selectedImage,
-      imageContextLabel,
-      language,
-      maxOcrCharacters: FLOATING_SHENUTE_OCR_CHARACTER_LIMIT,
-      processImage,
-    });
-    setOcrPending(false);
+    if (selectedImage) {
+      setOcrPending(true);
+      setOcrError(null);
 
-    if (!ocrPrompt.success) {
-      setOcrError(ocrPrompt.error);
-      return { reason: "ocr_failed", submitted: false };
+      try {
+        const ocrPrompt = await composeOcrPrompt({
+          ...(abortSignal ? { abortSignal } : {}),
+          basePrompt: composedPrompt,
+          image: selectedImage,
+          imageContextLabel,
+          language,
+          maxOcrCharacters: FLOATING_SHENUTE_OCR_CHARACTER_LIMIT,
+          processImage,
+        });
+
+        if (!ocrPrompt.success) {
+          if ("cancelled" in ocrPrompt && ocrPrompt.cancelled) {
+            setOcrError(null);
+            return { reason: "cancelled", submitted: false };
+          }
+
+          setOcrError(ocrPrompt.error);
+          return { reason: "ocr_failed", submitted: false };
+        }
+
+        composedPrompt = ocrPrompt.prompt;
+      } finally {
+        setOcrPending(false);
+      }
     }
 
-    composedPrompt = ocrPrompt.prompt;
-  }
+    if (abortSignal?.aborted) {
+      setOcrError(null);
+      return { reason: "cancelled", submitted: false };
+    }
 
-  if (!composedPrompt.trim()) {
-    setOcrError(noTextExtractedMessage);
-    return { reason: "no_text_extracted", submitted: false };
-  }
+    if (!composedPrompt.trim()) {
+      setOcrError(noTextExtractedMessage);
+      return { reason: "no_text_extracted", submitted: false };
+    }
 
-  const pageContext = readPageContext();
+    const pageContext = readPageContext();
 
-  sendMessage(
-    { text: composedPrompt },
-    {
-      body: {
-        inferenceProvider,
-        pageContext,
+    sendMessage(
+      { text: composedPrompt },
+      {
+        body: {
+          inferenceProvider,
+          pageContext,
+        },
       },
-    },
-  );
-  setInputValue("");
-  setIsAnswerStylePanelOpen(false);
-  closeAttachmentMenu();
-  clearSelectedImage();
+    );
+    setInputValue("");
+    setIsAnswerStylePanelOpen(false);
+    closeAttachmentMenu();
+    clearSelectedImage();
 
-  return {
-    pageContext,
-    prompt: composedPrompt,
-    submitted: true,
-  };
+    return {
+      pageContext,
+      prompt: composedPrompt,
+      submitted: true,
+    };
+  } finally {
+    if (submissionLockRef) {
+      submissionLockRef.current = false;
+    }
+  }
 }
 
 export function useFloatingShenuteComposerSubmit({
@@ -169,30 +198,60 @@ export function useFloatingShenuteComposerSubmit({
   setOcrPending,
 }: Omit<
   SubmitFloatingShenuteComposerOptions,
-  "composeOcrPrompt" | "processImage"
+  "abortSignal" | "composeOcrPrompt" | "processImage" | "submissionLockRef"
 >) {
-  return useCallback(
+  const submissionLockRef = useRef(false);
+  const activeAbortRef = useRef<AbortController | null>(null);
+
+  const cancelPendingOcrSubmission = useCallback(() => {
+    activeAbortRef.current?.abort();
+    activeAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      activeAbortRef.current?.abort();
+      activeAbortRef.current = null;
+    };
+  }, []);
+
+  const handleSubmit = useCallback(
     async (event: FormEvent<HTMLFormElement>) => {
       event.preventDefault();
 
-      await submitFloatingShenuteComposer({
-        clearSelectedImage,
-        closeAttachmentMenu,
-        imageContextLabel,
-        inferenceProvider,
-        inputValue,
-        isComposerDisabled,
-        isShenuteAccessBlocked,
-        language,
-        noTextExtractedMessage,
-        readPageContext,
-        selectedImage,
-        sendMessage,
-        setInputValue,
-        setIsAnswerStylePanelOpen,
-        setOcrError,
-        setOcrPending,
-      });
+      if (submissionLockRef.current) {
+        return;
+      }
+
+      const controller = new AbortController();
+      activeAbortRef.current = controller;
+
+      try {
+        await submitFloatingShenuteComposer({
+          abortSignal: controller.signal,
+          clearSelectedImage,
+          closeAttachmentMenu,
+          imageContextLabel,
+          inferenceProvider,
+          inputValue,
+          isComposerDisabled,
+          isShenuteAccessBlocked,
+          language,
+          noTextExtractedMessage,
+          readPageContext,
+          selectedImage,
+          sendMessage,
+          setInputValue,
+          setIsAnswerStylePanelOpen,
+          setOcrError,
+          setOcrPending,
+          submissionLockRef,
+        });
+      } finally {
+        if (activeAbortRef.current === controller) {
+          activeAbortRef.current = null;
+        }
+      }
     },
     [
       clearSelectedImage,
@@ -213,4 +272,9 @@ export function useFloatingShenuteComposerSubmit({
       setOcrPending,
     ],
   );
+
+  return {
+    cancelPendingOcrSubmission,
+    handleSubmit,
+  };
 }

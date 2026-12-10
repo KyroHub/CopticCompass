@@ -228,4 +228,36 @@ describe("Shenute page composer submit workflow", () => {
     expect(setInputValue).not.toHaveBeenCalled();
     expect(clearSelectedImage).not.toHaveBeenCalled();
   });
+
+  it("blocks duplicate concurrent Enter submissions via submissionLockRef and cleans up silently on cancellation", async () => {
+    const submissionLockRef = { current: true };
+    const lockedAttempt = await submitShenutePageComposer(
+      buildSubmitOptions({ submissionLockRef }),
+    );
+    expect(lockedAttempt).toEqual({
+      reason: "composer_disabled",
+      submitted: false,
+    });
+
+    const controller = new AbortController();
+    controller.abort();
+    const image = new File(["fake"], "folio.png", { type: "image/png" });
+    const setOcrError = vi.fn();
+    const sendMessage = vi.fn();
+    const cancelledAttempt = await submitShenutePageComposer(
+      buildSubmitOptions({
+        abortSignal: controller.signal,
+        selectedImage: image,
+        sendMessage,
+        setOcrError,
+      }),
+    );
+
+    expect(cancelledAttempt).toEqual({
+      reason: "cancelled",
+      submitted: false,
+    });
+    expect(setOcrError).toHaveBeenLastCalledWith(null);
+    expect(sendMessage).not.toHaveBeenCalled();
+  });
 });

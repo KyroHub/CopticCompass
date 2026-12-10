@@ -13,8 +13,10 @@ import {
 } from "react";
 
 import { useLanguage } from "@/components/LanguageProvider";
+import { isShenuteAbortError } from "@/features/shenute/lib/shenuteTurnMachine";
 import {
   formatElapsedTime,
+  getMessageText,
   getThinkingStatusMessage,
   type ChatMessageLike,
 } from "@/features/shenute/shared";
@@ -255,7 +257,7 @@ export function FloatingShenutePanel({
     useFloatingShenuteAttachmentMenuChrome({
       attachmentMenuDetailsRef,
     });
-  const shenuteSessionIdRef = useRef(crypto.randomUUID());
+  const [shenuteSessionId] = useState(() => crypto.randomUUID());
   const {
     cameraError,
     cameraOpen,
@@ -292,8 +294,8 @@ export function FloatingShenutePanel({
     [pathname],
   );
   const getShenuteSessionId = useCallback(
-    () => shenuteSessionIdRef.current,
-    [],
+    () => shenuteSessionId,
+    [shenuteSessionId],
   );
   const {
     adminFeedbackDraftByMessage,
@@ -343,7 +345,16 @@ export function FloatingShenutePanel({
     [],
   );
 
-  const { messages, sendMessage, status, stop, error } = useChat({
+  const {
+    clearError,
+    error,
+    messages,
+    sendMessage,
+    setMessages,
+    status,
+    stop: stopRawResponse,
+  } = useChat({
+    id: shenuteSessionId,
     transport,
   });
 
@@ -351,12 +362,7 @@ export function FloatingShenutePanel({
   const thinkingElapsedSeconds = useShenuteThinkingTimer(isLoading);
   const isShenuteAccessBlocked = isReady && !isAuthenticated;
   const typedMessages = messages as ChatMessageLike[];
-  const handleStopResponseFromComposer = useFloatingShenuteStopResponse({
-    closeAttachmentMenu,
-    messageInputRef,
-    setIsAnswerStylePanelOpen,
-    stop,
-  });
+  const visibleError = isShenuteAbortError(error) ? undefined : error;
   const persistShenuteHandoff = useFloatingShenuteWorkspaceHandoff({
     inferenceProvider,
     messages: typedMessages,
@@ -372,23 +378,44 @@ export function FloatingShenutePanel({
   const hasPromptContent =
     inputValue.trim().length > 0 || Boolean(selectedImage);
   const isComposerDisabled = isLoading || ocrPending || isShenuteAccessBlocked;
-  const handleSubmit = useFloatingShenuteComposerSubmit({
-    clearSelectedImage,
+  const { cancelPendingOcrSubmission, handleSubmit } =
+    useFloatingShenuteComposerSubmit({
+      clearSelectedImage,
+      closeAttachmentMenu,
+      imageContextLabel: `[${copy.imageContext}]`,
+      inferenceProvider,
+      inputValue,
+      isComposerDisabled,
+      isShenuteAccessBlocked,
+      language,
+      noTextExtractedMessage: copy.noTextExtracted,
+      readPageContext: readCurrentPageContext,
+      selectedImage,
+      sendMessage,
+      setInputValue,
+      setIsAnswerStylePanelOpen,
+      setOcrError,
+      setOcrPending,
+    });
+  const stop = useCallback(() => {
+    cancelPendingOcrSubmission();
+    stopRawResponse();
+    clearError();
+    setMessages((currentMessages) => {
+      const last = currentMessages[currentMessages.length - 1];
+      if (!last || last.role !== "assistant") {
+        return currentMessages;
+      }
+      return getMessageText(last as ChatMessageLike).trim().length === 0
+        ? currentMessages.slice(0, -1)
+        : currentMessages;
+    });
+  }, [cancelPendingOcrSubmission, clearError, setMessages, stopRawResponse]);
+  const handleStopResponseFromComposer = useFloatingShenuteStopResponse({
     closeAttachmentMenu,
-    imageContextLabel: `[${copy.imageContext}]`,
-    inferenceProvider,
-    inputValue,
-    isComposerDisabled,
-    isShenuteAccessBlocked,
-    language,
-    noTextExtractedMessage: copy.noTextExtracted,
-    readPageContext: readCurrentPageContext,
-    selectedImage,
-    sendMessage,
-    setInputValue,
+    messageInputRef,
     setIsAnswerStylePanelOpen,
-    setOcrError,
-    setOcrPending,
+    stop,
   });
   const canSubmitPrompt = hasPromptContent && !isComposerDisabled;
   const isAttachmentMenuDisabled = isComposerDisabled;
@@ -513,7 +540,7 @@ export function FloatingShenutePanel({
             composerStateMeta={composerStateMeta}
             composerSubmitLabel={composerSubmitLabel}
             copy={copy}
-            error={error}
+            error={visibleError}
             fileInputRef={fileInputRef}
             inputValue={inputValue}
             isAttachmentMenuDisabled={isAttachmentMenuDisabled}

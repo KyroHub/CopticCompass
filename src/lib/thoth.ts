@@ -10,6 +10,7 @@ type ThothChatResponse = {
 type CreateThothChatCompletionOptions = {
   inputs?: Record<string, unknown>;
   query: string;
+  signal?: AbortSignal;
   user: string;
 };
 
@@ -38,6 +39,11 @@ export async function createThothChatCompletion(
     controller.abort();
   }, THOTH_CHAT_TIMEOUT_MS);
 
+  const timeoutSignal = controller.signal;
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, timeoutSignal])
+    : timeoutSignal;
+
   try {
     const response = await fetch(`${THOTH_BASE_URL}/chat-messages`, {
       method: "POST",
@@ -51,7 +57,7 @@ export async function createThothChatCompletion(
         response_mode: THOTH_RESPONSE_MODE,
         user: options.user,
       }),
-      signal: controller.signal,
+      signal,
     });
 
     if (!response.ok) {

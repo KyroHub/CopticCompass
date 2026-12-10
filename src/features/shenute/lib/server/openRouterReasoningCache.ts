@@ -1,6 +1,6 @@
 type OpenRouterReasoningCacheEntry = {
-  updatedAt: number;
   byAssistantContent: Map<string, unknown>;
+  updatedAt: number;
 };
 
 type GlobalWithOpenRouterReasoningStore = typeof globalThis & {
@@ -8,6 +8,8 @@ type GlobalWithOpenRouterReasoningStore = typeof globalThis & {
 };
 
 const OPENROUTER_REASONING_TTL_MS = 4 * 60 * 60 * 1000;
+const MAX_OPENROUTER_REASONING_SESSIONS = 500;
+const MAX_REASONING_MESSAGES_PER_SESSION = 50;
 
 function getOpenRouterReasoningStore() {
   const globalWithStore = globalThis as GlobalWithOpenRouterReasoningStore;
@@ -18,25 +20,58 @@ function getOpenRouterReasoningStore() {
   return globalWithStore.__copticOpenRouterReasoningStore;
 }
 
+export function getOpenRouterReasoningCacheKey(
+  authenticatedUserId: string,
+  shenuteSessionId: string,
+) {
+  return `${authenticatedUserId}:${shenuteSessionId}`;
+}
+
 function pruneOpenRouterReasoningStore(
   store: Map<string, OpenRouterReasoningCacheEntry>,
 ) {
   const now = Date.now();
 
-  for (const [shenuteSessionId, entry] of store.entries()) {
+  for (const [cacheKey, entry] of store.entries()) {
     if (now - entry.updatedAt > OPENROUTER_REASONING_TTL_MS) {
-      store.delete(shenuteSessionId);
+      store.delete(cacheKey);
     }
+  }
+
+  while (store.size > MAX_OPENROUTER_REASONING_SESSIONS) {
+    let oldestKey: string | null = null;
+    let oldestUpdatedAt = Number.POSITIVE_INFINITY;
+
+    for (const [cacheKey, entry] of store.entries()) {
+      if (entry.updatedAt < oldestUpdatedAt) {
+        oldestUpdatedAt = entry.updatedAt;
+        oldestKey = cacheKey;
+      }
+    }
+
+    if (!oldestKey) {
+      break;
+    }
+    store.delete(oldestKey);
   }
 }
 
 export function getCachedReasoningDetails(
+  authenticatedUserId: string,
   shenuteSessionId: string,
   assistantContent: string,
 ) {
+  if (!authenticatedUserId || !shenuteSessionId || !assistantContent) {
+    return undefined;
+  }
+
   const store = getOpenRouterReasoningStore();
   pruneOpenRouterReasoningStore(store);
-  const entry = store.get(shenuteSessionId);
+  const cacheKey = getOpenRouterReasoningCacheKey(
+    authenticatedUserId,
+    shenuteSessionId,
+  );
+  const entry = store.get(cacheKey);
   if (!entry) {
     return undefined;
   }
@@ -46,24 +81,45 @@ export function getCachedReasoningDetails(
 }
 
 export function cacheReasoningDetails(
+  authenticatedUserId: string,
   shenuteSessionId: string,
   assistantContent: string,
   reasoningDetails: unknown,
 ) {
-  if (!assistantContent || typeof reasoningDetails === "undefined") {
+  if (
+    !authenticatedUserId ||
+    !shenuteSessionId ||
+    !assistantContent ||
+    typeof reasoningDetails === "undefined"
+  ) {
     return;
   }
 
   const store = getOpenRouterReasoningStore();
-  pruneOpenRouterReasoningStore(store);
+  const cacheKey = getOpenRouterReasoningCacheKey(
+    authenticatedUserId,
+    shenuteSessionId,
+  );
   const entry =
-    store.get(shenuteSessionId) ??
+    store.get(cacheKey) ??
     ({
-      updatedAt: Date.now(),
       byAssistantContent: new Map<string, unknown>(),
+      updatedAt: Date.now(),
     } satisfies OpenRouterReasoningCacheEntry);
 
+  if (entry.byAssistantContent.has(assistantContent)) {
+    entry.byAssistantContent.delete(assistantContent);
+  }
   entry.byAssistantContent.set(assistantContent, reasoningDetails);
+  while (entry.byAssistantContent.size > MAX_REASONING_MESSAGES_PER_SESSION) {
+    const oldestContentKey = entry.byAssistantContent.keys().next().value;
+    if (typeof oldestContentKey !== "string") {
+      break;
+    }
+    entry.byAssistantContent.delete(oldestContentKey);
+  }
+
   entry.updatedAt = Date.now();
-  store.set(shenuteSessionId, entry);
+  store.set(cacheKey, entry);
+  pruneOpenRouterReasoningStore(store);
 }

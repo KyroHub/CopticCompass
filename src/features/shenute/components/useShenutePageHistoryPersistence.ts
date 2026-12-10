@@ -1,6 +1,7 @@
 import {
   useCallback,
   useEffect,
+  useRef,
   useState,
   type Dispatch,
   type SetStateAction,
@@ -35,12 +36,15 @@ type ShenutePageHistorySave = (
   sessionId: string,
 ) => Promise<ShenuteHistoryResponsePayload>;
 
-type ShenutePageHistoryLoad = () => Promise<{
+type ShenutePageHistoryLoad = (signal?: AbortSignal) => Promise<{
   ok: boolean;
   payload: ShenuteHistoryResponsePayload | null;
 }>;
 
-type ShenutePageHistorySessionLoad = (sessionId: string) => Promise<{
+type ShenutePageHistorySessionLoad = (
+  sessionId: string,
+  signal?: AbortSignal,
+) => Promise<{
   ok: boolean;
   payload: ShenuteHistoryResponsePayload | null;
 }>;
@@ -154,6 +158,7 @@ export function scheduleShenuteHistoryActionStatus({
 
 export function applyShenutePageHistorySaveResult({
   autosaveStatusMessage,
+  expectedSessionId,
   failureMessage,
   result,
   savedSignature,
@@ -166,11 +171,19 @@ export function applyShenutePageHistorySaveResult({
   successStatusMessage,
 }: {
   autosaveStatusMessage: string;
+  expectedSessionId?: string;
   failureMessage: string;
   result: ShenuteHistoryResponsePayload;
   savedSignature: string;
   successStatusMessage?: string;
 } & ShenutePageHistorySaveState) {
+  if (expectedSessionId && shenuteSessionIdRef.current !== expectedSessionId) {
+    if (result.success && Array.isArray(result.sessions)) {
+      setSessions(result.sessions);
+    }
+    return false;
+  }
+
   if (!result.success) {
     setTemporaryHistoryActionStatus(failureMessage);
     return false;
@@ -457,10 +470,12 @@ export function useShenutePageHistoryPersistence({
     (
       result: ShenuteHistoryResponsePayload,
       savedSignature: string,
+      expectedSessionId: string,
       successStatusMessage?: string,
     ) =>
       applyShenutePageHistorySaveResult({
         autosaveStatusMessage,
+        expectedSessionId,
         failureMessage,
         result,
         savedSignature,
@@ -500,21 +515,26 @@ export function useShenutePageHistoryPersistence({
     }
 
     const timer = setTimeout(() => {
-      if (isSavingRef.current) {
+      if (isSavingRef.current || typedMessages.length === 0) {
         return;
       }
 
       const messagesToSave = typedMessages;
       const savedSignature = currentMessageSignature;
+      const targetSessionId = shenuteSessionIdRef.current;
       isSavingRef.current = true;
       setIsHistorySaving(true);
-      void saveChatHistory(messagesToSave, shenuteSessionIdRef.current).then(
-        (result) => {
+      void saveChatHistory(messagesToSave, targetSessionId)
+        .then((result) => {
+          applySaveResult(result, savedSignature, targetSessionId);
+        })
+        .catch(() => {
+          applySaveResult({ success: false }, savedSignature, targetSessionId);
+        })
+        .finally(() => {
           isSavingRef.current = false;
           setIsHistorySaving(false);
-          applySaveResult(result, savedSignature);
-        },
-      );
+        });
     }, autosaveDelayMs);
 
     return () => clearTimeout(timer);
@@ -537,22 +557,36 @@ export function useShenutePageHistoryPersistence({
   ]);
 
   const handleSaveHistory = useCallback(() => {
-    if (isHistorySaving || !hasUnsavedConversationChanges) {
+    if (
+      isHistorySaving ||
+      !hasUnsavedConversationChanges ||
+      typedMessages.length === 0
+    ) {
       return false;
     }
 
     const messagesToSave = typedMessages;
     const savedSignature = currentMessageSignature;
+    const targetSessionId = shenuteSessionIdRef.current;
     setIsHistorySaving(true);
     isSavingRef.current = true;
 
-    void saveChatHistory(messagesToSave, shenuteSessionIdRef.current).then(
-      (result) => {
+    void saveChatHistory(messagesToSave, targetSessionId)
+      .then((result) => {
+        applySaveResult(
+          result,
+          savedSignature,
+          targetSessionId,
+          manualSaveSuccessMessage,
+        );
+      })
+      .catch(() => {
+        applySaveResult({ success: false }, savedSignature, targetSessionId);
+      })
+      .finally(() => {
         isSavingRef.current = false;
         setIsHistorySaving(false);
-        applySaveResult(result, savedSignature, manualSaveSuccessMessage);
-      },
-    );
+      });
 
     return true;
   }, [
@@ -588,8 +622,10 @@ export function useShenutePageHistoryWorkflow({
   isLoading,
   isReady,
   isSavingRef,
-  loadHistory = loadShenuteHistoryOnline,
-  loadSession = loadShenuteSessionOnline,
+  loadHistory = (signal) => loadShenuteHistoryOnline(globalThis.fetch, signal),
+  loadSession = (sessionId, signal) =>
+    loadShenuteSessionOnline(sessionId, globalThis.fetch, signal),
+  onSessionSynchronized,
   readHandoffPayload = readShenuteHandoffPayload,
   requestAnimationFrame = requestShenutePageAnimationFrame,
   resetFeedbackSubmissionState,
@@ -635,6 +671,7 @@ export function useShenutePageHistoryWorkflow({
   isSavingRef: MutableValueRef<boolean>;
   loadHistory?: ShenutePageHistoryLoad;
   loadSession?: ShenutePageHistorySessionLoad;
+  onSessionSynchronized?: (sessionId: string) => void;
   readHandoffPayload?: ShenutePageReadHandoffPayload;
   requestAnimationFrame?: ShenutePageRequestAnimationFrame;
   resetFeedbackSubmissionState: () => void;
@@ -689,6 +726,23 @@ export function useShenutePageHistoryWorkflow({
     stopSpeech,
   ]);
 
+  const sessionRequestEpochRef = useRef(0);
+  const sessionLoadAbortRef = useRef<AbortController | null>(null);
+  const hasLocalTurnBeforeRestoreRef = useRef(false);
+
+  useEffect(() => {
+    if (!hasRestoredHistory && typedMessages.length > 0) {
+      hasLocalTurnBeforeRestoreRef.current = true;
+    }
+  }, [hasRestoredHistory, typedMessages.length]);
+
+  useEffect(() => {
+    return () => {
+      sessionLoadAbortRef.current?.abort();
+      sessionLoadAbortRef.current = null;
+    };
+  }, []);
+
   useEffect(() => {
     if (hasRestoredHistory || !isReady || !isAuthenticated) {
       return;
@@ -710,14 +764,34 @@ export function useShenutePageHistoryWorkflow({
         shenuteSessionIdRef,
       })
     ) {
+      onSessionSynchronized?.(shenuteSessionIdRef.current);
       return;
     }
 
+    const controller = new AbortController();
+    const restoreEpoch = sessionRequestEpochRef.current + 1;
+    sessionRequestEpochRef.current = restoreEpoch;
+
     const restoreHistory = async () => {
       try {
-        const { ok, payload } = await loadHistory();
+        const { ok, payload } = await loadHistory(controller.signal);
+        if (
+          controller.signal.aborted ||
+          sessionRequestEpochRef.current !== restoreEpoch
+        ) {
+          return;
+        }
+
         if (!ok || !payload) {
           setTemporaryHistoryActionStatus(copy.historyUnavailable);
+          setHasRestoredHistory(true);
+          return;
+        }
+
+        if (hasLocalTurnBeforeRestoreRef.current) {
+          if (Array.isArray(payload.sessions)) {
+            setSessions(payload.sessions);
+          }
           setHasRestoredHistory(true);
           return;
         }
@@ -734,14 +808,23 @@ export function useShenutePageHistoryWorkflow({
           setSessions,
           shenuteSessionIdRef,
         });
+        onSessionSynchronized?.(shenuteSessionIdRef.current);
       } catch {
-        setTemporaryHistoryActionStatus(copy.historyUnavailable);
+        if (!controller.signal.aborted) {
+          setTemporaryHistoryActionStatus(copy.historyUnavailable);
+        }
       } finally {
-        setHasRestoredHistory(true);
+        if (!controller.signal.aborted) {
+          setHasRestoredHistory(true);
+        }
       }
     };
 
     void restoreHistory();
+
+    return () => {
+      controller.abort();
+    };
   }, [
     copy.historyUnavailable,
     createSessionId,
@@ -749,6 +832,7 @@ export function useShenutePageHistoryWorkflow({
     isAuthenticated,
     isReady,
     loadHistory,
+    onSessionSynchronized,
     readHandoffPayload,
     requestAnimationFrame,
     scrollTranscriptToBottom,
@@ -770,17 +854,31 @@ export function useShenutePageHistoryWorkflow({
         return { success: false };
       }
 
+      sessionLoadAbortRef.current?.abort();
+      const controller = new AbortController();
+      sessionLoadAbortRef.current = controller;
+      const switchEpoch = sessionRequestEpochRef.current + 1;
+      sessionRequestEpochRef.current = switchEpoch;
+
       setIsUtilityChromeCollapsed(false);
       setSessionLoadingId(sessionId);
       setSessionStatus(copy.loadingSession);
 
       try {
-        const { ok, payload } = await loadSession(sessionId);
+        const { ok, payload } = await loadSession(sessionId, controller.signal);
+        if (
+          controller.signal.aborted ||
+          sessionRequestEpochRef.current !== switchEpoch
+        ) {
+          return { success: false };
+        }
+
         if (!ok || !payload) {
           setTemporaryHistoryActionStatus(copy.historyUnavailable);
           return { success: false };
         }
 
+        resetConversationWorkspace();
         const result = applyShenutePageLoadedSessionPayload({
           fallbackSessions: sessions,
           payload,
@@ -794,6 +892,9 @@ export function useShenutePageHistoryWorkflow({
           setSessions,
           shenuteSessionIdRef,
         });
+        if (result.success && result.sessionId) {
+          onSessionSynchronized?.(result.sessionId);
+        }
 
         if (!result.success) {
           setTemporaryHistoryActionStatus(copy.historyUnavailable);
@@ -801,11 +902,15 @@ export function useShenutePageHistoryWorkflow({
 
         return result;
       } catch {
-        setTemporaryHistoryActionStatus(copy.historyUnavailable);
+        if (!controller.signal.aborted) {
+          setTemporaryHistoryActionStatus(copy.historyUnavailable);
+        }
         return { success: false };
       } finally {
-        setSessionLoadingId(null);
-        setSessionStatus(null);
+        if (sessionRequestEpochRef.current === switchEpoch) {
+          setSessionLoadingId(null);
+          setSessionStatus(null);
+        }
       }
     },
     [
@@ -813,7 +918,9 @@ export function useShenutePageHistoryWorkflow({
       copy.historyUnavailable,
       copy.loadingSession,
       loadSession,
+      onSessionSynchronized,
       requestAnimationFrame,
+      resetConversationWorkspace,
       scrollTranscriptToBottom,
       sessions,
       setActiveSessionId,
@@ -835,6 +942,8 @@ export function useShenutePageHistoryWorkflow({
       return;
     }
 
+    sessionLoadAbortRef.current?.abort();
+    sessionRequestEpochRef.current += 1;
     setIsUtilityChromeCollapsed(false);
     if (
       typedMessages.length > 0 &&
@@ -843,12 +952,18 @@ export function useShenutePageHistoryWorkflow({
     ) {
       setIsHistorySaving(true);
       isSavingRef.current = true;
-      const result = await saveChatHistory(
-        typedMessages,
-        shenuteSessionIdRef.current,
-      );
-      isSavingRef.current = false;
-      setIsHistorySaving(false);
+      let result: ShenuteHistoryResponsePayload = { success: false };
+      try {
+        result = await saveChatHistory(
+          typedMessages,
+          shenuteSessionIdRef.current,
+        );
+      } catch {
+        result = { success: false };
+      } finally {
+        isSavingRef.current = false;
+        setIsHistorySaving(false);
+      }
 
       if (!result.success) {
         setTemporaryHistoryActionStatus(copy.saveHistoryFailed);
@@ -864,7 +979,9 @@ export function useShenutePageHistoryWorkflow({
     setMessages([]);
     setLastSavedMessageSignature(getEmptyShenutePageHistorySignature());
     setActiveSessionId(null);
-    shenuteSessionIdRef.current = createSessionId();
+    const nextSessionId = createSessionId();
+    shenuteSessionIdRef.current = nextSessionId;
+    onSessionSynchronized?.(nextSessionId);
     setTemporaryHistoryActionStatus(copy.newConversationStarted);
   }, [
     canStartNewConversation,
@@ -876,6 +993,7 @@ export function useShenutePageHistoryWorkflow({
     isHistorySaving,
     isLoading,
     isSavingRef,
+    onSessionSynchronized,
     resetConversationWorkspace,
     saveChatHistory,
     setActiveSessionId,
@@ -903,6 +1021,9 @@ export function useShenutePageHistoryWorkflow({
       return;
     }
 
+    sessionLoadAbortRef.current?.abort();
+    const clearEpoch = sessionRequestEpochRef.current + 1;
+    sessionRequestEpochRef.current = clearEpoch;
     const sessionIdToClear = activeSessionId;
     setSessionStatus(copy.clearingConversation);
 
@@ -914,6 +1035,10 @@ export function useShenutePageHistoryWorkflow({
         }
       }
 
+      if (sessionRequestEpochRef.current !== clearEpoch) {
+        return;
+      }
+
       resetConversationWorkspace();
       setMessages([]);
       setLastSavedMessageSignature(getEmptyShenutePageHistorySignature());
@@ -923,7 +1048,9 @@ export function useShenutePageHistoryWorkflow({
           current.filter((session) => session.id !== sessionIdToClear),
         );
       }
-      shenuteSessionIdRef.current = createSessionId();
+      const nextSessionId = createSessionId();
+      shenuteSessionIdRef.current = nextSessionId;
+      onSessionSynchronized?.(nextSessionId);
       setTemporaryHistoryActionStatus(copy.conversationCleared);
     } catch {
       setSessionStatus(null);
@@ -940,6 +1067,7 @@ export function useShenutePageHistoryWorkflow({
     deleteSession,
     isAuthenticated,
     isLoading,
+    onSessionSynchronized,
     resetConversationWorkspace,
     setActiveSessionId,
     setLastSavedMessageSignature,

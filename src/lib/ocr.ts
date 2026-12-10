@@ -156,8 +156,23 @@ export function buildOcrTargetUrl({
   return targetUrl;
 }
 
+/**
+ * Normalizes OCR output to NFC and folds legacy Greek-block Bohairic Khei
+ * (`U+03E6`/`U+03E7`) onto canonical Coptic-block Bohairic Khei (`Ⳳ`/`ⳳ`,
+ * `U+2CF2`/`U+2CF3`) while preserving letter case, Sahidic Hori (`Ϩ`/`ϩ`), and
+ * Sahidic supralinear strokes/combining marks (`\u0304`, `\u0305`, `\uFE24-\uFE26`).
+ */
+export function normalizeCopticOcrScript(input: string): string {
+  return input
+    .normalize("NFC")
+    .replace(/\u03e6/g, "\u2cf2")
+    .replace(/\u03e7/g, "\u2cf3");
+}
+
 function normalizeOcrStringCandidate(input: string): string[] {
-  const normalized = normalizeWhitespace(stripHtml(input));
+  const normalized = normalizeWhitespace(
+    normalizeCopticOcrScript(stripHtml(input)),
+  );
   return normalized ? [normalized] : [];
 }
 

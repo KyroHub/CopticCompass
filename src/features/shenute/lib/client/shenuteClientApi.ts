@@ -88,8 +88,11 @@ async function readHistoryResponsePayload(
 
 export async function loadShenuteHistoryOnline(
   fetcher: ClientFetch = globalThis.fetch,
+  signal?: AbortSignal,
 ): Promise<ShenuteHistoryRequestResult> {
-  const response = await fetcher("/api/shenute/history");
+  const response = signal
+    ? await fetcher("/api/shenute/history", { signal })
+    : await fetcher("/api/shenute/history");
 
   return {
     ok: response.ok,
@@ -100,8 +103,12 @@ export async function loadShenuteHistoryOnline(
 export async function loadShenuteSessionOnline(
   sessionId: string,
   fetcher: ClientFetch = globalThis.fetch,
+  signal?: AbortSignal,
 ): Promise<ShenuteHistoryRequestResult> {
-  const response = await fetcher(getShenuteHistorySessionUrl(sessionId));
+  const sessionUrl = getShenuteHistorySessionUrl(sessionId);
+  const response = signal
+    ? await fetcher(sessionUrl, { signal })
+    : await fetcher(sessionUrl);
 
   return {
     ok: response.ok,

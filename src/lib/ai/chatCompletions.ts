@@ -15,6 +15,7 @@ export type ReasoningChatCompletionMessage = ChatCompletionMessage & {
 
 type AssistantTextOptions = {
   fallbackText: string;
+  signal?: AbortSignal;
 };
 
 type OpenRouterAssistantTextOptions = AssistantTextOptions & {
@@ -117,7 +118,9 @@ export async function createHfAssistantText(
   messages: readonly ChatCompletionMessage[],
   options: AssistantTextOptions,
 ) {
-  const completion = await createHfChatCompletion([...messages]);
+  const completion = await createHfChatCompletion([...messages], {
+    signal: options.signal,
+  });
   return normalizeOpenAiChatCompletionResponse(
     completion,
     options.fallbackText,
@@ -134,6 +137,7 @@ export async function createOpenRouterAssistantText(
 ) {
   const completion = await createOpenRouterChatCompletion([...messages], {
     enableReasoning: options.enableReasoning,
+    signal: options.signal,
   });
 
   return normalizeOpenRouterChatCompletionResponse(
@@ -151,6 +155,7 @@ export async function createThothAssistantText(
   const completion = await createThothChatCompletion({
     ...(options.inputs ? { inputs: options.inputs } : {}),
     query: options.query,
+    signal: options.signal,
     user: options.user,
   });
 

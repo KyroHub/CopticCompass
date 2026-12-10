@@ -106,6 +106,7 @@ function getMessageReasoningDetails(message: UIMessage): unknown {
 export function toOpenRouterMessages(
   messages: UIMessage[],
   shenuteSessionId: string,
+  authenticatedUserId: string,
 ): ReasoningChatCompletionMessage[] {
   const openRouterMessages: ReasoningChatCompletionMessage[] = [];
 
@@ -128,7 +129,11 @@ export function toOpenRouterMessages(
     if (message.role === "assistant") {
       const reasoningDetails =
         getMessageReasoningDetails(message) ??
-        getCachedReasoningDetails(shenuteSessionId, content);
+        getCachedReasoningDetails(
+          authenticatedUserId,
+          shenuteSessionId,
+          content,
+        );
 
       openRouterMessages.push({
         role: "assistant",
