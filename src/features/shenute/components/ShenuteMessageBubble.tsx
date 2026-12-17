@@ -9,8 +9,6 @@ import {
   UserRound,
   Volume2,
 } from "lucide-react";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 
 import { AuthGateInlinePrompt } from "@/components/AuthGateNotice";
 import { buttonClassName } from "@/components/Button";
@@ -25,6 +23,7 @@ import {
 } from "@/features/shenute/shared";
 import { cx } from "@/lib/classes";
 
+import { ShenuteAvatar } from "./ShenuteAvatar";
 import {
   SHENUTE_DIALOG_BACKDROP_CLASS,
   SHENUTE_ICON_CLASS,
@@ -43,6 +42,7 @@ import {
   getProviderLabel,
   getReactionButtonClassName,
 } from "./shenuteClientUtils";
+import { ShenuteDualScriptMarkdown } from "./ShenuteDualScriptMarkdown";
 
 import type { ShenuteCopy } from "./shenuteCopy";
 import type { SyntheticEvent } from "react";
@@ -294,19 +294,23 @@ export function ShenuteMessageBubble({
         message.role === "user" ? "justify-end" : "justify-start",
       )}
     >
-      <div
-        className={cx(
-          "mt-6 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold shadow-sm sm:flex",
-          getMessageAvatarClassName(message.role),
-          message.role === "user" && "order-2",
-        )}
-      >
-        {message.role === "user" ? (
+      {message.role === "user" ? (
+        <div
+          className={cx(
+            "order-2 mt-6 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold shadow-sm sm:flex",
+            getMessageAvatarClassName(message.role),
+          )}
+        >
           <UserRound className={SHENUTE_ICON_CLASS.panel} />
-        ) : (
-          <span className="font-coptic text-base leading-none">Ϣ</span>
-        )}
-      </div>
+        </div>
+      ) : (
+        <ShenuteAvatar
+          shape="circle"
+          size="sm"
+          state={isSpeaking && isLatestAssistantMessage ? "speaking" : "idle"}
+          className="mt-6 hidden sm:inline-flex"
+        />
+      )}
       <div
         className={cx(
           "min-w-0",
@@ -337,7 +341,11 @@ export function ShenuteMessageBubble({
             getMessageBubbleClassName(message.role),
           )}
         >
-          <ShenuteMessageMarkdown message={message} />
+          <ShenuteDualScriptMarkdown
+            role={message.role}
+            text={getMessageText(message)}
+            variant="workspace"
+          />
           {message.role === "assistant" ? (
             <div className="mt-3 space-y-2 border-t border-line pt-3 text-xs">
               <details
@@ -448,104 +456,6 @@ export function ShenuteMessageBubble({
           ) : null}
         </div>
       </div>
-    </div>
-  );
-}
-
-function ShenuteMessageMarkdown({ message }: { message: ChatMessageLike }) {
-  const text = getMessageText(message);
-  if (!text) {
-    return null;
-  }
-
-  return (
-    <div
-      className={cx(
-        "font-coptic text-[1.05rem] leading-7 md:text-lg md:leading-8",
-        message.role === "user" ? "text-paper dark:text-ink" : "text-ink",
-      )}
-    >
-      <ReactMarkdown
-        remarkPlugins={[remarkGfm]}
-        components={{
-          a: ({ ...props }) => (
-            <a
-              {...props}
-              target="_blank"
-              rel="noreferrer"
-              className={cx(
-                "break-words underline underline-offset-4",
-                message.role === "user"
-                  ? "decoration-paper/60 hover:decoration-paper dark:decoration-ink/60 dark:hover:decoration-ink"
-                  : "decoration-line hover:decoration-coptic",
-              )}
-            />
-          ),
-          blockquote: ({ ...props }) => (
-            <blockquote
-              {...props}
-              className={cx(
-                "my-3 border-l-2 pl-3",
-                message.role === "user"
-                  ? "border-paper/45 text-paper/85 dark:border-ink/45 dark:text-ink/85"
-                  : "border-line text-muted",
-              )}
-            />
-          ),
-          code: ({ className, children, ...props }) => (
-            <code
-              className={cx(
-                "break-words rounded px-1 py-0.5 text-[0.95em]",
-                message.role === "user"
-                  ? "bg-paper/15 text-paper dark:bg-ink/10 dark:text-ink"
-                  : "bg-elevated text-ink",
-                className,
-              )}
-              {...props}
-            >
-              {children}
-            </code>
-          ),
-          li: ({ ...props }) => <li {...props} className="pl-1" />,
-          ol: ({ ...props }) => (
-            <ol {...props} className="my-3 list-decimal space-y-1 pl-6" />
-          ),
-          p: ({ ...props }) => (
-            <p {...props} className="mb-3 break-words last:mb-0" />
-          ),
-          pre: ({ ...props }) => (
-            <pre
-              {...props}
-              className="my-3 max-w-full overflow-x-auto rounded-lg border border-line bg-elevated p-3 text-sm leading-6"
-            />
-          ),
-          table: ({ ...props }) => (
-            <div className="my-3 max-w-full overflow-x-auto rounded-lg border border-line">
-              <table
-                {...props}
-                className="w-full min-w-max border-collapse text-left text-sm"
-              />
-            </div>
-          ),
-          td: ({ ...props }) => (
-            <td
-              {...props}
-              className="border-t border-line px-3 py-2 align-top"
-            />
-          ),
-          th: ({ ...props }) => (
-            <th
-              {...props}
-              className="bg-elevated px-3 py-2 align-top font-semibold text-ink"
-            />
-          ),
-          ul: ({ ...props }) => (
-            <ul {...props} className="my-3 list-disc space-y-1 pl-6" />
-          ),
-        }}
-      >
-        {text}
-      </ReactMarkdown>
     </div>
   );
 }

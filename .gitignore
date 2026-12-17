@@ -87,6 +87,7 @@ blob-report/
 .windsurfrules
 .gemini/
 .antigravity/
+AGENTS.md
 *.suo
 *.ntvs*
 *.njsproj
@@ -95,3 +96,6 @@ blob-report/
 
 # Backups
 backups/
+
+# Private brand works & source design assets
+/coptic-compass-brand-works/

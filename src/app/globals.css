@@ -4,8 +4,9 @@
 
 @theme inline {
   --font-sans:
-    var(--font-ui), "Manrope", "Aptos", "Segoe UI", "SF Pro Text",
-    "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+    var(--font-ui), "Manrope", var(--font-coptic), "Antinoou", "Aptos",
+    "Segoe UI", "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui,
+    sans-serif;
   --font-serif:
     "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Constantia, Georgia,
     serif;
@@ -105,8 +106,9 @@
     background-color: rgb(var(--paper));
     color: rgb(var(--ink));
     font-family:
-      var(--font-ui), "Manrope", "Aptos", "Segoe UI", "SF Pro Text",
-      "Helvetica Neue", ui-sans-serif, system-ui, sans-serif;
+      var(--font-ui), "Manrope", var(--font-coptic), "Antinoou", "Aptos",
+      "Segoe UI", "SF Pro Text", "Helvetica Neue", ui-sans-serif, system-ui,
+      sans-serif;
     text-rendering: optimizeLegibility;
     -webkit-font-smoothing: antialiased;
     transition:

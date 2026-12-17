@@ -1,13 +1,6 @@
 "use client";
 
-import {
-  ArrowRight,
-  Bot,
-  GraduationCap,
-  LibraryBig,
-  Search,
-  type LucideIcon,
-} from "lucide-react";
+import { ArrowRight, GraduationCap, LibraryBig, Search } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 
@@ -17,6 +10,7 @@ import { PageHeader } from "@/components/PageHeader";
 import { PageShell, pageShellAccents } from "@/components/PageShell";
 import { surfacePanelClassName } from "@/components/SurfacePanel";
 import { DEFAULT_PRACTICE_DECK_ID } from "@/features/practice/lib/practiceDeckDefaults";
+import { ShenuteAskIcon } from "@/features/shenute/components/ShenuteWorkflowIcons";
 import { cx } from "@/lib/classes";
 import {
   getAnalyticsPath,
@@ -28,6 +22,8 @@ import {
   getShenutePath,
 } from "@/lib/locale";
 
+import type { ComponentType } from "react";
+
 type Tone = "coptic" | "gold" | "ink" | "surface";
 
 type PlatformPillarLink = {
@@ -37,7 +33,7 @@ type PlatformPillarLink = {
 
 type PlatformPillarCardProps = {
   description: string;
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string }>;
   links: PlatformPillarLink[];
   title: string;
   tone: Tone;
@@ -168,7 +164,7 @@ export default function HomePageClient() {
       links: [{ href: publicationsHref, label: t("home.publications") }],
     },
     {
-      icon: Bot,
+      icon: ShenuteAskIcon,
       title: t("home.pillars.assistBuildTitle"),
       description: t("home.pillars.assistBuildDesc"),
       tone: "surface",

@@ -1,6 +1,5 @@
-import { MessageCircle } from "lucide-react";
-
 import { FLOATING_SHENUTE_LAUNCHER_CLASS } from "./floatingShenuteClasses";
+import { ShenuteAvatar } from "./ShenuteAvatar";
 
 type FloatingShenuteTriggerProps = {
   label: string;
@@ -28,7 +27,7 @@ export function FloatingShenuteTrigger({
       onPointerDown={onPointerDown}
       className={FLOATING_SHENUTE_LAUNCHER_CLASS}
     >
-      <MessageCircle className="h-5 w-5" aria-hidden="true" />
+      <ShenuteAvatar size="sm" />
       <span className="sr-only sm:not-sr-only">{label}</span>
     </button>
   );
