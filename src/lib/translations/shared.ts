@@ -64,7 +64,7 @@ export const sharedMessages = defineMessages({
     "footer.faq": "FAQ",
     "footer.apiDocs": "API Docs",
     "footer.developers": "Developers",
-    "footer.contributors": "Contributors",
+    "footer.team": "Team",
 
     "legal.analyticsPreferences.title": "Analytics preferences",
     "legal.analyticsPreferences.description":
@@ -143,7 +143,7 @@ export const sharedMessages = defineMessages({
     "footer.faq": "FAQ",
     "footer.apiDocs": "API-docs",
     "footer.developers": "Ontwikkelaars",
-    "footer.contributors": "Bijdragers",
+    "footer.team": "Team",
 
     "legal.analyticsPreferences.title": "Analyticsvoorkeuren",
     "legal.analyticsPreferences.description":

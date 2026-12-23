@@ -20,11 +20,11 @@ type AttachmentMenuDetails = Pick<HTMLDetailsElement, "contains" | "open">;
 
 type FloatingShenuteHandoffPersistence = typeof persistFloatingShenuteHandoff;
 
-export function isFloatingShenuteEscapeKey(event: Pick<KeyboardEvent, "key">) {
+function isFloatingShenuteEscapeKey(event: Pick<KeyboardEvent, "key">) {
   return event.key === "Escape";
 }
 
-export function shouldCloseFloatingShenuteAttachmentMenu(
+function shouldCloseFloatingShenuteAttachmentMenu(
   details: Pick<HTMLDetailsElement, "contains"> | null,
   target: EventTarget | null,
 ) {
@@ -35,7 +35,7 @@ export function shouldCloseFloatingShenuteAttachmentMenu(
   return !details.contains(target as Node);
 }
 
-export function closeFloatingShenuteAttachmentMenu({
+function closeFloatingShenuteAttachmentMenu({
   details,
   setIsOpen,
 }: {
@@ -49,7 +49,7 @@ export function closeFloatingShenuteAttachmentMenu({
   setIsOpen(false);
 }
 
-export function stopFloatingShenuteResponse({
+function stopFloatingShenuteResponse({
   closeAttachmentMenu,
   messageInput,
   requestAnimationFrame = window.requestAnimationFrame,
@@ -70,7 +70,7 @@ export function stopFloatingShenuteResponse({
   });
 }
 
-export function persistFloatingShenuteWorkspaceHandoff({
+function persistFloatingShenuteWorkspaceHandoff({
   inferenceProvider,
   messages,
   persistHandoff = persistFloatingShenuteHandoff,

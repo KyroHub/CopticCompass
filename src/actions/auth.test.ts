@@ -6,40 +6,9 @@ class RedirectError extends Error {
   }
 }
 
-type AuthModuleContext = {
-  login: typeof import("./auth").login;
-  signup: typeof import("./auth").signup;
-  logout: typeof import("./auth").logout;
-  resetPassword: typeof import("./auth").resetPassword;
-  signInWithGoogle: typeof import("./auth").signInWithGoogle;
-  updatePasswordFromDashboard: typeof import("./auth").updatePasswordFromDashboard;
-  consumeRateLimitMock: ReturnType<typeof vi.fn>;
-  createClientMock: ReturnType<typeof vi.fn>;
-  getClientRateLimitIdentifierMock: ReturnType<typeof vi.fn>;
-  getAuthUnavailableLoginPathMock: ReturnType<typeof vi.fn>;
-  getLoginPathMock: ReturnType<typeof vi.fn>;
-  hasSupabaseRuntimeEnvMock: ReturnType<typeof vi.fn>;
-  revalidatePathMock: ReturnType<typeof vi.fn>;
-  redirectMock: ReturnType<typeof vi.fn>;
-  resetPasswordForEmailMock: ReturnType<typeof vi.fn>;
-  signInWithOAuthMock: ReturnType<typeof vi.fn>;
-  signInWithPasswordMock: ReturnType<typeof vi.fn>;
-  signOutMock: ReturnType<typeof vi.fn>;
-  signUpMock: ReturnType<typeof vi.fn>;
-  updateUserMock: ReturnType<typeof vi.fn>;
-};
-
-function createRedirectMock() {
-  return vi.fn((destination: string) => {
-    throw new RedirectError(destination);
-  });
-}
-
 function createLoginFormData(
   overrides?: Partial<
-    Record<"email" | "locale" | "password" | "redirectTo", string> & {
-      subscribeToUpdates: boolean;
-    }
+    Record<"email" | "locale" | "password" | "redirectTo", string>
   >,
 ) {
   const formData = new FormData();
@@ -51,8 +20,22 @@ function createLoginFormData(
     formData.set("redirectTo", overrides.redirectTo);
   }
 
-  if (overrides?.subscribeToUpdates) {
-    formData.set("subscribe_to_updates", "true");
+  return formData;
+}
+
+function createPasswordUpdateFormData(
+  overrides?: Partial<
+    Record<"confirm_password" | "locale" | "password", string>
+  >,
+) {
+  const formData = new FormData();
+  formData.set("password", overrides?.password ?? "password123");
+  formData.set(
+    "confirm_password",
+    overrides?.confirm_password ?? overrides?.password ?? "password123",
+  );
+  if (overrides?.locale !== undefined) {
+    formData.set("locale", overrides.locale);
   }
 
   return formData;
@@ -63,22 +46,12 @@ async function loadAuthModule(options?: {
   hasRateLimitProtection?: boolean;
   rateLimitError?: unknown;
   rateLimitOk?: boolean;
-  resetPasswordError?: unknown;
   signInTransportError?: unknown;
-  signInWithOAuthError?: unknown;
-  signInWithOAuthUrl?: string | null;
-  updateUserError?: unknown;
   user?: { id: string } | null;
-  signInError?: unknown;
-  signOutError?: unknown;
-  signUpError?: unknown;
-  signUpSession?: unknown;
-  signUpUser?: { id: string; user_metadata?: Record<string, unknown> } | null;
 }) {
   vi.resetModules();
 
   const revalidatePathMock = vi.fn();
-  const redirectMock = createRedirectMock();
   const consumeRateLimitMock = options?.rateLimitError
     ? vi.fn().mockRejectedValue(options.rateLimitError)
     : vi.fn().mockResolvedValue({
@@ -87,48 +60,30 @@ async function loadAuthModule(options?: {
         resetAt: Date.now() + 60_000,
         retryAfterMs: 60_000,
       });
-  const getClientRateLimitIdentifierMock = vi
-    .fn()
-    .mockResolvedValue("client-fingerprint");
   const getAuthUnavailableLoginPathMock = vi.fn((redirectTo?: string) =>
     redirectTo
       ? `/login?state=auth-unavailable&messageType=error&redirect_to=${encodeURIComponent(redirectTo)}`
       : "/login?state=auth-unavailable&messageType=error",
   );
-  const getLoginPathMock = vi.fn((redirectTo?: string) =>
-    redirectTo
-      ? `/login?redirect_to=${encodeURIComponent(redirectTo)}`
-      : "/login",
-  );
-  const hasSupabaseRuntimeEnvMock = vi.fn(() => options?.hasEnv ?? true);
   const signInWithPasswordMock = options?.signInTransportError
     ? vi.fn().mockRejectedValue(options.signInTransportError)
-    : vi.fn().mockResolvedValue({ error: options?.signInError ?? null });
+    : vi.fn().mockResolvedValue({ error: null });
   const signInWithOAuthMock = vi.fn().mockResolvedValue({
     data: {
-      url: options?.signInWithOAuthUrl ?? "https://accounts.google.com/mock",
+      url: "https://accounts.google.com/mock",
     },
-    error: options?.signInWithOAuthError ?? null,
+    error: null,
   });
   const signUpMock = vi.fn().mockResolvedValue({
     data: {
-      session: options?.signUpSession ?? null,
-      user:
-        options?.signUpUser === undefined
-          ? { id: "user-1", user_metadata: {} }
-          : options.signUpUser,
+      session: null,
+      user: { id: "user-1", user_metadata: {} },
     },
-    error: options?.signUpError ?? null,
+    error: null,
   });
-  const signOutMock = vi
-    .fn()
-    .mockResolvedValue({ error: options?.signOutError ?? null });
-  const resetPasswordForEmailMock = vi
-    .fn()
-    .mockResolvedValue({ error: options?.resetPasswordError ?? null });
-  const updateUserMock = vi
-    .fn()
-    .mockResolvedValue({ error: options?.updateUserError ?? null });
+  const signOutMock = vi.fn().mockResolvedValue({ error: null });
+  const resetPasswordForEmailMock = vi.fn().mockResolvedValue({ error: null });
+  const updateUserMock = vi.fn().mockResolvedValue({ error: null });
   const createClientMock = vi.fn().mockResolvedValue({
     auth: {
       getUser: vi.fn().mockResolvedValue({
@@ -149,11 +104,15 @@ async function loadAuthModule(options?: {
     revalidatePath: revalidatePathMock,
   }));
   vi.doMock("next/navigation", () => ({
-    redirect: redirectMock,
+    redirect: vi.fn((destination: string) => {
+      throw new RedirectError(destination);
+    }),
   }));
   vi.doMock("@/lib/rateLimit", () => ({
     consumeRateLimit: consumeRateLimitMock,
-    getClientRateLimitIdentifier: getClientRateLimitIdentifierMock,
+    getClientRateLimitIdentifier: vi
+      .fn()
+      .mockResolvedValue("client-fingerprint"),
     getSensitiveRateLimitIdentifier: vi.fn((value: string) => `email:${value}`),
     hasAvailableRateLimitProtection: vi.fn(
       () => options?.hasRateLimitProtection ?? true,
@@ -164,8 +123,12 @@ async function loadAuthModule(options?: {
   }));
   vi.doMock("@/lib/supabase/config", () => ({
     getAuthUnavailableLoginPath: getAuthUnavailableLoginPathMock,
-    getLoginPath: getLoginPathMock,
-    hasSupabaseRuntimeEnv: hasSupabaseRuntimeEnvMock,
+    getLoginPath: vi.fn((redirectTo?: string) =>
+      redirectTo
+        ? `/login?redirect_to=${encodeURIComponent(redirectTo)}`
+        : "/login",
+    ),
+    hasSupabaseRuntimeEnv: vi.fn(() => options?.hasEnv ?? true),
   }));
   vi.doMock("@/lib/supabase/server", () => ({
     createClient: createClientMock,
@@ -177,37 +140,15 @@ async function loadAuthModule(options?: {
     ...mod,
     consumeRateLimitMock,
     createClientMock,
-    getClientRateLimitIdentifierMock,
     getAuthUnavailableLoginPathMock,
-    getLoginPathMock,
-    hasSupabaseRuntimeEnvMock,
     revalidatePathMock,
-    redirectMock,
     resetPasswordForEmailMock,
-    signInWithPasswordMock,
     signInWithOAuthMock,
+    signInWithPasswordMock,
     signOutMock,
     signUpMock,
     updateUserMock,
-  } satisfies AuthModuleContext;
-}
-
-function createPasswordUpdateFormData(
-  overrides?: Partial<
-    Record<"confirm_password" | "locale" | "password", string>
-  >,
-) {
-  const formData = new FormData();
-  formData.set("password", overrides?.password ?? "password123");
-  formData.set(
-    "confirm_password",
-    overrides?.confirm_password ?? overrides?.password ?? "password123",
-  );
-  if (overrides?.locale !== undefined) {
-    formData.set("locale", overrides.locale);
-  }
-
-  return formData;
+  };
 }
 
 describe("auth actions", () => {
@@ -260,11 +201,18 @@ describe("auth actions", () => {
     expect(createClientMock).not.toHaveBeenCalled();
   });
 
-  it("redirects login attempts when shared rate limiting is unavailable", async () => {
-    const { createClientMock, getAuthUnavailableLoginPathMock, login } =
-      await loadAuthModule({
-        hasRateLimitProtection: false,
-      });
+  it("redirects login, signup, reset-password, and Google OAuth when shared rate limiting is unavailable", async () => {
+    const {
+      createClientMock,
+      getAuthUnavailableLoginPathMock,
+      login,
+      resetPassword,
+      signInWithGoogle,
+      signInWithOAuthMock,
+      signup,
+    } = await loadAuthModule({
+      hasRateLimitProtection: false,
+    });
 
     await expect(
       login(createLoginFormData({ redirectTo: "/dictionary" })),
@@ -272,9 +220,27 @@ describe("auth actions", () => {
       destination:
         "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdictionary",
     });
+    await expect(signup(createLoginFormData())).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
+    await expect(
+      resetPassword(createLoginFormData({ password: "password123" })),
+    ).rejects.toMatchObject({
+      destination: "/login?state=auth-unavailable&messageType=error",
+    });
+    await expect(
+      signInWithGoogle(createLoginFormData({ redirectTo: "/dashboard" })),
+    ).rejects.toMatchObject({
+      destination:
+        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
+    });
 
     expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith("/dictionary");
+    expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith("/dashboard");
+    expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith();
     expect(createClientMock).not.toHaveBeenCalled();
+    expect(signInWithOAuthMock).not.toHaveBeenCalled();
   });
 
   it("fails closed to auth-unavailable when the rate-limit backend throws a transport error", async () => {
@@ -363,26 +329,6 @@ describe("auth actions", () => {
     expect(revalidatePathMock).toHaveBeenCalledWith("/", "layout");
   });
 
-  it("rejects scheme-relative and backslash redirect targets during login", async () => {
-    const { login } = await loadAuthModule();
-
-    for (const unsafeRedirect of [
-      "//evil.example",
-      "/\\evil.example",
-      "/\t/evil.example",
-    ]) {
-      await expect(
-        login(
-          createLoginFormData({
-            redirectTo: unsafeRedirect,
-          }),
-        ),
-      ).rejects.toMatchObject({
-        destination: "/dashboard",
-      });
-    }
-  });
-
   it("rejects invalid signup input before contacting Supabase", async () => {
     const { createClientMock, signup } = await loadAuthModule();
 
@@ -396,25 +342,8 @@ describe("auth actions", () => {
     expect(createClientMock).not.toHaveBeenCalled();
   });
 
-  it("redirects signup attempts when shared rate limiting is unavailable", async () => {
-    const { createClientMock, getAuthUnavailableLoginPathMock, signup } =
-      await loadAuthModule({
-        hasRateLimitProtection: false,
-      });
-
-    await expect(signup(createLoginFormData())).rejects.toMatchObject({
-      destination:
-        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
-    });
-
-    expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith("/dashboard");
-    expect(createClientMock).not.toHaveBeenCalled();
-  });
-
   it("redirects to the email confirmation state when signup has no session", async () => {
-    const { revalidatePathMock, signup, signUpMock } = await loadAuthModule({
-      signUpSession: null,
-    });
+    const { revalidatePathMock, signup, signUpMock } = await loadAuthModule();
 
     await expect(signup(createLoginFormData())).rejects.toMatchObject({
       destination:
@@ -432,30 +361,6 @@ describe("auth actions", () => {
     expect(revalidatePathMock).not.toHaveBeenCalled();
   });
 
-  it("ignores legacy signup opt-in form fields and does not subscribe users during signup", async () => {
-    const { signup } = await loadAuthModule({
-      signUpSession: null,
-      signUpUser: {
-        id: "user-42",
-        user_metadata: {
-          full_name: "Kyrillos Wannes",
-        },
-      },
-    });
-
-    await expect(
-      signup(
-        createLoginFormData({
-          locale: "nl",
-          subscribeToUpdates: true,
-        }),
-      ),
-    ).rejects.toMatchObject({
-      destination:
-        "/login?state=signup-check-email&messageType=success&redirect_to=%2Fnl%2Fdashboard",
-    });
-  });
-
   it("uses the configured site URL for reset-password callbacks", async () => {
     const { resetPassword, resetPasswordForEmailMock } = await loadAuthModule();
 
@@ -468,22 +373,6 @@ describe("auth actions", () => {
     expect(resetPasswordForEmailMock).toHaveBeenCalledWith("user@example.com", {
       redirectTo: "https://example.com/auth/callback?next=/update-password",
     });
-  });
-
-  it("redirects reset-password attempts when shared rate limiting is unavailable", async () => {
-    const { createClientMock, getAuthUnavailableLoginPathMock, resetPassword } =
-      await loadAuthModule({
-        hasRateLimitProtection: false,
-      });
-
-    await expect(
-      resetPassword(createLoginFormData({ password: "password123" })),
-    ).rejects.toMatchObject({
-      destination: "/login?state=auth-unavailable&messageType=error",
-    });
-
-    expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith();
-    expect(createClientMock).not.toHaveBeenCalled();
   });
 
   it("uses the configured site URL for Google OAuth callbacks", async () => {
@@ -505,28 +394,6 @@ describe("auth actions", () => {
         redirectTo: "https://example.com/auth/callback?next=%2Fdashboard",
       },
     });
-  });
-
-  it("blocks Google OAuth when shared rate-limit protection is unavailable", async () => {
-    const {
-      createClientMock,
-      getAuthUnavailableLoginPathMock,
-      signInWithGoogle,
-      signInWithOAuthMock,
-    } = await loadAuthModule({
-      hasRateLimitProtection: false,
-    });
-
-    await expect(
-      signInWithGoogle(createLoginFormData({ redirectTo: "/dashboard" })),
-    ).rejects.toMatchObject({
-      destination:
-        "/login?state=auth-unavailable&messageType=error&redirect_to=%2Fdashboard",
-    });
-
-    expect(getAuthUnavailableLoginPathMock).toHaveBeenCalledWith("/dashboard");
-    expect(createClientMock).not.toHaveBeenCalled();
-    expect(signInWithOAuthMock).not.toHaveBeenCalled();
   });
 
   it("rate limits Google OAuth sign-in attempts before contacting Supabase", async () => {

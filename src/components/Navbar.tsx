@@ -231,22 +231,14 @@ export function Navbar() {
             prefetch={false}
             className="group flex min-w-0 items-center gap-2.5 rounded-lg focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 sm:gap-3"
           >
-            <div className="relative h-[52px] w-[52px] shrink-0 lg:h-14 lg:w-14">
+            <div className="relative h-10 w-10 shrink-0 lg:h-11 lg:w-11">
               <Image
-                src="/logo/Coptic_Compass_Primary.svg"
+                src="/logo/Coptic_Compass_Pictogram_X1.svg"
                 alt={`${brandLabel} logo`}
                 fill
-                sizes="(max-width: 1024px) 52px, 56px"
+                sizes="(max-width: 1024px) 40px, 44px"
                 loading="eager"
-                className="object-contain dark:hidden"
-              />
-              <Image
-                src="/logo/Coptic_Compass_Secondary.svg"
-                alt={`${brandLabel} logo`}
-                fill
-                sizes="(max-width: 1024px) 52px, 56px"
-                loading="eager"
-                className="hidden object-contain dark:block"
+                className="object-contain"
               />
             </div>
             <span className="hidden min-w-0 whitespace-nowrap font-coptic text-2xl font-normal leading-none tracking-normal text-ink transition-colors lg:inline">

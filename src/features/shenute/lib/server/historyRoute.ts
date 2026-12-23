@@ -34,6 +34,48 @@ const HISTORY_NO_STORE_HEADERS = {
   "Cache-Control": "private, no-store, max-age=0",
 } as const;
 
+type ShenuteTextPart = {
+  text: string;
+  type: "text";
+};
+
+function getNonRedundantMessageParts(
+  content: string,
+  parts?: ShenuteTextPart[] | null,
+): ShenuteTextPart[] | null {
+  if (!Array.isArray(parts) || parts.length === 0) {
+    return null;
+  }
+
+  if (
+    parts.length === 1 &&
+    parts[0]?.type === "text" &&
+    parts[0].text === content
+  ) {
+    return null;
+  }
+
+  return parts;
+}
+
+function areMessagePartsEquivalent(
+  left: ShenuteTextPart[] | null,
+  right: ShenuteTextPart[] | null,
+) {
+  if (left === right) {
+    return true;
+  }
+
+  if (!left || !right || left.length !== right.length) {
+    return false;
+  }
+
+  return left.every(
+    (part, index) =>
+      part.type === right[index]?.type && part.text === right[index]?.text,
+  );
+}
+
 function createHistoryJsonResponse(
   body: Record<string, unknown>,
   status = 200,
@@ -274,35 +316,60 @@ export async function handleShenuteHistoryPost(request: Request) {
     );
     let nextTimestampMs = Math.max(Date.parse(now), maxExistingCreatedAtMs + 1);
 
-    const rows: ChatMessageUpsertRow[] = messages.map((message) => {
+    const rowsToUpsert: ChatMessageUpsertRow[] = [];
+
+    for (const message of messages) {
       const existing = existingByClientId.get(message.id);
+      const nonRedundantParts = getNonRedundantMessageParts(
+        message.content,
+        message.parts,
+      );
+
+      if (
+        existing &&
+        existing.role === message.role &&
+        existing.content === message.content &&
+        areMessagePartsEquivalent(
+          getNonRedundantMessageParts(
+            existing.content,
+            existing.metadata?.parts,
+          ),
+          nonRedundantParts,
+        )
+      ) {
+        continue;
+      }
+
       let createdAt = existing?.created_at ?? null;
       if (!createdAt) {
         createdAt = new Date(nextTimestampMs).toISOString();
         nextTimestampMs += 1;
       }
 
-      return {
+      rowsToUpsert.push({
         id: existing?.id ?? crypto.randomUUID(),
         session_id: sessionId,
         client_message_id: message.id,
         role: message.role,
         content: message.content,
-        metadata: {
-          parts: message.parts ?? null,
-        },
+        metadata: nonRedundantParts ? { parts: nonRedundantParts } : {},
         created_at: createdAt,
-      };
-    });
+      });
+    }
 
-    const { error: messagesError } = await upsertChatMessages(supabase, rows);
-
-    if (messagesError) {
-      console.error("Failed to upsert Shenute messages:", messagesError);
-      return createHistoryJsonResponse(
-        { success: false, error: "Could not save history." },
-        500,
+    if (rowsToUpsert.length > 0) {
+      const { error: messagesError } = await upsertChatMessages(
+        supabase,
+        rowsToUpsert,
       );
+
+      if (messagesError) {
+        console.error("Failed to upsert Shenute messages:", messagesError);
+        return createHistoryJsonResponse(
+          { success: false, error: "Could not save history." },
+          500,
+        );
+      }
     }
 
     const activeClientIds = new Set(messages.map((message) => message.id));

@@ -12,7 +12,7 @@ import {
  * Returns every dashboard route variant that should be invalidated after a
  * learner-facing change.
  */
-export function getDashboardPathsToRevalidate() {
+function getDashboardPathsToRevalidate() {
   return [
     "/dashboard",
     ...PUBLIC_LOCALES.map((locale) => getDashboardPath(locale)),
@@ -23,7 +23,7 @@ export function getDashboardPathsToRevalidate() {
  * Returns every admin route variant that should be invalidated after an
  * administrative change.
  */
-export function getAdminPathsToRevalidate() {
+function getAdminPathsToRevalidate() {
   return [
     "/admin",
     ...PUBLIC_LOCALES.map((locale) => getLocalizedPath(locale, "/admin")),
@@ -34,7 +34,7 @@ export function getAdminPathsToRevalidate() {
  * Returns every grammar lesson route variant that should be invalidated after a
  * lesson submission or review change.
  */
-export function getGrammarLessonPathsToRevalidate(lessonSlug: string) {
+function getGrammarLessonPathsToRevalidate(lessonSlug: string) {
   const lessonPath = `/grammar/${lessonSlug}`;
   return [
     lessonPath,

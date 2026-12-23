@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { listDictionaryEntries } from "@/features/dictionary/lib/dictionary";
+import type { LexicalEntry } from "@/features/dictionary/types";
 import {
   getPublishedGrammarLessonBundleBySlug,
   listPublishedGrammarLessons,
@@ -11,6 +11,27 @@ import {
   buildGeneratedFlashcardSourcesByDeckId,
   isFlashcardDeckId,
 } from "@/features/practice/lib/deckRegistry";
+import { buildGrammarFlashcardCandidateByIdentity } from "@/features/practice/lib/grammarFlashcards";
+
+const BOHAIRIC_NOUN_ENTRY: LexicalEntry = {
+  dialects: {
+    B: {
+      absolute: "ⲣⲱⲙⲓ",
+    },
+  },
+  etym: "Egy",
+  headword: "ⲣⲱⲙⲉ",
+  id: 10,
+  senses: [
+    {
+      grammar: { gender: "M", pos: "N" },
+      meanings: {
+        en: ["man"],
+        nl: ["mens"],
+      },
+    },
+  ],
+};
 
 function listPublishedGrammarLessonBundles() {
   return listPublishedGrammarLessons()
@@ -20,17 +41,19 @@ function listPublishedGrammarLessonBundles() {
 
 describe("flashcard deck registry", () => {
   it("recognizes dictionary, grammar, and mixed deck ids", () => {
+    expect(isFlashcardDeckId("saved-entries")).toBe(true);
     expect(isFlashcardDeckId("bohairic-nouns")).toBe(true);
+    expect(isFlashcardDeckId("greek-loanwords")).toBe(true);
     expect(isFlashcardDeckId("grammar-lesson-1")).toBe(true);
     expect(isFlashcardDeckId(MIXED_FLASHCARD_DECK_ID)).toBe(true);
     expect(isFlashcardDeckId("unknown-deck")).toBe(false);
   });
 
-  it("builds a mixed deck from dictionary and grammar sources", () => {
+  it("builds grammar and mixed decks from dictionary and grammar sources", () => {
     const sourcesByDeckId = buildGeneratedFlashcardSourcesByDeckId({
       context: {
         dictionary: {
-          entries: listDictionaryEntries(),
+          entries: [BOHAIRIC_NOUN_ENTRY],
         },
         grammar: {
           lessons: listPublishedGrammarLessonBundles(),
@@ -38,11 +61,44 @@ describe("flashcard deck registry", () => {
       },
       language: "en",
     });
+    const grammarSources = sourcesByDeckId.get("grammar-lesson-1") ?? [];
     const mixedSources = sourcesByDeckId.get(MIXED_FLASHCARD_DECK_ID) ?? [];
 
+    expect(grammarSources.length).toBeGreaterThan(0);
+    expect(grammarSources[0]?.candidate).toMatchObject({
+      language: "en",
+      sourceType: "grammar",
+      template: "grammar_concept_to_definition",
+      variantKey: "default",
+    });
+    expect(grammarSources[0]?.candidate.links?.[0]).toMatchObject({
+      href: "/en/grammar/lesson-1",
+      labelKey: "practice.saved.openLesson",
+    });
     expect(
       new Set(mixedSources.map((source) => source.candidate.sourceType)),
     ).toEqual(new Set(["dictionary", "grammar"]));
+  });
+
+  it("resolves a persisted grammar identity back to its candidate", () => {
+    const candidate = buildGrammarFlashcardCandidateByIdentity({
+      language: "en",
+      sourceId: "grammar.flashcard.lesson01.nominal-sentence.they-are-men",
+      template: "grammar_translation_to_coptic",
+      variantKey: "default",
+    });
+
+    expect(candidate).toMatchObject({
+      back: {
+        kind: "coptic",
+        text: "Ϩⲁⲛⲣⲱⲙⲓ ⲛⲉ.",
+      },
+      front: {
+        kind: "meaning",
+        text: "They are men.",
+      },
+      sourceType: "grammar",
+    });
   });
 
   it("places the mixed deck in the deck picker with a source count", () => {

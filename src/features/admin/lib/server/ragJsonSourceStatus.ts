@@ -83,7 +83,7 @@ async function countJsonFilesRecursively(
   return count;
 }
 
-export async function getDictionaryJsonStatus(
+async function getDictionaryJsonStatus(
   options: RagJsonSourceStatusOptions = {},
 ): Promise<RagJsonSourceStatusItem> {
   const { dictionaryPath } = resolveJsonSourceStatusLocations(options);
@@ -110,7 +110,7 @@ export async function getDictionaryJsonStatus(
   }
 }
 
-export async function getGrammarJsonStatus(
+async function getGrammarJsonStatus(
   options: RagJsonSourceStatusOptions = {},
 ): Promise<RagJsonSourceStatusItem> {
   const { grammarDirectoryPaths, projectRoot } =

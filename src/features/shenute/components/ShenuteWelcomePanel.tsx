@@ -1,3 +1,4 @@
+import { ShenuteAvatar } from "./ShenuteAvatar";
 import {
   SHENUTE_ICON_CLASS,
   ShenuteActionGroupLabel,
@@ -29,14 +30,17 @@ export function ShenuteWelcomePanel({
   return (
     <div className="min-h-0 flex-1 overflow-y-auto border-b border-line bg-elevated/55 p-4 md:p-5">
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-3">
-        <div className="flex items-start gap-3">
-          <div className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-coptic-soft text-2xl text-coptic shadow-sm">
-            <span className="font-coptic leading-none">Ϣ</span>
-          </div>
+        <div className="flex items-start gap-3.5">
+          <ShenuteAvatar size="lg" />
           <div className="min-w-0 flex-1">
-            <h2 className="text-balance text-base font-semibold leading-6 text-ink md:text-lg">
-              {copy.welcomeTitle}
-            </h2>
+            <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-1">
+              <h2 className="text-balance text-base font-semibold leading-6 text-ink md:text-lg">
+                {copy.welcomeTitle}
+              </h2>
+              <span className="font-coptic text-sm text-accent-strong dark:text-gold">
+                Ⲁⲡⲁ Ϣⲉⲛⲟⲩⲧⲉ
+              </span>
+            </div>
             <p className="mt-0.5 hidden max-w-3xl text-pretty text-sm leading-6 text-muted sm:block">
               {copy.welcomeDescription}
             </p>

@@ -242,7 +242,7 @@ export function ShenuteComposer({
             name="shenute_message"
             rows={1}
             enterKeyHint="send"
-            className="max-h-32 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border-0 bg-transparent px-2.5 py-2.5 font-coptic text-base leading-6 text-ink outline-none ring-0 placeholder:text-muted/65 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:text-muted/75 sm:max-h-40 sm:min-h-12 sm:px-4 sm:py-3 sm:text-lg md:text-xl"
+            className="max-h-32 min-h-11 min-w-0 flex-1 resize-none overflow-y-auto rounded-lg border-0 bg-transparent px-2.5 py-2.5 font-sans text-base leading-6 text-ink outline-none ring-0 placeholder:text-muted/65 focus:outline-none focus:ring-0 disabled:cursor-not-allowed disabled:text-muted/75 sm:max-h-40 sm:min-h-12 sm:px-4 sm:py-3 sm:text-base"
             aria-label={copy.placeholder}
             value={inputValue}
             onChange={(event) => onInputChange(event.target.value)}

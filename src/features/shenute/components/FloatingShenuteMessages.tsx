@@ -1,7 +1,5 @@
 import { Copy, ExternalLink, ThumbsDown, ThumbsUp } from "lucide-react";
 import Link from "next/link";
-import ReactMarkdown from "react-markdown";
-import remarkGfm from "remark-gfm";
 
 import {
   AuthGateInlinePrompt,
@@ -17,7 +15,9 @@ import {
 } from "@/features/shenute/shared";
 import { cx } from "@/lib/classes";
 
+import { ShenuteAvatar } from "./ShenuteAvatar";
 import { getFeedbackStatusClass } from "./shenuteClientUtils";
+import { ShenuteDualScriptMarkdown } from "./ShenuteDualScriptMarkdown";
 
 type FloatingShenuteFeedbackState = {
   message: string;
@@ -175,9 +175,7 @@ function FloatingShenuteConversationContent({
   if (typedMessages.length === 0) {
     return (
       <div className="rounded-lg border border-dashed border-accent/20 bg-accent-soft/55 px-3 py-4 text-sm leading-6 text-muted dark:bg-accent-soft/25">
-        <div className="mb-3 inline-flex h-9 w-9 items-center justify-center rounded-lg bg-surface text-coptic shadow-sm">
-          <span className="font-coptic leading-none">Ϣ</span>
-        </div>
+        <ShenuteAvatar size="md" className="mb-3" />
         <p>{copy.emptyPrompt}</p>
       </div>
     );
@@ -200,15 +198,19 @@ function FloatingShenuteConversationContent({
         key={message.id}
         className={
           message.role === "user"
-            ? "ml-8 rounded-lg rounded-br-md bg-coptic px-3.5 py-2.5 font-coptic text-[0.98rem] leading-6 text-white shadow-sm dark:text-paper"
+            ? "ml-8 rounded-lg rounded-br-md bg-coptic px-3.5 py-2.5 text-white shadow-sm dark:text-paper"
             : surfacePanelClassName({
                 shadow: "soft",
                 className:
-                  "mr-5 rounded-bl-md border-line/80 px-3.5 py-2.5 font-coptic text-[0.98rem] leading-6 ring-1 ring-line/60",
+                  "mr-5 rounded-bl-md border-line/80 px-3.5 py-2.5 ring-1 ring-line/60",
               })
         }
       >
-        <FloatingShenuteMarkdownMessage message={message} />
+        <ShenuteDualScriptMarkdown
+          role={message.role}
+          text={getMessageText(message)}
+          variant="floating"
+        />
 
         {message.role === "assistant" ? (
           <div className="mt-3 space-y-2 border-t border-line/80 pt-2 font-sans text-[11px]">
@@ -357,52 +359,4 @@ function FloatingShenuteConversationContent({
       </article>
     );
   });
-}
-
-function FloatingShenuteMarkdownMessage({
-  message,
-}: {
-  message: ChatMessageLike;
-}) {
-  const text = getMessageText(message);
-  if (!text) {
-    return null;
-  }
-
-  return (
-    <ReactMarkdown
-      remarkPlugins={[remarkGfm]}
-      components={{
-        a: ({ ...props }) => (
-          <a
-            {...props}
-            target="_blank"
-            rel="noreferrer"
-            className={cx(
-              "underline underline-offset-4",
-              message.role === "user"
-                ? "decoration-white/60 hover:decoration-white"
-                : "decoration-accent/45 hover:decoration-accent",
-            )}
-          />
-        ),
-        code: ({ className, children, ...props }) => (
-          <code
-            className={cx(
-              "rounded px-1 py-0.5 text-[0.95em]",
-              message.role === "user"
-                ? "bg-white/15 text-white"
-                : "bg-elevated text-ink",
-              className,
-            )}
-            {...props}
-          >
-            {children}
-          </code>
-        ),
-      }}
-    >
-      {text}
-    </ReactMarkdown>
-  );
 }

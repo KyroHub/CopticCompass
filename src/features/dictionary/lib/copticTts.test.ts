@@ -3,34 +3,20 @@ import { describe, expect, it } from "vitest";
 import { copticToIPA, Pronunciation } from "./copticTts";
 
 describe("copticToIPA", () => {
-  it("converts Coptic to IPA correctly for Shenutean pronunciation", () => {
-    const input = "ⲫⲛⲟⲩϯ";
-    const result = copticToIPA(input, Pronunciation.Shenutean);
+  it.each([
+    ["Shenutean", "ⲫⲛⲟⲩϯ", Pronunciation.Shenutean],
+    ["Cyrillic", "ⲫⲛⲟⲩϯ", Pronunciation.Cyrillic],
+    ["jinkim-marked input", "ⲙ̀ⲫ̀ⲙⲉⲩⲓ", Pronunciation.Cyrillic],
+  ])("converts %s to clean IPA", (_label, input, pronunciation) => {
+    const result = copticToIPA(input, pronunciation);
     expect(result).toBeTruthy();
-    expect(typeof result).toBe("string");
-    expect(result).not.toContain("↓");
-  });
-
-  it("converts Coptic to IPA correctly for Cyrillic pronunciation", () => {
-    const input = "ⲫⲛⲟⲩϯ";
-    const result = copticToIPA(input, Pronunciation.Cyrillic);
-    expect(result).toBeTruthy();
-    expect(typeof result).toBe("string");
     expect(result).not.toContain("↓");
   });
 
   it("handles spacers and multiple words", () => {
-    const input = "ⲡⲛⲟⲩⲧⲉ : ⲡⲛⲟⲩⲧⲉ";
-    const result = copticToIPA(input, Pronunciation.Shenutean);
+    const result = copticToIPA("ⲡⲛⲟⲩⲧⲉ : ⲡⲛⲟⲩⲧⲉ", Pronunciation.Shenutean);
     expect(result).toContain(":");
-    expect(result.split(":").length).toBe(2);
-  });
-
-  it("handles jinkim properly", () => {
-    const input = "ⲙ̀ⲫ̀ⲙⲉⲩⲓ";
-    const result = copticToIPA(input, Pronunciation.Cyrillic);
-    expect(result).toBeTruthy();
-    expect(result).not.toContain("↓");
+    expect(result.split(":")).toHaveLength(2);
   });
 
   it("maps canonical Bohairic khei (Ⳳ/ⳳ) and strips non-jinkim combining marks without splitting words", () => {

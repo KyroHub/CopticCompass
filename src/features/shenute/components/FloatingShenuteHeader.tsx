@@ -7,6 +7,7 @@ import { surfacePanelClassName } from "@/components/SurfacePanel";
 import type { ChatMessageLike } from "@/features/shenute/shared";
 
 import { FLOATING_SHENUTE_ICON_BUTTON_CLASS } from "./floatingShenuteClasses";
+import { ShenuteAvatar } from "./ShenuteAvatar";
 
 type FloatingShenuteHeaderCopy = {
   contextAware: string;
@@ -51,13 +52,16 @@ export function FloatingShenuteHeader({
       />
       <div className="flex items-center justify-between gap-3">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-coptic-soft text-coptic shadow-sm">
-            <span className="font-coptic leading-none">Ϣ</span>
-          </span>
+          <ShenuteAvatar size="md" />
           <div className="min-w-0">
-            <p className="truncate text-sm font-semibold text-ink">
-              Shenute AI
-            </p>
+            <div className="flex items-baseline gap-2">
+              <p className="truncate text-sm font-semibold text-ink">
+                Shenute AI
+              </p>
+              <span className="hidden font-coptic text-xs text-accent-strong sm:inline dark:text-gold">
+                Ⲁⲡⲁ Ϣⲉⲛⲟⲩⲧⲉ
+              </span>
+            </div>
             <Badge
               tone="coptic"
               size="xs"

@@ -1,10 +1,9 @@
 import { Clock3 } from "lucide-react";
 
 import { surfacePanelClassName } from "@/components/SurfacePanel";
-import { cx } from "@/lib/classes";
 
+import { ShenuteAvatar } from "./ShenuteAvatar";
 import { SHENUTE_ICON_CLASS } from "./ShenuteClientPrimitives";
-import { getMessageAvatarClassName } from "./shenuteClientUtils";
 
 type ShenuteThinkingIndicatorCopy = {
   assistantLabel: string;
@@ -29,14 +28,12 @@ export function ShenuteThinkingIndicator({
 }: ShenuteThinkingIndicatorProps) {
   return (
     <div className="mr-auto flex w-full max-w-full gap-2 sm:max-w-[52rem] sm:gap-3">
-      <div
-        className={cx(
-          "mt-6 hidden h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-bold shadow-sm sm:flex",
-          getMessageAvatarClassName("assistant"),
-        )}
-      >
-        <span className="font-coptic text-base leading-none">Ϣ</span>
-      </div>
+      <ShenuteAvatar
+        shape="circle"
+        size="sm"
+        state="thinking"
+        className="mt-6 hidden sm:inline-flex"
+      />
       <div className="min-w-0 flex-1">
         <p className="mb-1 px-1 text-xs font-semibold uppercase tracking-[0.14em] text-muted">
           {copy.assistantLabel}

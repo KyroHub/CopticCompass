@@ -1112,7 +1112,7 @@ function normalizeCopticForIpa(copticText: string): string {
  */
 export function copticToIPA(
   copticText: string,
-  pronunciation: Pronunciation = Pronunciation.Shenutean,
+  pronunciation: Pronunciation = Pronunciation.Cyrillic,
 ): string {
   return mappers[pronunciation].map(normalizeCopticForIpa(copticText));
 }

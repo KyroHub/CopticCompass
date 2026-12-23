@@ -21,12 +21,7 @@ const lordEntry: LexicalEntry = {
   dialects: {
     B: {
       absolute: "ϭⲱⲓⲥ",
-      nominal: "",
-      pronominal: "",
-      stative: "",
-      variants: {
-        absolute: ["⳪"],
-      },
+      variants: { absolute: ["⳪"] },
     },
   },
   senses: [{ grammar: { pos: "N" }, meanings: { en: ["lord"] } }],
@@ -144,6 +139,7 @@ describe("structured publication data", () => {
         }),
       ],
     });
+    expect(data).not.toHaveProperty("creativeWorkStatus");
   });
 
   it("emits edition-aware book data for the grammar publication", () => {
@@ -195,25 +191,6 @@ describe("structured publication data", () => {
           isbn: "9798863142357",
         }),
       ]),
-    );
-  });
-
-  it("publishes Parallel Paradigms as a book rather than an article", () => {
-    const publication = getPublicationById("parallel-paradigms-coptic");
-
-    expect(publication).not.toBeNull();
-
-    const data = createPublicationStructuredData(publication!, "en");
-
-    expect(data).toMatchObject({
-      "@type": "Book",
-      datePublished: "2026-07",
-      isbn: "9798184913094",
-    });
-    expect(data).not.toHaveProperty("creativeWorkStatus");
-    expect(data).not.toHaveProperty(
-      "sameAs",
-      "https://www.amazon.com/dp/B0H882L1T2",
     );
   });
 

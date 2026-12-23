@@ -1,14 +1,20 @@
 import {
-  BookOpenCheck,
   Brain,
   FlaskConical,
-  ImagePlus,
   Sparkles,
   Zap,
   type LucideIcon,
 } from "lucide-react";
 
 import type { ShenuteProvider } from "@/features/shenute/shared";
+
+import {
+  ShenuteGrammarIcon,
+  ShenuteOcrIcon,
+  ShenuteTranslateIcon,
+} from "./ShenuteWorkflowIcons";
+
+import type { ComponentType } from "react";
 
 export type ShenuteProviderOption = {
   description: string;
@@ -31,7 +37,7 @@ export type ShenuteProviderOptionsCopy = {
 };
 
 export type ShenuteStarterPrompt = {
-  icon: LucideIcon;
+  icon: ComponentType<{ className?: string }>;
   prompt: string;
 };
 
@@ -46,15 +52,15 @@ export function getShenuteStarterPrompts(
 ): ShenuteStarterPrompt[] {
   return [
     {
-      icon: Sparkles,
+      icon: ShenuteTranslateIcon,
       prompt: copy.starterPromptTranslate,
     },
     {
-      icon: BookOpenCheck,
+      icon: ShenuteGrammarIcon,
       prompt: copy.starterPromptGrammar,
     },
     {
-      icon: ImagePlus,
+      icon: ShenuteOcrIcon,
       prompt: copy.starterPromptImage,
     },
   ];

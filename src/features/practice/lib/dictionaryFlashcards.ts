@@ -304,7 +304,7 @@ function getDictionaryFlashcardSides(options: {
   };
 }
 
-export function getDictionaryFlashcardCandidateId({
+function getDictionaryFlashcardCandidateId({
   entryId,
   language,
   selectedDialect,

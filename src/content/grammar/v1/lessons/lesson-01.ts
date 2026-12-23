@@ -363,7 +363,7 @@ export const grammarLesson01Document: GrammarLessonDocument = {
               {
                 id: `${lessonId}.section.vocabulary-bare-nouns.row.6`,
                 cells: {
-                  masculineWord: paragraphCell(coptic("Ⲁⲅⲓⲟⲥ")),
+                  masculineWord: paragraphCell(coptic("Ⲁ̀ⲅⲓⲟⲥ")),
                   masculineMeaning: paragraphCell(text("“saint”")),
                   feminineWord: paragraphCell(coptic("Ⲉⲕⲕ̀ⲗⲏⲥⲓⲁ̀")),
                   feminineMeaning: paragraphCell(text("“church”")),
@@ -505,7 +505,7 @@ export const grammarLesson01Document: GrammarLessonDocument = {
               {
                 id: `${lessonId}.section.vocabulary-bare-nouns.row.6.nl`,
                 cells: {
-                  masculineWord: paragraphCell(coptic("Ⲁⲅⲓⲟⲥ")),
+                  masculineWord: paragraphCell(coptic("Ⲁ̀ⲅⲓⲟⲥ")),
                   masculineMeaning: paragraphCell(text("“heilige, sint”")),
                   feminineWord: paragraphCell(coptic("Ⲉⲕⲕ̀ⲗⲏⲥⲓⲁ̀")),
                   feminineMeaning: paragraphCell(text("“kerk”")),

@@ -46,7 +46,7 @@ const TEXT_EXTENSIONS = new Set([
   "sql",
 ]);
 
-export function getFileExtension(fileName: string) {
+function getFileExtension(fileName: string) {
   const parts = fileName.split(".");
   if (parts.length < 2) {
     return fileName.toLowerCase();

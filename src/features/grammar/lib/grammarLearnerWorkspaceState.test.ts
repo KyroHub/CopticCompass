@@ -1,13 +1,20 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 
 import {
   createInitialLearnerWorkspaceState,
   reduceLearnerWorkspaceState,
   shouldReloadLearnerForAuthChange,
 } from "./grammarLearnerWorkspaceState";
-import { createEmptyGrammarLessonLearnerRecords } from "./grammarLessonLearnerClient";
+import {
+  createEmptyGrammarLessonLearnerRecords,
+  getLessonCompletionTimestamp,
+} from "./grammarLessonLearnerClient";
 
 describe("grammarLearnerWorkspaceState reducer", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
   it("ignores background TOKEN_REFRESHED auth events when userId has not changed and preserves dirty note drafts", () => {
     let state = reduceLearnerWorkspaceState(
       createInitialLearnerWorkspaceState(true),
@@ -47,7 +54,7 @@ describe("grammarLearnerWorkspaceState reducer", () => {
     expect(state.noteDraftText).toBe("Unsaved student note in Coptic: ⲡⲓⲣⲱⲙⲓ");
   });
 
-  it("supports concurrent section completions and scopes bookmark vs note errors independently", () => {
+  it("supports concurrent section completions, section removal, and scopes bookmark vs note errors independently", () => {
     let state = reduceLearnerWorkspaceState(
       createInitialLearnerWorkspaceState(true),
       {
@@ -110,6 +117,15 @@ describe("grammarLearnerWorkspaceState reducer", () => {
     expect(state.pendingSectionIds).toEqual({ "sec-2": true });
 
     state = reduceLearnerWorkspaceState(state, {
+      type: "SECTION_MUTATION_ROW_APPLIED",
+      mode: "remove",
+      sectionId: "sec-1",
+    });
+    expect(
+      state.records.sectionProgressRows.map((row) => row.section_id),
+    ).toEqual(["sec-2"]);
+
+    state = reduceLearnerWorkspaceState(state, {
       type: "BOOKMARK_MUTATION_FAILED",
       errorMessage: "Could not update your bookmark right now.",
     });
@@ -126,5 +142,34 @@ describe("grammarLearnerWorkspaceState reducer", () => {
     expect(state.progressError).toBe(
       "Could not update your bookmark right now.",
     );
+  });
+
+  it("computes, preserves, and clears lesson completion timestamps", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(new Date("2025-06-07T08:09:10.000Z"));
+
+    expect(
+      getLessonCompletionTimestamp({
+        completedSections: 4,
+        currentCompletedAt: null,
+        totalSections: 4,
+      }),
+    ).toBe("2025-06-07T08:09:10.000Z");
+
+    expect(
+      getLessonCompletionTimestamp({
+        completedSections: 3,
+        currentCompletedAt: "2025-01-02T03:04:05.000Z",
+        totalSections: 3,
+      }),
+    ).toBe("2025-01-02T03:04:05.000Z");
+
+    expect(
+      getLessonCompletionTimestamp({
+        completedSections: 2,
+        currentCompletedAt: "2025-01-02T03:04:05.000Z",
+        totalSections: 3,
+      }),
+    ).toBeNull();
   });
 });

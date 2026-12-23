@@ -19,83 +19,34 @@ function createJsonResponse(payload: unknown, status = 200) {
   });
 }
 
-function parseRequestBody(init: RequestInit | undefined) {
-  expect(typeof init?.body).toBe("string");
-  return JSON.parse(init?.body as string) as Record<string, unknown>;
-}
-
 describe("Shenute client API", () => {
   afterEach(() => {
     vi.unstubAllGlobals();
   });
 
-  it("loads the active history payload", async () => {
+  it("forwards AbortSignal and parses payloads for history and encoded session loaders", async () => {
+    const controller = new AbortController();
     const payload = {
       messages: [{ content: "ⲡⲉ", id: "message-1", role: "user" }],
-      sessionId: "session-1",
-      sessions: [
-        {
-          id: "session-1",
-          title: "ⲡⲉ",
-          updated_at: "2026-01-01T00:00:00.000Z",
-        },
-      ],
+      sessionId: "session / 1",
+      sessions: [],
       success: true,
     };
-    const fetcher = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        createJsonResponse(payload),
-    );
+    const fetcher = vi.fn(async () => createJsonResponse(payload));
 
     await expect(
-      loadShenuteHistoryOnline(fetcher as unknown as typeof fetch),
-    ).resolves.toEqual({
-      ok: true,
-      payload,
-    });
-    expect(fetcher).toHaveBeenCalledWith("/api/shenute/history");
-  });
-
-  it("loads a selected session with the encoded session id", async () => {
-    const payload = {
-      messages: [],
-      sessionId: "session / 1",
-      success: true,
-    };
-    const fetcher = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        createJsonResponse(payload),
-    );
-
+      loadShenuteHistoryOnline(
+        fetcher as unknown as typeof fetch,
+        controller.signal,
+      ),
+    ).resolves.toEqual({ ok: true, payload });
     await expect(
       loadShenuteSessionOnline(
         "session / 1",
         fetcher as unknown as typeof fetch,
+        controller.signal,
       ),
-    ).resolves.toEqual({
-      ok: true,
-      payload,
-    });
-    expect(fetcher).toHaveBeenCalledWith(
-      "/api/shenute/history?sessionId=session%20%2F%201",
-    );
-  });
-
-  it("forwards AbortSignal to history and session loaders when provided", async () => {
-    const controller = new AbortController();
-    const fetcher = vi.fn(async () =>
-      createJsonResponse({ messages: [], sessions: [], success: true }),
-    );
-
-    await loadShenuteHistoryOnline(
-      fetcher as unknown as typeof fetch,
-      controller.signal,
-    );
-    await loadShenuteSessionOnline(
-      "session / 1",
-      fetcher as unknown as typeof fetch,
-      controller.signal,
-    );
+    ).resolves.toEqual({ ok: true, payload });
 
     expect(fetcher).toHaveBeenNthCalledWith(1, "/api/shenute/history", {
       signal: controller.signal,
@@ -103,9 +54,7 @@ describe("Shenute client API", () => {
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
       "/api/shenute/history?sessionId=session%20%2F%201",
-      {
-        signal: controller.signal,
-      },
+      { signal: controller.signal },
     );
   });
 
@@ -120,9 +69,7 @@ describe("Shenute client API", () => {
     ).resolves.toBe(true);
     expect(fetcher).toHaveBeenCalledWith(
       "/api/shenute/history?sessionId=session%20%2F%201",
-      {
-        method: "DELETE",
-      },
+      { method: "DELETE" },
     );
   });
 
@@ -182,9 +129,7 @@ describe("Shenute client API", () => {
         ],
         sessionId: "session-1",
       }),
-      headers: {
-        "Content-Type": "application/json",
-      },
+      headers: { "Content-Type": "application/json" },
       method: "POST",
     });
   });
@@ -203,84 +148,44 @@ describe("Shenute client API", () => {
     expect(fetcher).not.toHaveBeenCalled();
   });
 
-  it("posts Shenute feedback with the expected body", async () => {
-    const payload = {
-      ragIngested: true,
-      success: true,
+  it("posts Shenute feedback JSON and falls back cleanly on non-JSON failures", async () => {
+    const feedback = {
+      assistantMessageId: "assistant-1",
+      assistantResponse: "A response",
+      feedbackText: "Add this correction",
+      inferenceProvider: "gemini_nmt" as const,
+      prompt: "A prompt",
+      shenuteSessionId: "session-1",
+      signal: "admin_feedback" as const,
+      userMessageId: "user-1",
     };
-    const fetcher = vi.fn(
-      async (_input: RequestInfo | URL, _init?: RequestInit) =>
-        createJsonResponse(payload),
+    const okFetcher = vi.fn(async () =>
+      createJsonResponse({ ragIngested: true, success: true }),
     );
 
     await expect(
       submitShenuteFeedbackOnline(
-        {
-          assistantMessageId: "assistant-1",
-          assistantResponse: "A response",
-          feedbackText: "Add this correction",
-          inferenceProvider: "gemini_nmt",
-          pageContext: {
-            excerpt: "Context excerpt",
-            path: "/grammar",
-            title: "Grammar",
-            url: "https://www.copticcompass.com/grammar",
-          },
-          prompt: "A prompt",
-          shenuteSessionId: "session-1",
-          signal: "admin_feedback",
-          userMessageId: "user-1",
-        },
-        fetcher as unknown as typeof fetch,
+        feedback,
+        okFetcher as unknown as typeof fetch,
       ),
     ).resolves.toEqual({
       ok: true,
-      payload,
+      payload: { ragIngested: true, success: true },
     });
-
-    const [url, init] = fetcher.mock.calls[0] ?? [];
-    expect(url).toBe("/api/shenute/feedback");
-    expect(init).toMatchObject({
-      headers: {
-        "Content-Type": "application/json",
-      },
+    expect(okFetcher).toHaveBeenCalledWith("/api/shenute/feedback", {
+      body: JSON.stringify(feedback),
+      headers: { "Content-Type": "application/json" },
       method: "POST",
     });
-    expect(parseRequestBody(init)).toEqual({
-      assistantMessageId: "assistant-1",
-      assistantResponse: "A response",
-      feedbackText: "Add this correction",
-      inferenceProvider: "gemini_nmt",
-      pageContext: {
-        excerpt: "Context excerpt",
-        path: "/grammar",
-        title: "Grammar",
-        url: "https://www.copticcompass.com/grammar",
-      },
-      prompt: "A prompt",
-      shenuteSessionId: "session-1",
-      signal: "admin_feedback",
-      userMessageId: "user-1",
-    });
-  });
 
-  it("returns a structured feedback failure for non-json responses", async () => {
-    const fetcher = vi.fn(
+    const failingFetcher = vi.fn(
       async () => new Response("<h1>Feedback failed</h1>", { status: 500 }),
     );
 
     await expect(
       submitShenuteFeedbackOnline(
-        {
-          assistantMessageId: "assistant-1",
-          assistantResponse: "A response",
-          inferenceProvider: "gemini",
-          prompt: "A prompt",
-          shenuteSessionId: "session-1",
-          signal: "like",
-          userMessageId: "user-1",
-        },
-        fetcher as unknown as typeof fetch,
+        { ...feedback, feedbackText: undefined, signal: "like" },
+        failingFetcher as unknown as typeof fetch,
       ),
     ).resolves.toEqual({
       ok: false,

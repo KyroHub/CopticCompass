@@ -228,9 +228,10 @@ At the center of the emblem is the Coptic letter **Ⲭ**. It is the structural a
 conceptual core of the brand, carrying three connected meanings:
 
 - **Ⲭⲏⲙⲓ**: "Egypt", the ancient earthly point of origin.
-- **Ⲭⲣⲓⲥⲧⲓⲁⲛⲟⲥ**: "Christians", the community that carries and sustains the
-  Coptic inheritance.
-- **Ⲭⲁⲧⲏⲣ**: "compass", naming the brand's role as a guide for those seeking
+- **Ⲭⲣⲓⲥⲧⲓⲁⲛⲟⲥ**: "Christian", the faith and community that carry and sustain
+  the Coptic inheritance.
+- **Ⲭⲁⲧⲏⲣ**: "compass" (extending classical Coptic "drafting dividers" to a
+  directional compass), naming the brand's role as a guide for those seeking
   direction.
 
 The surrounding forms turn the central **Ⲭ** into a celestial instrument. The
@@ -253,30 +254,34 @@ enough for brand moments without becoming ornate or difficult to reproduce.
 
 ### Logo Roles
 
-| Role       | SVG                                                                                                         | PNG                                                                                                         | Preferred Use                                       |
-| :--------- | :---------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :-------------------------------------------------- |
-| Primary    | [Coptic_Compass_Primary.svg](../public/logo/Coptic_Compass_Primary.svg)                                     | [Coptic_Compass_Primary.png](../public/logo/Coptic_Compass_Primary.png)                                     | Default brand mark on light or neutral backgrounds. |
-| Secondary  | [Coptic_Compass_Secondary.svg](../public/logo/Coptic_Compass_Secondary.svg)                                 | [Coptic_Compass_Secondary.png](../public/logo/Coptic_Compass_Secondary.png)                                 | Dark-mode brand mark on dark or ink backgrounds.    |
-| Tertiary   | [Coptic_Compass_Tertiary.svg](../public/logo/Coptic_Compass_Tertiary.svg)                                   | [Coptic_Compass_Tertiary.png](../public/logo/Coptic_Compass_Tertiary.png)                                   | Simplified monochrome/limited-color usage.          |
-| Tertiary 2 | [Coptic_Compass_Tertiary_2_White_On_Black.svg](../public/logo/Coptic_Compass_Tertiary_2_White_On_Black.svg) | [Coptic_Compass_Tertiary_2_White_On_Black.png](../public/logo/Coptic_Compass_Tertiary_2_White_On_Black.png) | White-on-black usage for dark surfaces.             |
-| Tertiary 3 | [Coptic_Compass_Tertiary_3_Black_On_Gold.svg](../public/logo/Coptic_Compass_Tertiary_3_Black_On_Gold.svg)   | [Coptic_Compass_Tertiary_3_Black_On_Gold.png](../public/logo/Coptic_Compass_Tertiary_3_Black_On_Gold.png)   | Black-on-gold usage for gold brand surfaces.        |
+| Role         | SVG                                                                                                         | PNG                                                                                                         | Preferred Use                                                                                                                                                                                                                                                          |
+| :----------- | :---------------------------------------------------------------------------------------------------------- | :---------------------------------------------------------------------------------------------------------- | :--------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Primary      | [Coptic_Compass_Primary.svg](../public/logo/Coptic_Compass_Primary.svg)                                     | [Coptic_Compass_Primary.png](../public/logo/Coptic_Compass_Primary.png)                                     | Default brand mark on light or neutral backgrounds (`>= 120px`).                                                                                                                                                                                                       |
+| Secondary    | [Coptic_Compass_Secondary.svg](../public/logo/Coptic_Compass_Secondary.svg)                                 | [Coptic_Compass_Secondary.png](../public/logo/Coptic_Compass_Secondary.png)                                 | Dark-mode primary counterpart (`A1-R`: white rings + white arced wordmark) on dark/ink UI (`>= 120px`); use wordmark-free `A3` (`compass_brand_kit/01_logos/`) on dark book covers, Part openers, and colophons where `Coptic Compass` is already set in display type. |
+| Pictogram X1 | [Coptic_Compass_Pictogram_X1.svg](../public/logo/Coptic_Compass_Pictogram_X1.svg)                           | [Coptic_Compass_Pictogram_X1.png](../public/logo/Coptic_Compass_Pictogram_X1.png)                           | Compact inner `Ⲭ` mark (`16px–119px`) for navbar and compact chrome.                                                                                                                                                                                                   |
+| Tertiary     | [Coptic_Compass_Tertiary.svg](../public/logo/Coptic_Compass_Tertiary.svg)                                   | [Coptic_Compass_Tertiary.png](../public/logo/Coptic_Compass_Tertiary.png)                                   | Simplified monochrome/limited-color usage.                                                                                                                                                                                                                             |
+| Tertiary 2   | [Coptic_Compass_Tertiary_2_White_On_Black.svg](../public/logo/Coptic_Compass_Tertiary_2_White_On_Black.svg) | [Coptic_Compass_Tertiary_2_White_On_Black.png](../public/logo/Coptic_Compass_Tertiary_2_White_On_Black.png) | White-on-black usage for dark surfaces.                                                                                                                                                                                                                                |
+| Tertiary 3   | [Coptic_Compass_Tertiary_3_Black_On_Gold.svg](../public/logo/Coptic_Compass_Tertiary_3_Black_On_Gold.svg)   | [Coptic_Compass_Tertiary_3_Black_On_Gold.png](../public/logo/Coptic_Compass_Tertiary_3_Black_On_Gold.png)   | Black-on-gold usage for gold brand surfaces.                                                                                                                                                                                                                           |
 
 ### App Icon Sources
 
-The app icon source assets are square exports intended for generated browser,
-bookmark, and mobile home-screen icons. The light square source is the
-canonical default because it keeps the icon neutral, clean, and consistent with
-the primary logo's light-background usage.
+Browser tab favicons use the transparent `X1` inner `Ⲭ` pictogram so the mark
+fills small `16px–32px` tabs cleanly across both light and dark browser chrome.
+Square home-screen and social avatar exports use the optically centered `Ⲭ`
+pictogram squares (`square_logo_1.jpg`–`square_logo_3.jpg`) so iOS squircle and
+circular platform masks never clip the ascending compass arrow or Chi foot.
 
-| Role                | File                                                  | Preferred Use                                                       |
-| :------------------ | :---------------------------------------------------- | :------------------------------------------------------------------ |
-| Canonical app icon  | [square_logo_1.jpg](../public/logo/square_logo_1.jpg) | Default source for `src/app/icon.png` and `src/app/apple-icon.png`. |
-| Dark square variant | [square_logo_2.jpg](../public/logo/square_logo_2.jpg) | Dark-context previews, documentation, or future platform-store art. |
-| Gold square variant | [square_logo_3.jpg](../public/logo/square_logo_3.jpg) | Brand-forward social, marketing, or ceremonial square placements.   |
+| Role                  | File                                                                              | Preferred Use                                                        |
+| :-------------------- | :-------------------------------------------------------------------------------- | :------------------------------------------------------------------- |
+| Browser tab pictogram | [Coptic_Compass_Pictogram_X1.svg](../public/logo/Coptic_Compass_Pictogram_X1.svg) | Default source for `src/app/icon1.svg` and `src/app/icon.png`.       |
+| Canonical square icon | [square_logo_1.jpg](../public/logo/square_logo_1.jpg)                             | Opaque light-background `Ⲭ` source for `src/app/apple-icon.png`.     |
+| Dark square variant   | [square_logo_2.jpg](../public/logo/square_logo_2.jpg)                             | Dark-ink (`#1E1D1D`) square `Ⲭ` variant for dark profiles and tiles. |
+| Gold square variant   | [square_logo_3.jpg](../public/logo/square_logo_3.jpg)                             | Ceremonial gold-ground square `Ⲭ` variant for social/brand tiles.    |
 
 Generated app icon outputs:
 
 ```text
+src/app/icon1.svg
 src/app/icon.png
 src/app/apple-icon.png
 ```
@@ -290,14 +295,18 @@ npm run assets:icon
 ### Logo Usage
 
 Use the primary logo as the default representation of Coptic Compass in light
-mode. Use the secondary logo only as the mode-aware dark-mode counterpart in
-prominent placements such as the website navigation and homepage hero.
+mode at `120px` and wider (such as the homepage hero), and use the secondary
+logo as its mode-aware dark-mode counterpart. For compact navigation chrome
+(`16px` to `119px`, such as the `40px–44px` website navbar mark), use the inner
+`Ⲭ` pictogram (`Coptic_Compass_Pictogram_X1.svg`) so the ascending compass arrow
+and orbiting ankh stay crisp without compressing the full winged seal.
 
-Current app path:
+Current app paths:
 
 ```text
 /logo/Coptic_Compass_Primary.svg
 /logo/Coptic_Compass_Secondary.svg
+/logo/Coptic_Compass_Pictogram_X1.svg
 ```
 
 Do not:
@@ -311,25 +320,29 @@ Do not:
 
 ### Clear Space
 
-Keep clear space around the logo equal to at least one quarter of the logo's
-total height. No text, icons, borders, or decorative elements should enter that
-area.
+Use **Universal Ankh Clear Space (`1A`)**: keep clear space around every placed
+seal, lockup, or pictogram equal to at least `1A` — the vertical height `A` of
+that mark's own orbiting Coptic ankh-cross — on all four sides (`0.5A`
+vertically inside compact UI navbars, and `2A–4A` on ceremonial book covers,
+title pages, and Part openers). No text, icons, borders, or decorative elements
+should enter that area.
 
 ### Minimum Size
 
-Use the logo at a size where the wordmark remains legible. For very small UI
-surfaces, prefer a dedicated icon-only asset if one is created later. Until then,
-use the full primary SVG carefully and avoid compressing it into unreadable
-spaces.
+Use the full winged seal at sizes (`120px` and wider) where its orbiting detail
+and framing remain legible. For compact UI surfaces below `120px` (such as the
+`40px–44px` navbar slot), use `Coptic_Compass_Pictogram_X1.svg` rather than
+compressing the full winged emblem into small chrome.
 
 ### Primary Palette
 
-| Color             | Hex                    | Usage                                                              |
-| :---------------- | :--------------------- | :----------------------------------------------------------------- |
-| White             | `#FFFFFF`              | Clean surfaces, negative space, and primary-logo backgrounds.      |
-| Dark Grey / Black | `#1E1D1D`              | Text, dark surfaces, and high-contrast brand applications.         |
-| Gold              | `#EBC17D` to `#C08329` | Ceremonial brand accent, logo moments, publications, and emphasis. |
-| Green             | `#008329`              | Coptic/language accent, learning progress, success, and support.   |
+| Color             | Hex                    | Usage                                                                                                  |
+| :---------------- | :--------------------- | :----------------------------------------------------------------------------------------------------- |
+| White / Paper     | `#FFFFFF` / `#F9F8F5`  | Clean reading surfaces, negative space, and light-mode backgrounds (`#FAF7F1` parchment in print).     |
+| Dark Grey / Black | `#1E1D1D`              | Text, dark surfaces, and high-contrast brand applications.                                             |
+| Gold              | `#EBC17D` to `#C08329` | Ceremonial brand accent (`#BF8329` web `--accent`), logo moments, and emphasis.                        |
+| Gold Text         | `#895918` / `#9E6C24`  | High-contrast gold text on light surfaces (`#895918` web WCAG AA `5.7:1`; `#9E6C24` print `GoldText`). |
+| Green             | `#008329`              | Coptic/language accent, learning progress, success, and support.                                       |
 
 ### Grayscale Palette
 
@@ -353,7 +366,9 @@ as the default for every page.
 Gold is the primary brand accent, but it should not become the default color for
 every button, pill, icon, or active state. Use it for brand emphasis, logo
 adjacent moments, publication/catalog surfaces, selected calls to attention, and
-ceremonial dividers. Gold should feel intentional and earned.
+ceremonial dividers. Never set pale metallic gold (`#EBC17D`) as body or label
+text on light surfaces; use `--gold-strong` (`#895918`) on the web and
+`GoldText` (`#9E6C24`) in print. Gold should feel intentional and earned.
 
 Green is the Coptic/language accent. Use it for dictionary and grammar moments,
 Coptic-script support, learning progress, success states, and places where the
@@ -403,12 +418,14 @@ Coptic typographic tradition. Good examples include the `Coptic Compass` title
 on the homepage hero, editorial title slides, publication title moments, and
 short section headings in brand-forward contexts.
 
-For printed publications, publication PDFs, cover interiors, title pages, and
-editorial layouts, Antinoou is the main typeface for both Latin and Coptic
-scripts. Use it for publication titles, running text, front matter, back matter,
-footnotes, captions, tables, and Coptic examples so Coptic Compass publications
-feel like one continuous scholarly imprint rather than a digital product
-exported to paper.
+For printed literary editions, Scripture, readers, and book covers, Antinoou is
+the main typeface for both Latin and Coptic scripts — used across titles,
+running text, front and back matter, footnotes, and Coptic apparatus so Coptic
+Compass editions feel like one continuous scholarly imprint. In hybrid print
+monographs and brand/reference guides that bridge philology and digital UI,
+Latin Antinoou leads chapter titles, running scholarly prose, and literary
+specimens while Manrope handles section kickers, UI labels, captions, and
+structured data tables.
 
 Local implementation:
 
@@ -476,8 +493,9 @@ platform analytics, its navigation placement should be revisited.
 
 Contact, account, dashboard, and admin surfaces should feel connected to the
 same brand without overpowering learning and reference tasks. In the website
-header, Contact and authentication belong with the right-side utility actions
-rather than the main platform-pillar group.
+header, theme (`Sun`/`Moon`), locale (`EN`/`NL`), and authentication (`Sign In`
+or `Dashboard`) stay grouped quietly on the right-side trailing edge rather than
+the main platform-pillar group, while `Contact` lives in the global footer.
 
 ### Filtering And Discovery Controls
 
@@ -508,10 +526,24 @@ live in `docs/ui-guide.md`.
 
 ### AI Experience
 
-Shenute AI should be presented as a study assistant. It can help explain,
-search, summarize, and guide, but it should not be framed as a final scholarly
-authority. The product should maintain clear boundaries around source quality,
-retrieval, and generated answers.
+Shenute AI should be presented as a study assistant named in tribute to St.
+Shenoute the Archimandrite (`Ⲁⲡⲁ Ϣⲉⲛⲟⲩⲧⲉ`). It can help explain, search,
+summarize, transcribe via OCR, and guide, but it should not be framed as a final
+scholarly authority. The product should maintain clear boundaries around source
+quality, retrieval, and generated answers.
+
+Canonical Shenute AI avatar assets live in `public/shenute/`:
+
+| Role              | SVG                                                                            | PNG                                                                            | Preferred Use                                           |
+| :---------------- | :----------------------------------------------------------------------------- | :----------------------------------------------------------------------------- | :------------------------------------------------------ |
+| S1 Avatar (Light) | [S1_shenute_avatar_color.svg](../public/shenute/S1_shenute_avatar_color.svg)   | [S1_shenute_avatar_color.png](../public/shenute/S1_shenute_avatar_color.png)   | Light-mode assistant avatar, welcome lockup, launcher.  |
+| S2 Avatar (Ink)   | [S2_shenute_avatar_on_ink.svg](../public/shenute/S2_shenute_avatar_on_ink.svg) | [S2_shenute_avatar_on_ink.png](../public/shenute/S2_shenute_avatar_on_ink.png) | Dark-mode assistant avatar on `#1E1D1D` / dark chrome.  |
+| S3 Avatar (Line)  | [S3_shenute_avatar_line.svg](../public/shenute/S3_shenute_avatar_line.svg)     | [S3_shenute_avatar_line.png](../public/shenute/S3_shenute_avatar_line.png)     | Monochrome `1.8pt` line-art avatar for editorial/print. |
+
+In Shenute AI chat bubbles and composers, keep English and Dutch prose in
+`Manrope` (`font-sans`) while shaping Coptic runs—including combining _jinkims_,
+overbars, and morpheme markers—in `Antinoou` (`font-coptic`) via
+`ShenuteDualScriptMarkdown.tsx`.
 
 ### Accessibility
 
@@ -603,9 +635,26 @@ When changing brand assets or core identity code:
 
 ### Current Code References
 
-The primary logo is currently used in:
+The primary/secondary winged logo is currently used in:
+
+- `src/features/home/components/HomePageClient.tsx`
+
+The compact inner `Ⲭ` pictogram (`X1`) is currently used in:
 
 - `src/components/Navbar.tsx`
+
+Shenute AI brand avatars (`S1`–`S3`), bespoke workflow pictograms, and
+dual-script Markdown shaping are currently used in:
+
+- `src/features/shenute/components/ShenuteAvatar.tsx`
+- `src/features/shenute/components/ShenuteWorkflowIcons.tsx`
+- `src/features/shenute/components/ShenuteDualScriptMarkdown.tsx`
+- `src/features/shenute/components/ShenuteWelcomePanel.tsx`
+- `src/features/shenute/components/ShenuteMessageBubble.tsx`
+- `src/features/shenute/components/ShenuteThinkingIndicator.tsx`
+- `src/features/shenute/components/FloatingShenuteTrigger.tsx`
+- `src/features/shenute/components/FloatingShenuteHeader.tsx`
+- `src/features/shenute/components/FloatingShenuteMessages.tsx`
 - `src/features/home/components/HomePageClient.tsx`
 
 Browser font variables for Manrope and Antinoou are currently registered in:

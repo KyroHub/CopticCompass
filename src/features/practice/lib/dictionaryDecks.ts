@@ -255,7 +255,7 @@ function getNextDueAt(items: readonly FlashcardDeckItem[]) {
   );
 }
 
-export function isDictionaryFlashcardDeckId(
+function isDictionaryFlashcardDeckId(
   value: string | null | undefined,
 ): value is DictionaryFlashcardDeckId {
   return DICTIONARY_FLASHCARD_DECK_IDS.includes(
@@ -267,16 +267,14 @@ function getDictionaryFlashcardDeckDefinitions() {
   return DICTIONARY_FLASHCARD_DECK_DEFINITIONS;
 }
 
-export function getDictionaryFlashcardDeckDefinition(
-  id: DictionaryFlashcardDeckId,
-) {
+function getDictionaryFlashcardDeckDefinition(id: DictionaryFlashcardDeckId) {
   return (
     DICTIONARY_FLASHCARD_DECK_DEFINITIONS.find((deck) => deck.id === id) ??
     DICTIONARY_FLASHCARD_DECK_DEFINITIONS[0]
   );
 }
 
-export function toDictionaryFlashcardDeckSummary(
+function toDictionaryFlashcardDeckSummary(
   deck: DictionaryFlashcardDeckDefinition,
 ): DictionaryFlashcardDeckSummary {
   return {

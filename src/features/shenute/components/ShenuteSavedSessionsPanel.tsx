@@ -20,6 +20,7 @@ type ShenuteSavedSessionsCopy = {
   loadingSession: string;
   loadSession: string;
   sessionDateMissing: string;
+  sessionRetentionNotice: string;
   sessionUnsavedBadge: string;
 };
 
@@ -62,6 +63,9 @@ export function ShenuteSavedSessionsPanel({
           {copy.conversationHistory}
         </ShenuteSurfaceHeader>
       ) : null}
+      <p className="mb-2.5 text-xs leading-relaxed text-muted">
+        {copy.sessionRetentionNotice}
+      </p>
       <div aria-label={copy.conversationHistory} className="grid gap-2">
         {sessions.map((session) => {
           const isActive = session.id === activeSessionId;

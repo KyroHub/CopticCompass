@@ -18,11 +18,11 @@ import {
 import { cx } from "@/lib/classes";
 import {
   getContactPath,
-  getContributorsPath,
   getCookiesPath,
   getDevelopersPath,
   getFaqPath,
   getPrivacyPath,
+  getTeamPath,
   getTermsPath,
 } from "@/lib/locale";
 
@@ -69,7 +69,7 @@ export function Footer() {
     { href: getFaqPath(language), label: t("footer.faq") },
     { href: getContactPath(language), label: t("nav.contact") },
     { href: getDevelopersPath(language), label: t("footer.developers") },
-    { href: getContributorsPath(language), label: t("footer.contributors") },
+    { href: getTeamPath(language), label: t("footer.team") },
     { href: "/api-docs", label: t("footer.apiDocs") },
   ];
 

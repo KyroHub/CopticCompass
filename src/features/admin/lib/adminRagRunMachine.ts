@@ -37,10 +37,6 @@ export function createInitialAdminRagRunState(): AdminRagRunState {
   };
 }
 
-export function canStartAdminRagRun(state: AdminRagRunState) {
-  return state.phase === "idle";
-}
-
 /**
  * Enforces single-flight mutual exclusion between single-file and bulk-JSON RAG
  * runs while preserving streamed live logs when a run finishes or times out so

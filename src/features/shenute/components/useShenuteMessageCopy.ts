@@ -42,11 +42,11 @@ type ShenuteMessageCopyResult =
       text: string;
     };
 
-export function getShenuteMessageCopyText(message: ChatMessageLike) {
+function getShenuteMessageCopyText(message: ChatMessageLike) {
   return getMessageText(message) || null;
 }
 
-export function getShenuteMessageCopyStatus(
+function getShenuteMessageCopyStatus(
   didCopy: boolean,
   copy: ShenuteMessageCopy,
 ): {
@@ -64,7 +64,7 @@ export function getShenuteMessageCopyStatus(
       };
 }
 
-export async function copyShenuteMessage({
+async function copyShenuteMessage({
   copy,
   copyText = copyTextToClipboard,
   message,

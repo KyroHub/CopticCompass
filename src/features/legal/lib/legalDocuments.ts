@@ -40,7 +40,7 @@ const PRIVACY_DOCUMENTS = {
       },
       {
         title: "6. Retention",
-        body: "Contact messages are normally retained for up to 24 months after the last relevant interaction unless a longer period is needed for an ongoing matter or legal obligation. Active mailing preferences are retained while used; consent and withdrawal evidence may be retained for up to five years after the last change to demonstrate compliance. Detailed delivery-event payloads are normally retained for up to 90 days, while minimal suppression records may be retained longer so we do not resume unwanted mail. Account data is retained until deletion, subject to required legal or security records.",
+        body: "Contact messages are normally retained for up to 24 months after the last relevant interaction unless a longer period is needed for an ongoing matter or legal obligation. Active mailing preferences are retained while used; consent and withdrawal evidence may be retained for up to five years after the last change to demonstrate compliance. Detailed delivery-event payloads are normally retained for up to 90 days, while minimal suppression records may be retained longer so we do not resume unwanted mail. Saved Shenute AI conversations are automatically deleted after 120 days of inactivity. Account data is retained until deletion, subject to required legal or security records.",
       },
       {
         title: "7. Security and Data Sharing",
@@ -83,7 +83,7 @@ const PRIVACY_DOCUMENTS = {
       },
       {
         title: "6. Bewaartermijnen",
-        body: "Contactberichten worden normaal tot 24 maanden na de laatste relevante interactie bewaard, tenzij een lopende zaak of wettelijke verplichting een langere periode vereist. Actieve mailingvoorkeuren blijven bewaard zolang ze worden gebruikt; bewijs van toestemming en intrekking kan tot vijf jaar na de laatste wijziging worden bewaard om naleving aan te tonen. Gedetailleerde bezorggegevens worden normaal maximaal 90 dagen bewaard, terwijl minimale onderdrukkingsrecords langer kunnen blijven zodat ongewenste mail niet hervat. Accountgegevens blijven tot verwijdering bewaard, behoudens vereiste juridische of beveiligingsgegevens.",
+        body: "Contactberichten worden normaal tot 24 maanden na de laatste relevante interactie bewaard, tenzij een lopende zaak of wettelijke verplichting een langere periode vereist. Actieve mailingvoorkeuren blijven bewaard zolang ze worden gebruikt; bewijs van toestemming en intrekking kan tot vijf jaar na de laatste wijziging worden bewaard om naleving aan te tonen. Gedetailleerde bezorggegevens worden normaal maximaal 90 dagen bewaard, terwijl minimale onderdrukkingsrecords langer kunnen blijven zodat ongewenste mail niet hervat. Opgeslagen Shenute AI-gesprekken worden na 120 dagen inactiviteit automatisch verwijderd. Accountgegevens blijven tot verwijdering bewaard, behoudens vereiste juridische of beveiligingsgegevens.",
       },
       {
         title: "7. Beveiliging en gegevensdeling",

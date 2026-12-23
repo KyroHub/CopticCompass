@@ -13,7 +13,7 @@ export async function readJsonResponse<T>(response: Response) {
   };
 }
 
-export function safeParseJson<T>(value: string) {
+function safeParseJson<T>(value: string) {
   if (!value.trim()) {
     return null;
   }

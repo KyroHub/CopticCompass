@@ -103,7 +103,7 @@ describe("admin dashboard data helpers", () => {
     ]);
   });
 
-  it("counts pending submissions", () => {
+  it("counts actionable review and release queue items", () => {
     expect(
       countPendingSubmissions([
         { status: "pending" },
@@ -111,9 +111,6 @@ describe("admin dashboard data helpers", () => {
         { status: "pending" },
       ]),
     ).toBe(2);
-  });
-
-  it("counts open contact messages", () => {
     expect(
       countOpenContactMessages([
         { status: "new" },
@@ -122,9 +119,6 @@ describe("admin dashboard data helpers", () => {
         { status: "archived" },
       ]),
     ).toBe(2);
-  });
-
-  it("counts open entry reports", () => {
     expect(
       countOpenEntryReports([
         { status: "open" },
@@ -133,9 +127,6 @@ describe("admin dashboard data helpers", () => {
         { status: "open" },
       ]),
     ).toBe(2);
-  });
-
-  it("counts actionable content releases", () => {
     expect(
       countActionableContentReleases([
         { status: "draft" },

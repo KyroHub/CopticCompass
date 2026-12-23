@@ -4,7 +4,7 @@ import Link from "next/link";
 import { buttonClassName } from "@/components/Button";
 import { cx } from "@/lib/classes";
 import type { Language } from "@/lib/i18n";
-import { getContributorsPath } from "@/lib/locale";
+import { getTeamPath } from "@/lib/locale";
 
 import {
   SHENUTE_ICON_CLASS,
@@ -70,7 +70,7 @@ export function ShenuteConversationActionsPanel({
         {saveButtonLabel}
       </ShenuteActionButton>
       <Link
-        href={`${getContributorsPath(language)}#shenute-ai-credits`}
+        href={`${getTeamPath(language)}#shenute-ai-credits`}
         onClick={(event) => closePanel(event.currentTarget)}
         className={buttonClassName({
           fullWidth: true,

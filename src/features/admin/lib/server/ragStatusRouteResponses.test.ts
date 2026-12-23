@@ -3,58 +3,50 @@ import { describe, expect, it } from "vitest";
 import {
   buildAdminRagStatusAccessFailureResponses,
   buildAdminRagStatusResponse,
-  buildAdminRagUnavailableStatusResponse,
 } from "./ragStatusRouteResponses";
 
 const checkedAt = "2026-01-02T03:04:05.000Z";
 
 describe("admin RAG status route response helpers", () => {
-  it("builds the runtime-unavailable health payload", () => {
-    expect(buildAdminRagUnavailableStatusResponse(checkedAt)).toEqual({
-      success: false,
-      checkedAt,
-      chunkCount: 0,
-      statuses: {
-        llm: {
-          healthy: false,
-          label: "LLM model",
-          note: "Supabase runtime env is unavailable",
-        },
-        embeddingModel: {
-          healthy: false,
-          label: "Embedding model",
-          note: "Supabase runtime env is unavailable",
-        },
-        dictionaryJsonRag: {
-          healthy: false,
-          label: "Dictionary JSON RAG",
-          note: "Supabase runtime env is unavailable",
-        },
-        grammarJsonRag: {
-          healthy: false,
-          label: "Grammar JSON RAG",
-          note: "Supabase runtime env is unavailable",
-        },
-        vectorDb: {
-          healthy: false,
-          label: "Vector database",
-          note: "Supabase runtime env is unavailable",
-        },
-        knowledgeBase: {
-          healthy: false,
-          label: "Knowledge base",
-        },
-      },
-    });
-  });
-
-  it("builds route-specific access failure payloads", () => {
-    expect(buildAdminRagStatusAccessFailureResponses()).toMatchObject({
+  it("builds route-specific access failure payloads including full runtime-unavailable health statuses", () => {
+    expect(buildAdminRagStatusAccessFailureResponses()).toEqual({
       runtimeUnavailable: {
         init: { status: 503 },
         payload: {
           success: false,
+          checkedAt: expect.any(String),
           chunkCount: 0,
+          statuses: {
+            llm: {
+              healthy: false,
+              label: "LLM model",
+              note: "Supabase runtime env is unavailable",
+            },
+            embeddingModel: {
+              healthy: false,
+              label: "Embedding model",
+              note: "Supabase runtime env is unavailable",
+            },
+            dictionaryJsonRag: {
+              healthy: false,
+              label: "Dictionary JSON RAG",
+              note: "Supabase runtime env is unavailable",
+            },
+            grammarJsonRag: {
+              healthy: false,
+              label: "Grammar JSON RAG",
+              note: "Supabase runtime env is unavailable",
+            },
+            vectorDb: {
+              healthy: false,
+              label: "Vector database",
+              note: "Supabase runtime env is unavailable",
+            },
+            knowledgeBase: {
+              healthy: false,
+              label: "Knowledge base",
+            },
+          },
         },
       },
       unauthenticated: {

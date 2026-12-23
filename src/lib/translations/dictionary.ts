@@ -8,7 +8,7 @@ export const dictionaryMessages = defineMessages({
     "dict.title": "Coptic Dictionary",
     "dict.subtitle":
       "A lightning-fast digital lexicon explicitly designed for beginner students and linguists alike.",
-    "dict.searchPlaceholder": "Coptic, English, Greek",
+    "dict.searchPlaceholder": "Coptic, English, Dutch, Greek",
     "dict.pos": "Part of Speech:",
     "dict.dialect": "Dialect:",
     "dict.controls": "Controls",
@@ -266,7 +266,7 @@ export const dictionaryMessages = defineMessages({
     "dict.title": "Koptisch woordenboek",
     "dict.subtitle":
       "Een snel digitaal lexicon dat expliciet is ontworpen voor zowel beginnende studenten als taalkundigen.",
-    "dict.searchPlaceholder": "Koptisch, Nederlands, Grieks",
+    "dict.searchPlaceholder": "Koptisch, Nederlands, Engels, Grieks",
     "dict.pos": "Woordsoort:",
     "dict.dialect": "Dialect:",
     "dict.controls": "Instellingen",

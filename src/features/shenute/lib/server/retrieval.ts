@@ -1,10 +1,11 @@
 import "server-only";
 
+import { getDictionarySearchPage } from "@/features/dictionary/lib/dictionary";
+import type { DictionaryClientEntry } from "@/features/dictionary/types";
 import { generateTextEmbeddings } from "@/lib/ai/embeddings";
 import { getRagVectorRuntimeConfig } from "@/lib/ai/ragRuntimeConfig";
 import {
   matchCopticDocuments,
-  searchCopticVocabularyDocumentsByContentFilters,
   type CopticDocumentMatch,
 } from "@/lib/supabase/copticDocuments";
 import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
@@ -46,14 +47,106 @@ async function generateQueryEmbedding(
   return { embedding, model };
 }
 
-function sanitizeKeywordForIlike(keyword: string): string {
-  return keyword.replace(/[^\p{L}\p{N}\s-]/gu, "").trim();
+function sanitizeVocabularyKeyword(keyword: string): string {
+  return keyword.replace(/[^\p{L}\p{M}\p{N}\s-]/gu, "").trim();
 }
 
 const MIN_RAG_MATCH_COUNT = 1;
 const MAX_RAG_MATCH_COUNT = 20;
 const MAX_RAG_QUERY_LENGTH = 8_000;
 const MAX_RAG_KEYWORDS = 16;
+const MAX_VOCABULARY_KEYWORD_MATCHES = 30;
+const EXACT_MATCH_PER_KEYWORD_LIMIT = 6;
+const SUBSTRING_FALLBACK_PER_KEYWORD_LIMIT = 4;
+
+function collectUniqueNonEmpty(values: readonly (string | undefined)[]) {
+  const seen = new Set<string>();
+  const unique: string[] = [];
+
+  for (const raw of values) {
+    const trimmed = raw?.trim();
+    if (!trimmed) {
+      continue;
+    }
+
+    const key = trimmed.toLowerCase();
+    if (seen.has(key)) {
+      continue;
+    }
+
+    seen.add(key);
+    unique.push(trimmed);
+  }
+
+  return unique;
+}
+
+function formatDictionaryEntryAsRagMatch(
+  entry: DictionaryClientEntry,
+): CopticDocumentMatch {
+  const partsOfSpeech = collectUniqueNonEmpty(
+    entry.senses.map((sense) => sense.grammar.pos),
+  );
+  const dialectCodes = Object.keys(entry.dialects);
+  const dialectSummaries = Object.entries(entry.dialects)
+    .map(([dialectCode, forms]) => {
+      if (!forms) {
+        return "";
+      }
+
+      const formParts = [
+        forms.absolute,
+        forms.nominal ? `nom. ${forms.nominal}` : undefined,
+        forms.pronominal ? `pron. ${forms.pronominal}` : undefined,
+        forms.stative ? `stat. ${forms.stative}` : undefined,
+      ].filter((value): value is string => Boolean(value));
+
+      return formParts.length > 0
+        ? `${dialectCode}: ${formParts.join(" / ")}`
+        : "";
+    })
+    .filter(Boolean);
+
+  const meanings = collectUniqueNonEmpty([
+    ...(entry.genderedMeanings ?? []).flatMap((group) =>
+      Object.values(group.meanings?.en ?? {}),
+    ),
+    ...entry.senses.flatMap((sense) => sense.meanings?.en ?? []),
+    ...(entry.dialectMeanings ?? []).flatMap(
+      (group) => group.meanings?.en ?? [],
+    ),
+  ]);
+
+  const greekTerms = collectUniqueNonEmpty([
+    ...(entry.greekContext?.sources ?? []),
+    ...(entry.greekContext?.equivalents ?? []),
+  ]);
+
+  const contentSegments = [
+    `Coptic dictionary entry (#${entry.id}): ${entry.headword}.`,
+    partsOfSpeech.length > 0
+      ? `Part of speech: ${partsOfSpeech.join(", ")}.`
+      : "",
+    dialectSummaries.length > 0
+      ? `Dialects: ${dialectSummaries.join("; ")}.`
+      : "",
+    meanings.length > 0 ? `English meanings: ${meanings.join(", ")}.` : "",
+    greekTerms.length > 0 ? `Greek: ${greekTerms.join(", ")}.` : "",
+  ].filter(Boolean);
+
+  return {
+    content: contentSegments.join(" "),
+    metadata: {
+      dialect:
+        dialectCodes.length > 0 ? dialectCodes.join(", ") : "Any dialect",
+      englishTranslation: meanings.join(", "),
+      entryId: entry.id,
+      sourceName: "Coptic Compass Dictionary",
+      type: "vocabulary",
+      word: entry.headword,
+    },
+  };
+}
 
 function clampMatchCount(matchCount: number): number {
   if (!Number.isFinite(matchCount)) {
@@ -154,8 +247,9 @@ export async function searchCopticDocuments(
 }
 
 /**
- * Performs a metadata/content keyword lookup against vocabulary chunks to catch
- * exact dictionary terms that vector search can miss.
+ * Performs an in-memory keyword lookup against the local Coptic Compass
+ * Dictionary index to catch exact Coptic forms, Greek loanwords, and English
+ * glosses without triggering sequential `ILIKE` scans on `coptic_documents`.
  */
 export async function searchVocabularyByKeywords(
   keywords: string[],
@@ -164,33 +258,48 @@ export async function searchVocabularyByKeywords(
     return [];
   }
 
-  const sanitizedKeywords = keywords
-    .filter((keyword): keyword is string => typeof keyword === "string")
-    .slice(0, MAX_RAG_KEYWORDS)
-    .map((keyword) => sanitizeKeywordForIlike(keyword))
-    .filter(Boolean);
+  const sanitizedKeywords = collectUniqueNonEmpty(
+    keywords
+      .filter((keyword): keyword is string => typeof keyword === "string")
+      .map((keyword) => sanitizeVocabularyKeyword(keyword))
+      .filter(Boolean),
+  ).slice(0, MAX_RAG_KEYWORDS);
+
   if (sanitizedKeywords.length === 0) {
     return [];
   }
 
-  const supabase = createServiceRoleClient();
+  const matchedById = new Map<number, DictionaryClientEntry>();
 
-  const orFilters = sanitizedKeywords
-    .map((keyword) => `content.ilike.%${keyword}%`)
-    .join(",");
+  for (const keyword of sanitizedKeywords) {
+    if (matchedById.size >= MAX_VOCABULARY_KEYWORD_MATCHES) {
+      break;
+    }
 
-  const { data, error } = await searchCopticVocabularyDocumentsByContentFilters(
-    supabase,
-    orFilters,
-  );
+    const exactMatches = getDictionarySearchPage({
+      exactMatch: true,
+      limit: EXACT_MATCH_PER_KEYWORD_LIMIT,
+      query: keyword,
+    }).entries;
 
-  if (error) {
-    console.error(
-      "Failed to search vocabulary chunks by keyword:",
-      error.message,
-    );
-    return [];
+    const candidates =
+      exactMatches.length > 0 || [...keyword].length < 3
+        ? exactMatches
+        : getDictionarySearchPage({
+            exactMatch: false,
+            limit: SUBSTRING_FALLBACK_PER_KEYWORD_LIMIT,
+            query: keyword,
+          }).entries;
+
+    for (const entry of candidates) {
+      if (!matchedById.has(entry.id)) {
+        matchedById.set(entry.id, entry);
+        if (matchedById.size >= MAX_VOCABULARY_KEYWORD_MATCHES) {
+          break;
+        }
+      }
+    }
   }
 
-  return data ?? [];
+  return Array.from(matchedById.values(), formatDictionaryEntryAsRagMatch);
 }

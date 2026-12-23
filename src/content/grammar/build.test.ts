@@ -1,13 +1,14 @@
 import { describe, expect, it } from "vitest";
 
 import { createGrammarStaticExportFiles } from "./build";
+import { getGrammarManifest } from "./registry";
 
 describe("grammar static export files", () => {
-  it("creates manifest, collection, and lesson export payloads", () => {
-    const files = createGrammarStaticExportFiles();
-    const outputPaths = files.map((file) => file.outputPath);
+  const files = createGrammarStaticExportFiles();
+  const manifest = getGrammarManifest();
 
-    expect(outputPaths).toEqual([
+  it("creates manifest, collection, and lesson export payloads", () => {
+    expect(files.map((file) => file.outputPath)).toEqual([
       "grammar/v1/manifest.json",
       "grammar/v1/concepts.json",
       "grammar/v1/examples.json",
@@ -20,15 +21,14 @@ describe("grammar static export files", () => {
   });
 
   it("wraps non-manifest exports with version metadata", () => {
-    const files = createGrammarStaticExportFiles();
     const lessonExport = files.find(
       (file) => file.outputPath === "grammar/v1/lessons/lesson-1.json",
     );
 
     expect(lessonExport?.payload).toMatchObject({
-      schemaVersion: "1.0.0",
-      datasetVersion: "2026-03-22",
-      generatedAt: "2026-03-22T00:00:00.000Z",
+      schemaVersion: manifest.schemaVersion,
+      datasetVersion: manifest.datasetVersion,
+      generatedAt: manifest.generatedAt,
       data: {
         lesson: {
           id: "grammar.lesson.01",
@@ -39,7 +39,6 @@ describe("grammar static export files", () => {
   });
 
   it("exports populated concept and source collections", () => {
-    const files = createGrammarStaticExportFiles();
     const conceptsExport = files.find(
       (file) => file.outputPath === "grammar/v1/concepts.json",
     );
@@ -81,15 +80,16 @@ describe("grammar static export files", () => {
   });
 
   it("omits draft lessons from the public static export", () => {
-    const files = createGrammarStaticExportFiles();
-    const manifest = files.find(
+    const manifestExport = files.find(
       (file) => file.outputPath === "grammar/v1/manifest.json",
     );
 
-    expect(outputPathsContain(files, "grammar/v1/lessons/lesson-2.json")).toBe(
-      false,
-    );
-    expect(manifest?.payload).toMatchObject({
+    expect(
+      files.some(
+        (file) => file.outputPath === "grammar/v1/lessons/lesson-2.json",
+      ),
+    ).toBe(false);
+    expect(manifestExport?.payload).toMatchObject({
       lessons: [
         {
           slug: "lesson-1",
@@ -99,10 +99,3 @@ describe("grammar static export files", () => {
     });
   });
 });
-
-function outputPathsContain(
-  files: ReturnType<typeof createGrammarStaticExportFiles>,
-  outputPath: string,
-) {
-  return files.some((file) => file.outputPath === outputPath);
-}

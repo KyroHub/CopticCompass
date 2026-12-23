@@ -115,26 +115,6 @@ export async function matchCopticDocuments(
 }
 
 /**
- * Searches vocabulary chunks by sanitized content filters.
- */
-export async function searchCopticVocabularyDocumentsByContentFilters(
-  supabase: AppSupabaseClient,
-  orFilters: string,
-) {
-  const { data, error } = await supabase
-    .from("coptic_documents")
-    .select("content, metadata")
-    .or(orFilters)
-    .in("metadata->>type", ["vocabulary", "vocabulary_xml"])
-    .limit(30);
-
-  return {
-    data: (data ?? null) as CopticDocumentMatch[] | null,
-    error,
-  };
-}
-
-/**
  * Counts vector-table rows without loading document data.
  */
 export async function countCopticDocuments(supabase: AppSupabaseClient) {

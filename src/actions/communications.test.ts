@@ -1,14 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type CommunicationsModuleContext = {
-  getAuthenticatedServerContextMock: ReturnType<typeof vi.fn>;
-  getProfileMock: ReturnType<typeof vi.fn>;
-  hasSupabaseServiceRoleEnvMock: ReturnType<typeof vi.fn>;
-  revalidatePathMock: ReturnType<typeof vi.fn>;
-  applyAudiencePreferencesMock: ReturnType<typeof vi.fn>;
-  updateCommunicationPreferences: typeof import("./communications").updateCommunicationPreferences;
-};
-
 function createCommunicationFormData(
   overrides?: Partial<
     Record<"locale", string> & {
@@ -36,6 +27,13 @@ function createCommunicationFormData(
   return formData;
 }
 
+function createPreferenceLinkFormData(email: string) {
+  const formData = new FormData();
+  formData.set("email", email);
+  formData.set("locale", "en");
+  return formData;
+}
+
 async function loadCommunicationsModule(options?: {
   authContext?: {
     supabase: object;
@@ -45,14 +43,36 @@ async function loadCommunicationsModule(options?: {
       user_metadata?: Record<string, unknown>;
     };
   } | null;
+  contactExists?: boolean;
   hasStorageEnv?: boolean;
   profile?: { email: string | null; full_name: string | null } | null;
+  rateLimitOk?: boolean;
 }) {
   vi.resetModules();
 
   const revalidatePathMock = vi.fn();
   const applyAudiencePreferencesMock = vi.fn().mockResolvedValue({
     id: "audience_123",
+  });
+  const createAudiencePreferenceRequestMock = vi.fn().mockResolvedValue(
+    options?.contactExists === false
+      ? null
+      : {
+          contact: { full_name: "Reader" },
+          request: { id: "request_123" },
+          token: "private-token",
+        },
+  );
+  const consumeRateLimitMock = vi.fn().mockResolvedValue({
+    ok: options?.rateLimitOk ?? true,
+    remaining: 2,
+    resetAt: Date.now() + 60_000,
+    retryAfterMs: 60_000,
+  });
+  const queueLoggedNotificationEmailMock = vi.fn().mockResolvedValue({
+    eventId: "event_123",
+    jobId: "job_123",
+    success: true,
   });
   const getAuthenticatedServerContextMock = vi.fn().mockResolvedValue(
     options?.authContext === undefined
@@ -68,56 +88,78 @@ async function loadCommunicationsModule(options?: {
         }
       : options.authContext,
   );
-  const getProfileMock = vi.fn().mockResolvedValue(
-    options?.profile === undefined
-      ? {
-          email: "user@example.com",
-          full_name: "Kyrillos Wannes",
-        }
-      : options.profile,
-  );
-  const hasSupabaseServiceRoleEnvMock = vi
-    .fn()
-    .mockReturnValue(options?.hasStorageEnv ?? true);
 
   vi.doMock("next/cache", () => ({
     revalidatePath: revalidatePathMock,
+  }));
+  vi.doMock("next/navigation", () => ({
+    redirect: vi.fn(),
   }));
   vi.doMock("@/features/communications/lib/server/audience", () => ({
     applyAudiencePreferences: applyAudiencePreferencesMock,
     COMMUNICATIONS_POLICY_VERSION: "privacy-2026-06-22",
   }));
+  vi.doMock("@/features/communications/lib/server/optInRequests", () => ({
+    confirmAudienceOptInRequest: vi.fn(),
+  }));
+  vi.doMock("@/features/communications/lib/server/preferenceRequests", () => ({
+    applyAudiencePreferenceRequest: vi.fn(),
+    buildAudiencePreferenceUrl: vi.fn(
+      () =>
+        "https://example.com/en/communications/preferences?token=private-token",
+    ),
+    createAudiencePreferenceRequest: createAudiencePreferenceRequestMock,
+  }));
+  vi.doMock("@/features/profile/lib/server/queries", () => ({
+    getProfile: vi.fn().mockResolvedValue(
+      options?.profile === undefined
+        ? {
+            email: "user@example.com",
+            full_name: "Kyrillos Wannes",
+          }
+        : options.profile,
+    ),
+  }));
+  vi.doMock("@/lib/notifications/events", () => ({
+    queueLoggedNotificationEmail: queueLoggedNotificationEmailMock,
+  }));
+  vi.doMock("@/lib/rateLimit", () => ({
+    consumeRateLimit: consumeRateLimitMock,
+    getClientRateLimitIdentifier: vi.fn().mockResolvedValue("client-hash"),
+    getSensitiveRateLimitIdentifier: vi.fn(() => "email-hash"),
+    hasAvailableRateLimitProtection: vi.fn(() => true),
+  }));
   vi.doMock("@/lib/supabase/auth", () => ({
     getAuthenticatedServerContext: getAuthenticatedServerContextMock,
   }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
-    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
-  }));
-  vi.doMock("@/features/profile/lib/server/queries", () => ({
-    getProfile: getProfileMock,
+    hasSupabaseServiceRoleEnv: vi
+      .fn()
+      .mockReturnValue(options?.hasStorageEnv ?? true),
   }));
 
   const mod = await import("./communications");
 
   return {
     ...mod,
-    getAuthenticatedServerContextMock,
-    getProfileMock,
-    hasSupabaseServiceRoleEnvMock,
-    revalidatePathMock,
     applyAudiencePreferencesMock,
-  } satisfies CommunicationsModuleContext;
+    consumeRateLimitMock,
+    createAudiencePreferenceRequestMock,
+    getAuthenticatedServerContextMock,
+    queueLoggedNotificationEmailMock,
+    revalidatePathMock,
+  };
 }
 
-describe("communication preferences action", () => {
+describe("communication actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
   });
 
   it("returns a friendly error when audience storage is unavailable", async () => {
     const {
-      getAuthenticatedServerContextMock,
       applyAudiencePreferencesMock,
+      getAuthenticatedServerContextMock,
       updateCommunicationPreferences,
     } = await loadCommunicationsModule({
       hasStorageEnv: false,
@@ -153,8 +195,8 @@ describe("communication preferences action", () => {
 
   it("syncs selected topics and revalidates the dashboard", async () => {
     const {
-      revalidatePathMock,
       applyAudiencePreferencesMock,
+      revalidatePathMock,
       updateCommunicationPreferences,
     } = await loadCommunicationsModule();
 
@@ -213,5 +255,52 @@ describe("communication preferences action", () => {
         email: "user@example.com",
       }),
     );
+  });
+
+  it("returns the same preference-link response for present and absent contacts", async () => {
+    const present = await loadCommunicationsModule({ contactExists: true });
+    const presentResult = await present.requestAudiencePreferenceLink(
+      null,
+      createPreferenceLinkFormData("reader@example.com"),
+    );
+    expect(present.queueLoggedNotificationEmailMock).toHaveBeenCalledOnce();
+
+    const absent = await loadCommunicationsModule({ contactExists: false });
+    const absentResult = await absent.requestAudiencePreferenceLink(
+      null,
+      createPreferenceLinkFormData("unknown@example.com"),
+    );
+    expect(absent.queueLoggedNotificationEmailMock).not.toHaveBeenCalled();
+    expect(absentResult).toEqual(presentResult);
+  });
+
+  it("rate limits preference-link requests by both client and normalized email hash", async () => {
+    const {
+      consumeRateLimitMock,
+      createAudiencePreferenceRequestMock,
+      requestAudiencePreferenceLink,
+    } = await loadCommunicationsModule({ rateLimitOk: false });
+
+    await expect(
+      requestAudiencePreferenceLink(
+        null,
+        createPreferenceLinkFormData(" READER@Example.com "),
+      ),
+    ).resolves.toMatchObject({ success: true });
+
+    expect(consumeRateLimitMock).toHaveBeenCalledTimes(2);
+    expect(consumeRateLimitMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: "client-hash",
+        namespace: "audience-preferences-client",
+      }),
+    );
+    expect(consumeRateLimitMock).toHaveBeenCalledWith(
+      expect.objectContaining({
+        identifier: "email-hash",
+        namespace: "audience-preferences-email",
+      }),
+    );
+    expect(createAudiencePreferenceRequestMock).not.toHaveBeenCalled();
   });
 });

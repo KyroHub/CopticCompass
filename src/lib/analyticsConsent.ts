@@ -26,7 +26,7 @@ export function isAnalyticsConsentRequired(options?: {
   return configuredValue?.trim().toLowerCase() === "true";
 }
 
-export function isAnalyticsConsentValue(
+function isAnalyticsConsentValue(
   value: string | null | undefined,
 ): value is AnalyticsConsentValue {
   return (

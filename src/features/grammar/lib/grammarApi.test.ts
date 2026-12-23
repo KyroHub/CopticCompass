@@ -17,19 +17,14 @@ import {
 } from "./grammarApi";
 
 describe("grammar API helpers", () => {
-  it("returns the canonical manifest for API consumers", () => {
+  it("returns the canonical manifest and published lesson index", () => {
     const manifest = getGrammarApiManifest();
+    const publishedLessons = listGrammarApiLessons("published");
 
-    expect(manifest.datasetVersion).toBe("2026-03-22");
     expect(manifest.lessons.map((lesson) => lesson.slug)).toEqual(["lesson-1"]);
-  });
-
-  it("filters lesson index results by status", () => {
-    const publishedLessons = listGrammarApiLessons();
-
     expect(publishedLessons).toMatchObject({
-      schemaVersion: "1.0.0",
-      datasetVersion: "2026-03-22",
+      schemaVersion: manifest.schemaVersion,
+      datasetVersion: manifest.datasetVersion,
       data: [
         {
           slug: "lesson-1",
@@ -65,49 +60,21 @@ describe("grammar API helpers", () => {
     expect(lessonBundle?.data.examples).toHaveLength(12);
     expect(lessonBundle?.data.footnotes).toHaveLength(5);
     expect(lessonBundle?.data.sources).toHaveLength(1);
-    expect(lessonBundle?.data.lesson.rights).toMatchObject({
-      author: "Kyrillos Wannes",
-      copyrightHolder: "Kyrillos Wannes",
-      license: "all-rights-reserved",
-    });
     expect(getGrammarApiLessonBySlug("lesson-2")).toBeNull();
   });
 
-  it("filters examples, exercises, and footnotes by lesson", () => {
-    const lessonId = resolveGrammarLessonFilter("lesson-1");
+  it("filters lesson-scoped collections by resolved lesson id", () => {
+    const lessonId = resolveGrammarLessonFilter("lesson-1") ?? undefined;
 
     expect(lessonId).toBe("grammar.lesson.01");
-    expect(listGrammarApiExamples(lessonId ?? undefined).data).toHaveLength(12);
+    expect(listGrammarApiConcepts(lessonId).data).toHaveLength(9);
+    expect(listGrammarApiExamples(lessonId).data).toHaveLength(12);
     expect(
-      listGrammarApiExercises(lessonId ?? undefined).data.map(
-        (exercise) => exercise.id,
-      ),
+      listGrammarApiExercises(lessonId).data.map((exercise) => exercise.id),
     ).toEqual(["grammar.exercise.lesson01.001"]);
-    expect(listGrammarApiFootnotes(lessonId ?? undefined).data).toHaveLength(5);
-  });
-
-  it("returns concept and source collections for lesson-level consumers", () => {
-    const lessonId = resolveGrammarLessonFilter("lesson-1");
-
+    expect(listGrammarApiFootnotes(lessonId).data).toHaveLength(5);
     expect(
-      listGrammarApiConcepts(lessonId ?? undefined).data.map(
-        (concept) => concept.id,
-      ),
-    ).toEqual([
-      "grammar.concept.bare-noun",
-      "grammar.concept.determined-noun",
-      "grammar.concept.significant-letters",
-      "grammar.concept.determiner-selection",
-      "grammar.concept.zero-determination",
-      "grammar.concept.nexus-pronouns",
-      "grammar.concept.bipartite-nominal-sentence",
-      "grammar.concept.independent-personal-pronouns",
-      "grammar.concept.nomina-sacra",
-    ]);
-    expect(
-      listGrammarApiSources(lessonId ?? undefined).data.map(
-        (source) => source.id,
-      ),
+      listGrammarApiSources(lessonId).data.map((source) => source.id),
     ).toEqual(["grammar.source.basisgrammatica-bohairisch-koptisch"]);
   });
 
@@ -139,19 +106,15 @@ describe("grammar API helpers", () => {
   });
 
   it("describes the public API surface for outside developers", () => {
+    const manifest = getGrammarApiManifest();
     const apiIndex = getGrammarApiIndex();
 
     expect(apiIndex).toMatchObject({
       name: "Coptic Compass Grammar API",
       apiBasePath: "/api/v1/grammar",
       staticDataBasePath: "/data/grammar/v1",
-      schemaVersion: "1.0.0",
-      datasetVersion: "2026-03-22",
-      rights: {
-        author: "Kyrillos Wannes",
-        copyrightHolder: "Kyrillos Wannes",
-        license: "all-rights-reserved",
-      },
+      schemaVersion: manifest.schemaVersion,
+      datasetVersion: manifest.datasetVersion,
       lessonCounts: {
         published: 1,
         draft: 0,

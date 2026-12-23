@@ -11,7 +11,7 @@ type ParsedAdminRagIngestForm = Extract<
   { success: true }
 >;
 
-export type AdminRagFileIngestionWorkflowDependencies = {
+type AdminRagFileIngestionWorkflowDependencies = {
   ingestRagFile: typeof ingestRagFile;
   log: (message: string) => void;
   revalidateAdminPaths: () => void;

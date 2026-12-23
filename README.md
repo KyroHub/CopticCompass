@@ -138,6 +138,7 @@ For deep dives into the technical architecture, environment setup, API surfaces,
 - [Coptic Compass Brand Book](docs/coptic-compass-brand-guide.md)
 - [UI Guide](docs/ui-guide.md)
 - [Dictionary JSON Guide](docs/dictionary-json.md)
+- [Dictionary License & Provenance](docs/dictionary-license.md)
 - [Practice Feature Guide](docs/practice.md)
 - [Environment & Deployment Setup](docs/environment-setup.md)
 - [API, AI, and Data Workflows](docs/api-and-workflows.md)
@@ -154,5 +155,6 @@ Please read [CONTRIBUTING.md](CONTRIBUTING.md) and review our [Code of Conduct](
 ## License & Attribution
 
 - **Source code:** [MIT License](LICENSE)
-- **Content & Data:** Grammar lessons, dictionary data, and publication metadata are subject to specific academic rights. Please preserve scholarly attribution and source context when reusing material.
+- **Coptic Compass Dictionary:** Free to use with attribution to **Coptic Compass** ([copticcompass.com](https://www.copticcompass.com)). Based on [_ⲣⲉⲙⲛ̀Ⲭⲏⲙⲓ_](https://remnqymi.com) (March 2026; combining the Kellia, St. Macarius, and Marcion dictionary databases), parsed, refined, corrected, and expanded by Kyrillos Wannes — see [Dictionary License & Provenance](docs/dictionary-license.md).
+- **Grammar & Publications:** Grammar lessons and publication metadata are subject to specific academic rights (`all-rights-reserved` unless stated otherwise). Please preserve scholarly attribution and source context when reusing material.
 - **THOTH AI Credits:** Created by Prof. So Miyagawa (University of Tsukuba). [Public profile](https://github.com/somiyagawa).

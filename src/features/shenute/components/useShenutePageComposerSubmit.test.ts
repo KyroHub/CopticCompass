@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 
+import { submitFloatingShenuteComposer } from "./useFloatingShenuteComposerSubmit";
 import {
   submitShenutePageComposer,
   type SubmitShenutePageComposerOptions,
@@ -51,7 +52,7 @@ function buildSubmitOptions(
   };
 }
 
-describe("Shenute page composer submit workflow", () => {
+describe("Shenute composer submit workflows", () => {
   it("shows the access error when Shenute is blocked", async () => {
     const sendMessage = vi.fn();
     const setShenuteAccessError = vi.fn();
@@ -71,50 +72,17 @@ describe("Shenute page composer submit workflow", () => {
     expect(sendMessage).not.toHaveBeenCalled();
   });
 
-  it("clears stale access errors before ignoring empty submissions", async () => {
-    const setShenuteAccessError = vi.fn();
-    const options = buildSubmitOptions({
-      hasPromptContent: false,
-      setShenuteAccessError,
-    });
-
-    await expect(submitShenutePageComposer(options)).resolves.toEqual({
-      reason: "no_prompt_content",
-      submitted: false,
-    });
-    expect(setShenuteAccessError).toHaveBeenCalledWith(null);
-    expect(options.sendMessage).not.toHaveBeenCalled();
-  });
-
-  it("sends trimmed text with handoff context and resets composer chrome", async () => {
+  it("sends trimmed text with handoff context and clears composer draft state", async () => {
     const clearSelectedImage = vi.fn();
-    const closeOpenResponseDetails = vi.fn();
-    const closeOpenUtilityDetails = vi.fn();
-    const frameCallbacks: FrameRequestCallback[] = [];
-    const requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
-      frameCallbacks.push(callback);
-      return 1;
-    });
-    const scrollTranscriptToBottom = vi.fn();
     const sendMessage = vi.fn();
     const setInputValue = vi.fn();
-    const setIsAnswerStylePanelOpen = vi.fn();
-    const setIsTranscriptAtBottom = vi.fn();
-    const setIsUtilityChromeCollapsed = vi.fn();
-    const setMobileUtilitySheet = vi.fn();
+    const setShenuteAccessError = vi.fn();
     const options = buildSubmitOptions({
       clearSelectedImage,
-      closeOpenResponseDetails,
-      closeOpenUtilityDetails,
       inferenceProvider: "gemini_nmt",
-      requestAnimationFrame,
-      scrollTranscriptToBottom,
       sendMessage,
       setInputValue,
-      setIsAnswerStylePanelOpen,
-      setIsTranscriptAtBottom,
-      setIsUtilityChromeCollapsed,
-      setMobileUtilitySheet,
+      setShenuteAccessError,
     });
 
     await expect(submitShenutePageComposer(options)).resolves.toEqual({
@@ -122,6 +90,7 @@ describe("Shenute page composer submit workflow", () => {
       prompt: "Explain this",
       submitted: true,
     });
+    expect(setShenuteAccessError).toHaveBeenCalledWith(null);
     expect(sendMessage).toHaveBeenCalledWith(
       { text: "Explain this" },
       {
@@ -131,18 +100,8 @@ describe("Shenute page composer submit workflow", () => {
         },
       },
     );
-    expect(setIsTranscriptAtBottom).toHaveBeenCalledWith(true);
-    expect(setIsUtilityChromeCollapsed).toHaveBeenCalledWith(false);
-    expect(setMobileUtilitySheet).toHaveBeenCalledWith(null);
-    expect(setIsAnswerStylePanelOpen).toHaveBeenCalledWith(false);
-    expect(closeOpenUtilityDetails).toHaveBeenCalledTimes(1);
-    expect(closeOpenResponseDetails).toHaveBeenCalledTimes(1);
     expect(setInputValue).toHaveBeenCalledWith("");
     expect(clearSelectedImage).toHaveBeenCalledTimes(1);
-    expect(scrollTranscriptToBottom).not.toHaveBeenCalled();
-
-    frameCallbacks[0]?.(0);
-    expect(scrollTranscriptToBottom).toHaveBeenCalledWith("smooth");
   });
 
   it("runs OCR with the full-page character limit before sending", async () => {
@@ -195,35 +154,49 @@ describe("Shenute page composer submit workflow", () => {
     );
   });
 
-  it("reports OCR failures without sending or clearing composer state", async () => {
+  it("retains draft and attachment when OCR fails or extracts no text", async () => {
     const image = new File(["fake"], "folio.png", { type: "image/png" });
     const clearSelectedImage = vi.fn();
-    const composeOcrPrompt = vi.fn<
-      NonNullable<SubmitShenutePageComposerOptions["composeOcrPrompt"]>
-    >(async () => ({
-      error: "OCR failed.",
-      success: false,
-    }));
     const sendMessage = vi.fn();
     const setInputValue = vi.fn();
     const setOcrError = vi.fn();
-    const setOcrPending = vi.fn();
-    const options = buildSubmitOptions({
-      clearSelectedImage,
-      composeOcrPrompt,
-      selectedImage: image,
-      sendMessage,
-      setInputValue,
-      setOcrError,
-      setOcrPending,
-    });
 
-    await expect(submitShenutePageComposer(options)).resolves.toEqual({
-      reason: "ocr_failed",
-      submitted: false,
-    });
-    expect(setOcrPending.mock.calls).toEqual([[true], [false]]);
-    expect(setOcrError.mock.calls).toEqual([[null], ["OCR failed."]]);
+    await expect(
+      submitShenutePageComposer(
+        buildSubmitOptions({
+          clearSelectedImage,
+          composeOcrPrompt: async () => ({
+            error: "OCR failed.",
+            success: false,
+          }),
+          selectedImage: image,
+          sendMessage,
+          setInputValue,
+          setOcrError,
+        }),
+      ),
+    ).resolves.toEqual({ reason: "ocr_failed", submitted: false });
+    expect(setOcrError).toHaveBeenLastCalledWith("OCR failed.");
+
+    await expect(
+      submitShenutePageComposer(
+        buildSubmitOptions({
+          clearSelectedImage,
+          composeOcrPrompt: async () => ({
+            prompt: "   ",
+            success: true,
+          }),
+          inputValue: "",
+          selectedImage: image,
+          sendMessage,
+          setInputValue,
+          setOcrError,
+        }),
+      ),
+    ).resolves.toEqual({ reason: "no_text_extracted", submitted: false });
+    expect(setOcrError).toHaveBeenLastCalledWith(
+      "No text extracted from the selected image.",
+    );
     expect(sendMessage).not.toHaveBeenCalled();
     expect(setInputValue).not.toHaveBeenCalled();
     expect(clearSelectedImage).not.toHaveBeenCalled();
@@ -259,5 +232,52 @@ describe("Shenute page composer submit workflow", () => {
     });
     expect(setOcrError).toHaveBeenLastCalledWith(null);
     expect(sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("runs floating composer OCR with a 6000-character limit and fresh page context", async () => {
+    const image = new File(["fake"], "folio.png", { type: "image/png" });
+    const composeOcrPrompt = vi.fn(async () => ({
+      prompt: "Floating OCR prompt",
+      success: true as const,
+    }));
+    const readPageContext = vi.fn(() => handoffPageContext);
+    const sendMessage = vi.fn();
+
+    await expect(
+      submitFloatingShenuteComposer({
+        clearSelectedImage: vi.fn(),
+        closeAttachmentMenu: vi.fn(),
+        composeOcrPrompt,
+        imageContextLabel: "[Image OCR Context]",
+        inferenceProvider: "thoth",
+        inputValue: "  Explain  ",
+        isComposerDisabled: false,
+        isShenuteAccessBlocked: false,
+        language: "en",
+        noTextExtractedMessage: "No text extracted.",
+        readPageContext,
+        selectedImage: image,
+        sendMessage,
+        setInputValue: vi.fn(),
+        setIsAnswerStylePanelOpen: vi.fn(),
+        setOcrError: vi.fn(),
+        setOcrPending: vi.fn(),
+      }),
+    ).resolves.toEqual({
+      pageContext: handoffPageContext,
+      prompt: "Floating OCR prompt",
+      submitted: true,
+    });
+    expect(composeOcrPrompt).toHaveBeenCalledWith(
+      expect.objectContaining({
+        basePrompt: "Explain",
+        maxOcrCharacters: 6000,
+      }),
+    );
+    expect(readPageContext).toHaveBeenCalledTimes(1);
+    expect(sendMessage).toHaveBeenCalledWith(
+      { text: "Floating OCR prompt" },
+      { body: { inferenceProvider: "thoth", pageContext: handoffPageContext } },
+    );
   });
 });

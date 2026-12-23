@@ -1,20 +1,9 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type ExercisesModuleContext = {
-  duplicateLookupMaybeSingleMock: ReturnType<typeof vi.fn>;
-  consumeRateLimitMock: ReturnType<typeof vi.fn>;
-  getAuthenticatedServerContextMock: ReturnType<typeof vi.fn>;
-  insertMock: ReturnType<typeof vi.fn>;
-  insertSingleMock: ReturnType<typeof vi.fn>;
-  queueLoggedOwnerAlertEmailMock: ReturnType<typeof vi.fn>;
-  revalidatePathMock: ReturnType<typeof vi.fn>;
-  submitExercise: typeof import("./exercises").submitExercise;
-};
-
 function createExerciseFormData(overrides?: {
   answers?: Record<string, string>;
-  exerciseLanguage?: string;
   exerciseId?: string;
+  exerciseLanguage?: string;
   extraAnswerKey?: string;
   lessonSlug?: string;
   submissionIntentId?: string;
@@ -46,20 +35,9 @@ function createExerciseFormData(overrides?: {
 }
 
 async function loadExercisesModule(options?: {
-  duplicateLookupError?: {
-    code?: string;
-    details?: string | null;
-    hint?: string | null;
-    message?: string;
-  } | null;
   hasEnv?: boolean;
   hasRateLimitProtection?: boolean;
-  insertError?: {
-    code?: string;
-    details?: string | null;
-    hint?: string | null;
-    message?: string;
-  } | null;
+  insertError?: { code?: string; message?: string } | null;
   rateLimitOk?: boolean;
   recentDuplicate?: boolean;
   sendOwnerAlertResult?:
@@ -76,25 +54,23 @@ async function loadExercisesModule(options?: {
     resetAt: Date.now() + 60_000,
     retryAfterMs: 60_000,
   });
-  const insertSingleMock = vi.fn().mockResolvedValue({
-    data: { id: "submission_123" },
-    error: options?.insertError ?? null,
-  });
   const insertMock = vi.fn(() => ({
     select: vi.fn(() => ({
-      single: insertSingleMock,
+      single: vi.fn().mockResolvedValue({
+        data: { id: "submission_123" },
+        error: options?.insertError ?? null,
+      }),
     })),
   }));
-  const duplicateLookupMaybeSingleMock = vi.fn().mockResolvedValue({
-    data: options?.recentDuplicate ? { id: 2491727703 } : null,
-    error: options?.duplicateLookupError ?? null,
-  });
   const duplicateLookupQuery = {
     eq: vi.fn(() => duplicateLookupQuery),
     gte: vi.fn(() => duplicateLookupQuery),
     is: vi.fn(() => duplicateLookupQuery),
     limit: vi.fn(() => duplicateLookupQuery),
-    maybeSingle: duplicateLookupMaybeSingleMock,
+    maybeSingle: vi.fn().mockResolvedValue({
+      data: options?.recentDuplicate ? { id: 2491727703 } : null,
+      error: null,
+    }),
     order: vi.fn(() => duplicateLookupQuery),
   };
   const getAuthenticatedServerContextMock = vi.fn().mockResolvedValue(
@@ -145,14 +121,12 @@ async function loadExercisesModule(options?: {
 
   return {
     ...mod,
-    duplicateLookupMaybeSingleMock,
     consumeRateLimitMock,
     getAuthenticatedServerContextMock,
     insertMock,
-    insertSingleMock,
     queueLoggedOwnerAlertEmailMock,
     revalidatePathMock,
-  } satisfies ExercisesModuleContext;
+  };
 }
 
 describe("exercise submission action", () => {
@@ -160,129 +134,92 @@ describe("exercise submission action", () => {
     vi.clearAllMocks();
   });
 
-  it("returns a friendly error when Supabase auth is unavailable", async () => {
-    const { getAuthenticatedServerContextMock, submitExercise } =
-      await loadExercisesModule({
-        hasEnv: false,
-      });
-
-    await expect(
-      submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: false,
+  it.each([
+    {
+      label: "Supabase auth is unavailable",
+      options: { hasEnv: false },
       error: "Exercise submission is temporarily unavailable.",
-    });
-
-    expect(getAuthenticatedServerContextMock).not.toHaveBeenCalled();
-  });
-
-  it("rejects unauthenticated exercise submissions", async () => {
-    const { submitExercise } = await loadExercisesModule({
-      user: null,
-    });
-
-    await expect(
-      submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: false,
+      expectRateLimitCalled: false,
+    },
+    {
+      label: "the user is unauthenticated",
+      options: { user: null },
       error: "Unauthorized. Please sign in first.",
-    });
-  });
-
-  it("rejects malformed exercise payloads with unexpected answer keys", async () => {
-    const { submitExercise } = await loadExercisesModule();
-
-    await expect(
-      submitExercise(
-        null,
-        createExerciseFormData({
-          extraAnswerKey: "answer_q999",
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
-      error: "Exercise answers were incomplete or malformed.",
-    });
-  });
-
-  it("rejects submissions for unknown canonical exercises", async () => {
-    const { submitExercise } = await loadExercisesModule();
-
-    await expect(
-      submitExercise(
-        null,
-        createExerciseFormData({
-          exerciseId: "grammar.exercise.unknown",
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
-      error: "Invalid exercise submission.",
-    });
-  });
-
-  it("rejects submissions whose lesson slug does not match the canonical exercise", async () => {
-    const { submitExercise } = await loadExercisesModule();
-
-    await expect(
-      submitExercise(
-        null,
-        createExerciseFormData({
-          lessonSlug: "lesson-2",
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
-      error: "Invalid exercise submission.",
-    });
-  });
-
-  it("rejects submissions without a valid submission intent token", async () => {
-    const { submitExercise } = await loadExercisesModule();
-
-    await expect(
-      submitExercise(
-        null,
-        createExerciseFormData({
-          submissionIntentId: "short",
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
-      error: "Invalid exercise submission.",
-    });
-  });
-
-  it("rejects answers that exceed the allowed length", async () => {
-    const { submitExercise } = await loadExercisesModule();
-
-    await expect(
-      submitExercise(
-        null,
-        createExerciseFormData({
-          answers: {
-            q1: "x".repeat(501),
-          },
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
-      error: "Each answer must be between 1 and 500 characters.",
-    });
-  });
-
-  it("returns a rate limit error before writing submissions", async () => {
-    const { insertMock, submitExercise } = await loadExercisesModule({
-      rateLimitOk: false,
-    });
-
-    await expect(
-      submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: true,
+      expectRateLimitCalled: false,
+    },
+    {
+      label: "submissions are rate limited",
+      options: { rateLimitOk: false },
       error:
         "Too many submissions were received for this lesson. Please wait a bit before trying again.",
-    });
+      expectAuthCalled: true,
+      expectRateLimitCalled: true,
+    },
+    {
+      label: "shared rate limiting is unavailable",
+      options: { hasRateLimitProtection: false },
+      error: "Exercise submission is temporarily unavailable.",
+      expectAuthCalled: true,
+      expectRateLimitCalled: false,
+    },
+  ])(
+    "blocks exercise submission before writing when $label",
+    async ({ error, expectAuthCalled, expectRateLimitCalled, options }) => {
+      const {
+        consumeRateLimitMock,
+        getAuthenticatedServerContextMock,
+        insertMock,
+        submitExercise,
+      } = await loadExercisesModule(options);
+
+      await expect(
+        submitExercise(null, createExerciseFormData()),
+      ).resolves.toEqual({ success: false, error });
+
+      expect(getAuthenticatedServerContextMock).toHaveBeenCalledTimes(
+        expectAuthCalled ? 1 : 0,
+      );
+      expect(consumeRateLimitMock).toHaveBeenCalledTimes(
+        expectRateLimitCalled ? 1 : 0,
+      );
+      expect(insertMock).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    {
+      label: "unexpected answer keys",
+      overrides: { extraAnswerKey: "answer_q999" },
+      error: "Exercise answers were incomplete or malformed.",
+    },
+    {
+      label: "unknown canonical exercises",
+      overrides: { exerciseId: "grammar.exercise.unknown" },
+      error: "Invalid exercise submission.",
+    },
+    {
+      label: "mismatched lesson slugs",
+      overrides: { lessonSlug: "lesson-2" },
+      error: "Invalid exercise submission.",
+    },
+    {
+      label: "invalid submission intent tokens",
+      overrides: { submissionIntentId: "short" },
+      error: "Invalid exercise submission.",
+    },
+    {
+      label: "answers exceeding 500 characters",
+      overrides: { answers: { q1: "x".repeat(501) } },
+      error: "Each answer must be between 1 and 500 characters.",
+    },
+  ])("rejects exercise payloads with $label", async ({ error, overrides }) => {
+    const { insertMock, submitExercise } = await loadExercisesModule();
+
+    await expect(
+      submitExercise(null, createExerciseFormData(overrides)),
+    ).resolves.toEqual({ success: false, error });
 
     expect(insertMock).not.toHaveBeenCalled();
   });
@@ -290,50 +227,27 @@ describe("exercise submission action", () => {
   it("returns success without inserting when a matching recent submission already exists", async () => {
     const {
       consumeRateLimitMock,
-      queueLoggedOwnerAlertEmailMock,
       insertMock,
+      queueLoggedOwnerAlertEmailMock,
       revalidatePathMock,
       submitExercise,
-    } = await loadExercisesModule({
-      recentDuplicate: true,
-    });
+    } = await loadExercisesModule({ recentDuplicate: true });
 
     await expect(
       submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: true,
-    });
+    ).resolves.toEqual({ success: true });
 
     expect(consumeRateLimitMock).not.toHaveBeenCalled();
     expect(insertMock).not.toHaveBeenCalled();
     expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
-  });
-
-  it("fails closed when shared rate limiting is unavailable", async () => {
-    const { consumeRateLimitMock, insertMock, submitExercise } =
-      await loadExercisesModule({
-        hasRateLimitProtection: false,
-      });
-
-    await expect(
-      submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: false,
-      error: "Exercise submission is temporarily unavailable.",
-    });
-
-    expect(consumeRateLimitMock).not.toHaveBeenCalled();
-    expect(insertMock).not.toHaveBeenCalled();
   });
 
   it("stores canonical prompts and submission metadata, then alerts the owner", async () => {
     const {
-      queueLoggedOwnerAlertEmailMock,
       insertMock,
+      queueLoggedOwnerAlertEmailMock,
       revalidatePathMock,
       submitExercise,
     } = await loadExercisesModule();
@@ -341,15 +255,9 @@ describe("exercise submission action", () => {
     await expect(
       submitExercise(
         null,
-        createExerciseFormData({
-          answers: {
-            q1: "  normalized answer  ",
-          },
-        }),
+        createExerciseFormData({ answers: { q1: "  normalized answer  " } }),
       ),
-    ).resolves.toEqual({
-      success: true,
-    });
+    ).resolves.toEqual({ success: true });
 
     expect(insertMock).toHaveBeenCalledWith([
       expect.objectContaining({
@@ -397,9 +305,7 @@ describe("exercise submission action", () => {
 
     await expect(
       submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: true,
-    });
+    ).resolves.toEqual({ success: true });
 
     expect(insertMock).toHaveBeenCalledOnce();
     expect(queueLoggedOwnerAlertEmailMock).toHaveBeenCalledOnce();
@@ -407,8 +313,8 @@ describe("exercise submission action", () => {
 
   it("treats a duplicate submission intent as an already-stored success", async () => {
     const {
-      queueLoggedOwnerAlertEmailMock,
       insertMock,
+      queueLoggedOwnerAlertEmailMock,
       revalidatePathMock,
       submitExercise,
     } = await loadExercisesModule({
@@ -420,24 +326,17 @@ describe("exercise submission action", () => {
 
     await expect(
       submitExercise(null, createExerciseFormData()),
-    ).resolves.toEqual({
-      success: true,
-    });
+    ).resolves.toEqual({ success: true });
 
     expect(insertMock).toHaveBeenCalledOnce();
     expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
   });
 
   it("returns a permission-specific message when the database denies submission", async () => {
     const { submitExercise } = await loadExercisesModule({
-      insertError: {
-        code: "42501",
-        message: "permission denied",
-      },
+      insertError: { code: "42501", message: "permission denied" },
     });
 
     await expect(
@@ -467,12 +366,7 @@ describe("exercise submission action", () => {
     });
 
     await expect(
-      submitExercise(
-        null,
-        createExerciseFormData({
-          exerciseLanguage: "nl",
-        }),
-      ),
+      submitExercise(null, createExerciseFormData({ exerciseLanguage: "nl" })),
     ).resolves.toEqual({
       success: false,
       error:

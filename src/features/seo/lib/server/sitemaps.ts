@@ -10,7 +10,6 @@ import {
 import {
   getAnalyticsPath,
   getContactPath,
-  getContributorsPath,
   getCookiesPath,
   getDevelopersPath,
   getDictionaryPath,
@@ -20,6 +19,7 @@ import {
   getLocalizedHomePath,
   getPrivacyPath,
   getPublicationsPath,
+  getTeamPath,
   getTermsPath,
   PUBLIC_LOCALES,
 } from "@/lib/locale";
@@ -110,10 +110,10 @@ const localizedStaticRoutes: readonly LocalizedStaticRouteConfig[] = [
     ],
   },
   {
-    getRoute: getContributorsPath,
+    getRoute: getTeamPath,
     changeFrequency: "yearly",
     priority: 0.5,
-    sourcePaths: ["src/app/(site)/[locale]/contributors/page.tsx"],
+    sourcePaths: ["src/app/(site)/[locale]/team/page.tsx"],
   },
   {
     getRoute: getAnalyticsPath,

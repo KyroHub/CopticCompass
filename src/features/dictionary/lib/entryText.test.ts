@@ -11,14 +11,7 @@ import type { LexicalEntry } from "@/features/dictionary/types";
 const fallbackEntry: LexicalEntry = {
   id: 160394189,
   headword: "ϭⲱⲓⲥ",
-  dialects: {
-    B: {
-      absolute: "ϭⲱⲓⲥ",
-      nominal: "",
-      pronominal: "",
-      stative: "",
-    },
-  },
+  dialects: { B: { absolute: "ϭⲱⲓⲥ" } },
   senses: [{ grammar: { pos: "N" } }],
   etym: "Egy",
 };
@@ -102,63 +95,15 @@ describe("localized sense groups", () => {
     ).toEqual(["INTR", "TR", "STA", "IMP", "PC"]);
   });
 
-  it("omits compact source sigla notes from sense labels", () => {
-    expect(
-      getLocalizedSenseGroups(
-        {
-          ...groupedVerbEntry,
-          senses: [
-            {
-              grammar: { form: "PC", pos: "V" },
-              meanings: { en: ["receiver"] },
-              notes: { en: ["BL"] },
-            },
-          ],
-        },
-        "en",
-        {
-          dialectForms: {
-            absolute: "ϣⲱⲡ",
-            participles: ["ϣⲁⲡ~"],
-          },
-        },
-      ),
-    ).toEqual([
-      {
-        code: "PC",
-        meanings: ["receiver"],
-        notes: [],
-      },
-    ]);
-  });
-
-  it("carries whole-sense dialect restrictions through sense groups", () => {
+  it("omits compact source sigla notes while keeping descriptive notes", () => {
     expect(
       getLocalizedSenseGroups({
-        ...groupedVerbEntry,
         senses: [
           {
-            dialects: ["B", "L"],
             grammar: { form: "PC", pos: "V" },
             meanings: { en: ["receiver"] },
+            notes: { en: ["BL"] },
           },
-        ],
-      }),
-    ).toEqual([
-      {
-        code: "PC",
-        dialects: ["B", "L"],
-        meanings: ["receiver"],
-        notes: [],
-      },
-    ]);
-  });
-
-  it("keeps descriptive notes in sense labels", () => {
-    expect(
-      getLocalizedSenseGroups({
-        ...groupedVerbEntry,
-        senses: [
           {
             grammar: { pos: "V", valency: "INTR" },
             meanings: { en: ["be valid"] },
@@ -168,6 +113,11 @@ describe("localized sense groups", () => {
       }),
     ).toEqual([
       {
+        code: "PC",
+        meanings: ["receiver"],
+        notes: [],
+      },
+      {
         code: "INTR",
         meanings: ["be valid"],
         notes: ["B only"],
@@ -175,12 +125,16 @@ describe("localized sense groups", () => {
     ]);
   });
 
-  it("carries prepositional government through sense groups", () => {
+  it("carries dialect restrictions and government metadata through sense groups", () => {
     expect(
       getLocalizedSenseGroups(
         {
-          ...groupedVerbEntry,
           senses: [
+            {
+              dialects: ["B", "L"],
+              grammar: { form: "PC", pos: "V" },
+              meanings: { en: ["receiver"] },
+            },
             {
               grammar: {
                 pos: "V",
@@ -192,6 +146,15 @@ describe("localized sense groups", () => {
               },
               meanings: { en: ["believe"] },
             },
+            {
+              grammar: {
+                complementizerGovernment: ["ϫⲉ-", "ϫⲉⲕⲁⲥ"],
+                constructionGovernment: ["ⲛⲑⲉ ⲛ-", "ⲙⲫⲣⲏϯ ⲛ-", "ⲱⲥ"],
+                pos: "V",
+                valency: "TR",
+              },
+              meanings: { en: ["reckon"] },
+            },
           ],
         },
         "en",
@@ -199,57 +162,20 @@ describe("localized sense groups", () => {
       ),
     ).toEqual([
       {
+        code: "PC",
+        dialects: ["B", "L"],
+        meanings: ["receiver"],
+        notes: [],
+      },
+      {
         code: "INTR",
         meanings: ["believe"],
         notes: [],
         prepGovernment: ["ⲉ-/ⲉⲣⲟ=", "ⲛⲉⲙ-/ⲛⲉⲙⲁ="],
       },
-    ]);
-  });
-
-  it("carries complementizer government through sense groups", () => {
-    expect(
-      getLocalizedSenseGroups({
-        ...groupedVerbEntry,
-        senses: [
-          {
-            grammar: {
-              complementizerGovernment: ["ϫⲉ-", "ϫⲉⲕⲁⲥ"],
-              pos: "V",
-              valency: "TR",
-            },
-            meanings: { en: ["ask"] },
-          },
-        ],
-      }),
-    ).toEqual([
       {
         code: "TR",
         complementizerGovernment: ["ϫⲉ-", "ϫⲉⲕⲁⲥ"],
-        meanings: ["ask"],
-        notes: [],
-      },
-    ]);
-  });
-
-  it("carries construction government through sense groups", () => {
-    expect(
-      getLocalizedSenseGroups({
-        ...groupedVerbEntry,
-        senses: [
-          {
-            grammar: {
-              constructionGovernment: ["ⲛⲑⲉ ⲛ-", "ⲙⲫⲣⲏϯ ⲛ-", "ⲱⲥ"],
-              pos: "V",
-              valency: "TR",
-            },
-            meanings: { en: ["reckon"] },
-          },
-        ],
-      }),
-    ).toEqual([
-      {
-        code: "TR",
         constructionGovernment: ["ⲛⲑⲉ ⲛ-", "ⲙⲫⲣⲏϯ ⲛ-", "ⲱⲥ"],
         meanings: ["reckon"],
         notes: [],
@@ -332,19 +258,11 @@ describe("localized sense groups", () => {
 });
 
 describe("localized gendered meanings", () => {
-  const genderedEntry: Pick<
-    LexicalEntry,
-    "dialectMeanings" | "genderedMeanings" | "senses"
-  > = {
-    dialectMeanings: [],
+  const genderedEntry: Pick<LexicalEntry, "genderedMeanings" | "senses"> = {
     genderedMeanings: [
       {
         meanings: {
-          en: {
-            f: "female slave",
-            m: "male slave",
-            pl: "slaves",
-          },
+          en: { f: "female slave", m: "male slave", pl: "slaves" },
           nl: {
             f: "vrouwelijke slaaf",
             m: "mannelijke slaaf",

@@ -32,7 +32,7 @@ export function getRagJsonSourceLocations(
   };
 }
 
-export function buildJsonKnowledgeSourceTitle(
+function buildJsonKnowledgeSourceTitle(
   sourcePath: string,
   dataRoot = getRagJsonSourceLocations().dataRoot,
 ) {
@@ -44,7 +44,7 @@ export function buildJsonKnowledgeSourceTitle(
   return `JSON Source: data/${relativePath}`;
 }
 
-export function getJsonKnowledgeSourceFileName(sourcePath: string) {
+function getJsonKnowledgeSourceFileName(sourcePath: string) {
   return path.basename(sourcePath);
 }
 

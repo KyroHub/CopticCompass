@@ -111,7 +111,7 @@ type ShenutePageHistoryWorkflowCopy = {
   saveHistoryFailed: string;
 };
 
-export function shouldSaveShenutePageHistory({
+function shouldSaveShenutePageHistory({
   hasRestoredHistory,
   hasUnsavedConversationChanges,
   isAuthenticated,
@@ -139,7 +139,7 @@ export function shouldSaveShenutePageHistory({
   );
 }
 
-export function scheduleShenuteHistoryActionStatus({
+function scheduleShenuteHistoryActionStatus({
   clearDelayMs = 3000,
   message,
   setHistoryActionStatus,
@@ -307,7 +307,7 @@ export function applyShenutePageRestoredHistoryPayload({
   return true;
 }
 
-export function applyShenutePageLoadedSessionPayload({
+function applyShenutePageLoadedSessionPayload({
   fallbackSessions,
   payload,
   requestAnimationFrame,
@@ -349,7 +349,7 @@ export function applyShenutePageLoadedSessionPayload({
   return { success: true, sessionId: payload.sessionId };
 }
 
-export function resetShenutePageConversationWorkspace({
+function resetShenutePageConversationWorkspace({
   clearSelectedImage,
   resetFeedbackSubmissionState,
   resetMessageActionStates,

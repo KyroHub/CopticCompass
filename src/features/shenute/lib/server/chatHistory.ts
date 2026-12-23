@@ -19,8 +19,12 @@ type ChatMessageHistoryRow = Pick<
 
 type ChatMessageSyncRow = Pick<
   Tables<"chat_messages">,
-  "client_message_id" | "created_at" | "id"
->;
+  "client_message_id" | "content" | "created_at" | "id" | "role"
+> & {
+  metadata: {
+    parts?: Array<{ text: string; type: "text" }> | null;
+  } | null;
+};
 
 type ChatSessionUpsertRow = Pick<
   TablesInsert<"chat_sessions">,
@@ -93,8 +97,9 @@ export async function upsertChatSession(
 }
 
 /**
- * Lists existing message ids and timestamps for conflict-aware synchronization
- * by client message id without overwriting historical `created_at` values.
+ * Lists existing message rows for delta-only synchronization by client message
+ * id without re-writing unchanged turns or overwriting historical `created_at`
+ * timestamps.
  */
 export async function listChatMessageSyncRows(
   supabase: AppSupabaseClient,
@@ -102,7 +107,7 @@ export async function listChatMessageSyncRows(
 ) {
   const { data, error } = await supabase
     .from("chat_messages")
-    .select("id, client_message_id, created_at")
+    .select("id, client_message_id, created_at, role, content, metadata")
     .eq("session_id", sessionId);
 
   return {
@@ -118,6 +123,10 @@ export async function upsertChatMessages(
   supabase: AppSupabaseClient,
   rows: readonly ChatMessageUpsertRow[],
 ) {
+  if (rows.length === 0) {
+    return { error: null };
+  }
+
   const { error } = await supabase
     .from("chat_messages")
     .upsert([...rows], { onConflict: "session_id, client_message_id" });

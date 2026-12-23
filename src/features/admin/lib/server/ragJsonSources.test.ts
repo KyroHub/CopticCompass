@@ -4,13 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  buildJsonKnowledgeSourceTitle,
-  discoverJsonKnowledgeSources,
-  getJsonKnowledgeSourceFileName,
-  getRagJsonSourceLocations,
-  readJsonKnowledgeSourceContent,
-} from "./ragJsonSources";
+import { discoverJsonKnowledgeSources } from "./ragJsonSources";
 
 const tempRoots: string[] = [];
 
@@ -27,29 +21,6 @@ describe("RAG JSON source filesystem primitives", () => {
         .splice(0)
         .map((tempRoot) => rm(tempRoot, { force: true, recursive: true })),
     );
-  });
-
-  it("builds the default JSON source locations for a data root", () => {
-    const dataRoot = path.join("project", "public", "data");
-
-    expect(getRagJsonSourceLocations(dataRoot)).toEqual({
-      dataRoot,
-      dictionaryPath: path.join(dataRoot, "dictionary.json"),
-      grammarDirectoryPaths: [
-        path.join(dataRoot, "grammar", "v1"),
-        path.join(dataRoot, "grammar"),
-      ],
-    });
-  });
-
-  it("normalizes source titles and file names", () => {
-    const dataRoot = path.join("project", "public", "data");
-    const sourcePath = path.join(dataRoot, "grammar", "v1", "lesson.json");
-
-    expect(buildJsonKnowledgeSourceTitle(sourcePath, dataRoot)).toBe(
-      "JSON Source: data/grammar/v1/lesson.json",
-    );
-    expect(getJsonKnowledgeSourceFileName(sourcePath)).toBe("lesson.json");
   });
 
   it("discovers dictionary and grammar JSON sources with deduped sorted paths", async () => {
@@ -98,17 +69,6 @@ describe("RAG JSON source filesystem primitives", () => {
 
     await expect(discoverJsonKnowledgeSources({ dataRoot })).resolves.toEqual(
       [],
-    );
-  });
-
-  it("reads source content by path", async () => {
-    const tempRoot = await createTempRoot();
-    const sourcePath = path.join(tempRoot, "source.json");
-
-    await writeFile(sourcePath, '{"value":true}');
-
-    await expect(readJsonKnowledgeSourceContent(sourcePath)).resolves.toBe(
-      '{"value":true}',
     );
   });
 });

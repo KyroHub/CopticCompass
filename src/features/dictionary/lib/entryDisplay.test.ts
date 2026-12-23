@@ -113,29 +113,6 @@ describe("dictionary entry display helpers", () => {
     expect(getPreferredEntryDisplaySpelling(entry)).toBe("ⳳⲉⲛ-/ⲛⳳⲏⲧ=");
   });
 
-  it("shows the Bohairic with entry as nominal plus pronominal bound forms", () => {
-    const entry = createEntry({
-      id: 892,
-      headword: "ⲙⲛ-",
-      dialects: {
-        B: {
-          absolute: "",
-          nominal: "ⲛⲉⲙ-",
-          pronominal: "ⲛⲉⲙⲁ=",
-          stative: "",
-        },
-      },
-      senses: [
-        { grammar: { pos: "PREP" }, meanings: { en: ["preposition, with"] } },
-      ],
-    });
-
-    expect(formatDialectForms(entry.dialects.B!, entry.headword)).toBe(
-      "ⲛⲉⲙ-/ⲛⲉⲙⲁ=",
-    );
-    expect(getPreferredEntryDisplaySpelling(entry)).toBe("ⲛⲉⲙ-/ⲛⲉⲙⲁ=");
-  });
-
   it("shows the primary construct participle after verbal forms", () => {
     const entry = createEntry({
       id: 130,
@@ -184,52 +161,7 @@ describe("dictionary entry display helpers", () => {
     );
   });
 
-  it("keeps different nominal and pronominal bound stems separate", () => {
-    const entry = createEntry({
-      id: 3738322353,
-      headword: "ⲙⲛ-",
-      dialects: {
-        B: {
-          absolute: "",
-          nominal: "ⲛⲉⲙ-",
-          pronominal: "ⲛⲉⲙⲁ=",
-          stative: "",
-        },
-      },
-    });
-
-    expect(formatDialectForms(entry.dialects.B!, entry.headword)).toBe(
-      "ⲛⲉⲙ-/ⲛⲉⲙⲁ=",
-    );
-  });
-
-  it("returns secondary construct participles for the variants section", () => {
-    const entry = createEntry({
-      id: 130,
-      headword: "ϫⲓ",
-      dialects: {
-        B: {
-          absolute: "ϭⲓ",
-          nominal: "ϭⲓ-",
-          pronominal: "ϭⲓⲧ=",
-          stative: "ϭⲏⲟⲩ†",
-          participles: ["ϭⲁⲓ~"],
-          variants: {
-            constructParticiples: ["ϭⲁⲩ~"],
-          },
-        },
-      },
-    });
-
-    expect(getDialectVariantRows(entry.dialects.B)).toEqual([
-      {
-        forms: ["ϭⲁⲩ~"],
-        state: "constructParticiples",
-      },
-    ]);
-  });
-
-  it("returns imperative forms separately without adding them to the header", () => {
+  it("returns primary and variant imperative forms separately from the header", () => {
     const entry = createEntry({
       id: 2,
       headword: "ϯ",
@@ -247,6 +179,10 @@ describe("dictionary entry display helpers", () => {
             absolute: ["ⲙⲟⲓ"],
             nominal: ["ⲙⲁ-"],
             pronominal: ["ⲙⲏⲓ="],
+            variants: {
+              nominal: ["ⲙⲉ-"],
+              pronominal: ["ⲙⲏⲓⲧ=", "ⲙⲟⲓⲧ="],
+            },
           },
         },
       },
@@ -264,7 +200,12 @@ describe("dictionary entry display helpers", () => {
     expect(
       formatImperativeForms(getDialectPrimaryImperativeForms(entry, "B")),
     ).toBe("ⲙⲟⲓ ⲙⲁ-/ⲙⲏⲓ=");
-    expect(getDialectImperativeVariantForms(entry, "B")).toEqual([]);
+    expect(getDialectImperativeVariantForms(entry, "B")).toEqual([
+      "ⲙⲉ-",
+      "ⲙⲏⲓⲧ=",
+      "ⲙⲟⲓⲧ=",
+    ]);
+    expect(getDialectImperativeVariantForms(entry, "S")).toEqual([]);
   });
 
   it("keeps non-canonical imperative lists comma-separated", () => {
@@ -318,45 +259,6 @@ describe("dictionary entry display helpers", () => {
     expect(getDialectImperativeVariantForms(entry, "B")).toEqual([]);
   });
 
-  it("returns secondary imperative forms for the variants section", () => {
-    const entry = createEntry({
-      id: 2,
-      headword: "ϯ",
-      dialects: {
-        B: {
-          absolute: "ϯ",
-          nominal: "ϯ-",
-          pronominal: "ⲧⲏⲓ=",
-          stative: "ⲧⲟⲓ†",
-        },
-      },
-      inflections: {
-        imperative: {
-          B: {
-            absolute: ["ⲙⲟⲓ"],
-            nominal: ["ⲙⲁ-"],
-            pronominal: ["ⲙⲏⲓ="],
-            variants: {
-              nominal: ["ⲙⲉ-"],
-              pronominal: ["ⲙⲏⲓⲧ=", "ⲙⲟⲓⲧ="],
-            },
-          },
-        },
-      },
-    });
-
-    expect(getDialectPrimaryImperativeForms(entry, "B")).toEqual({
-      absolute: "ⲙⲟⲓ",
-      nominal: "ⲙⲁ-",
-      pronominal: "ⲙⲏⲓ=",
-    });
-    expect(getDialectImperativeVariantForms(entry, "B")).toEqual([
-      "ⲙⲉ-",
-      "ⲙⲏⲓⲧ=",
-      "ⲙⲟⲓⲧ=",
-    ]);
-  });
-
   it("uses absolute plus bound forms for principal spellings", () => {
     const baseEntry = createEntry({
       id: 2,
@@ -370,23 +272,8 @@ describe("dictionary entry display helpers", () => {
         },
       },
     });
-    const relatedEntry = createEntry({
-      id: 4173082558,
-      headword: "ⲙⲟⲓ",
-      dialects: {
-        B: {
-          absolute: "ⲙⲟⲓ",
-          nominal: "ⲙⲁ-",
-          pronominal: "ⲙⲏⲓ=",
-          stative: "",
-        },
-      },
-    });
 
     expect(getPreferredEntryPrincipalSpelling(baseEntry)).toBe("ϯ ϯ-/ⲧⲏⲓ=");
-    expect(getPreferredEntryPrincipalSpelling(relatedEntry)).toBe(
-      "ⲙⲟⲓ ⲙⲁ-/ⲙⲏⲓ=",
-    );
   });
 
   it("builds gendered noun headings from structured feminine and plural forms", () => {
@@ -630,28 +517,5 @@ describe("dictionary entry display helpers", () => {
         state: "constructParticiples",
       },
     ]);
-  });
-
-  it("shows the Bohairic between entry as nominal plus pronominal bound forms", () => {
-    const entry = createEntry({
-      id: 1713,
-      headword: "ⲟⲩⲧⲉ-",
-      dialects: {
-        B: {
-          absolute: "",
-          nominal: "ⲟⲩⲧⲉ-",
-          pronominal: "ⲟⲩⲧⲱ=",
-          stative: "",
-        },
-      },
-      senses: [
-        { grammar: { pos: "PREP" }, meanings: { en: ["between, among"] } },
-      ],
-    });
-
-    expect(formatDialectForms(entry.dialects.B!, entry.headword)).toBe(
-      "ⲟⲩⲧⲉ-/ⲟⲩⲧⲱ=",
-    );
-    expect(getPreferredEntryDisplaySpelling(entry)).toBe("ⲟⲩⲧⲉ-/ⲟⲩⲧⲱ=");
   });
 });

@@ -112,8 +112,8 @@ export function getDevelopersPath(locale?: Language) {
   return locale ? getLocalizedPath(locale, "/developers") : "/developers";
 }
 
-export function getContributorsPath(locale?: Language) {
-  return locale ? getLocalizedPath(locale, "/contributors") : "/contributors";
+export function getTeamPath(locale?: Language) {
+  return locale ? getLocalizedPath(locale, "/team") : "/team";
 }
 
 export function getPrivacyPath(locale?: Language) {

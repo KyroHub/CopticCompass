@@ -1,91 +1,13 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  buildAdminRagErrorResponse,
   buildAdminRagFileIngestionResponse,
-  buildAdminRagIngestionAccessFailureResponses,
-  buildAdminRagJsonSourceEmptyFileResult,
-  buildAdminRagJsonSourceErrorResult,
-  buildAdminRagJsonSourceIngestionResult,
   buildAdminRagJsonSourcesIngestionResponse,
-  buildAdminRagLogsAccessFailureResponses,
-  buildAdminRagLogsSuccessResponse,
-  getAdminRagErrorMessage,
   parseAdminRagLogsQuery,
 } from "./ragIngestionRouteResponses";
 
 describe("admin RAG ingestion route response helpers", () => {
-  it("wraps route error payloads with status metadata", () => {
-    expect(
-      buildAdminRagErrorResponse(
-        {
-          success: false,
-          error: "Only admins can ingest RAG documents.",
-        },
-        403,
-      ),
-    ).toEqual({
-      init: { status: 403 },
-      payload: {
-        success: false,
-        error: "Only admins can ingest RAG documents.",
-      },
-    });
-  });
-
-  it("builds shared file-ingestion access failure payloads", () => {
-    expect(buildAdminRagIngestionAccessFailureResponses()).toEqual({
-      runtimeUnavailable: {
-        init: { status: 503 },
-        payload: {
-          success: false,
-          error: "RAG ingestion is unavailable right now.",
-        },
-      },
-      unauthenticated: {
-        init: { status: 401 },
-        payload: {
-          success: false,
-          error: "You must be signed in to ingest files.",
-        },
-      },
-      forbidden: {
-        init: { status: 403 },
-        payload: {
-          success: false,
-          error: "Only admins can ingest RAG documents.",
-        },
-      },
-    });
-  });
-
-  it("builds shared log-view access failure payloads", () => {
-    expect(buildAdminRagLogsAccessFailureResponses()).toEqual({
-      runtimeUnavailable: {
-        init: { status: 503 },
-        payload: {
-          success: false,
-          error: "RAG ingestion logs are unavailable right now.",
-        },
-      },
-      unauthenticated: {
-        init: { status: 401 },
-        payload: {
-          success: false,
-          error: "You must be signed in to view RAG logs.",
-        },
-      },
-      forbidden: {
-        init: { status: 403 },
-        payload: {
-          success: false,
-          error: "Only admins can view RAG logs.",
-        },
-      },
-    });
-  });
-
-  it("parses RAG logs query parameters", () => {
+  it("parses RAG logs query parameters and rejects missing ingestId with 400", () => {
     expect(
       parseAdminRagLogsQuery(
         "https://example.test/api/admin/rag/logs?ingestId=%20file-1%20&prefix=1",
@@ -104,9 +26,6 @@ describe("admin RAG ingestion route response helpers", () => {
       ingestId: "file-1",
       prefix: false,
     });
-  });
-
-  it("builds the missing-ingest-id logs query response", () => {
     expect(
       parseAdminRagLogsQuery("https://example.test/api/admin/rag/logs"),
     ).toEqual({
@@ -121,31 +40,7 @@ describe("admin RAG ingestion route response helpers", () => {
     });
   });
 
-  it("builds successful logs response payloads", () => {
-    const logs = [
-      {
-        message: "Started ingestion",
-        timestamp: "2026-01-02T03:04:05.000Z",
-      },
-    ];
-
-    expect(
-      buildAdminRagLogsSuccessResponse({
-        ingestId: "file-1",
-        prefix: false,
-        logs,
-      }),
-    ).toEqual({
-      payload: {
-        success: true,
-        ingestId: "file-1",
-        prefix: false,
-        logs,
-      },
-    });
-  });
-
-  it("adds request metadata to successful file ingestion results", () => {
+  it("maps file ingestion results to 200 success or 400 failure responses", () => {
     expect(
       buildAdminRagFileIngestionResponse({
         embeddingProvider: "hf",
@@ -167,9 +62,7 @@ describe("admin RAG ingestion route response helpers", () => {
         sourceName: "lexicon.docx",
       },
     });
-  });
 
-  it("marks failed file ingestion responses as bad requests", () => {
     expect(
       buildAdminRagFileIngestionResponse({
         embeddingProvider: "openrouter",
@@ -190,67 +83,7 @@ describe("admin RAG ingestion route response helpers", () => {
     });
   });
 
-  it("builds per-source JSON ingestion results", () => {
-    const logs = [
-      {
-        message: "Inserted chunks",
-        timestamp: "2026-01-02T03:04:05.000Z",
-      },
-    ];
-
-    expect(buildAdminRagJsonSourceEmptyFileResult("empty.json")).toEqual({
-      success: false,
-      sourcePath: "empty.json",
-      error: "File is empty.",
-    });
-    expect(
-      buildAdminRagJsonSourceIngestionResult({
-        sourcePath: "dictionary.json",
-        result: {
-          success: true,
-          chunksInserted: 12,
-          logs,
-        },
-      }),
-    ).toEqual({
-      success: true,
-      chunksInserted: 12,
-      logs,
-      sourcePath: "dictionary.json",
-    });
-    expect(
-      buildAdminRagJsonSourceIngestionResult({
-        sourcePath: "grammar.json",
-        result: {
-          success: false,
-          logs,
-        },
-      }),
-    ).toEqual({
-      success: false,
-      error: "Ingestion failed for this source file.",
-      logs,
-      sourcePath: "grammar.json",
-    });
-  });
-
-  it("normalizes unknown JSON source ingestion errors", () => {
-    expect(
-      buildAdminRagJsonSourceErrorResult({
-        error: new Error("Read failed"),
-        sourcePath: "dictionary.json",
-      }),
-    ).toEqual({
-      success: false,
-      error: "Read failed",
-      sourcePath: "dictionary.json",
-    });
-    expect(getAdminRagErrorMessage("bad value", "Fallback message")).toBe(
-      "Fallback message",
-    );
-  });
-
-  it("summarizes mixed bulk JSON source ingestion responses", () => {
+  it("maps bulk JSON source ingestion results to partial 200 or all-failed 500 responses", () => {
     expect(
       buildAdminRagJsonSourcesIngestionResponse({
         chunksInserted: 8,
@@ -294,9 +127,7 @@ describe("admin RAG ingestion route response helpers", () => {
         ],
       },
     });
-  });
 
-  it("marks all-failed bulk JSON source ingestions as server errors", () => {
     expect(
       buildAdminRagJsonSourcesIngestionResponse({
         chunksInserted: 0,

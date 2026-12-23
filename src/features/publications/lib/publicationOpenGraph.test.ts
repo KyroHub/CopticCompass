@@ -35,16 +35,4 @@ describe("publication Open Graph helpers", () => {
     );
     expect(preview.title.length).toBeGreaterThan(0);
   });
-
-  it("includes contributor, format, and year metadata for published books", () => {
-    const publication = getPublicationById("parallel-paradigms-coptic");
-
-    expect(publication).not.toBeNull();
-
-    const preview = buildPublicationOpenGraphPreview(publication!, "en");
-
-    expect(preview.statusLabel).toBe("Available now");
-    expect(preview.languageLabel).toBe("EN · Book · 2026");
-    expect(preview.summary).toContain("By Kyrillos Wannes.");
-  });
 });

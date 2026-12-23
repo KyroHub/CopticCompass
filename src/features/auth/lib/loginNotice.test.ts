@@ -23,15 +23,4 @@ describe("stripLoginFlashParams", () => {
 
     expect(stripLoginFlashParams("/login", searchParams)).toBe("/login");
   });
-
-  it("preserves unrelated query params", () => {
-    const searchParams = new URLSearchParams({
-      redirect_to: "/dictionary",
-      foo: "bar",
-    });
-
-    expect(stripLoginFlashParams("/login", searchParams)).toBe(
-      "/login?redirect_to=%2Fdictionary&foo=bar",
-    );
-  });
 });

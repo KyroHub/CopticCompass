@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { buildStructuredJsonChunks } from "./structuredJsonChunks";
 
 describe("buildStructuredJsonChunks", () => {
-  it("builds one chunk per dictionary entry by default", () => {
+  it("builds one chunk per dictionary entry by default and merges multi-sense structured meanings", () => {
     const chunks = buildStructuredJsonChunks(
       JSON.stringify([
         {
@@ -20,32 +20,6 @@ describe("buildStructuredJsonChunks", () => {
             },
           ],
         },
-        {
-          dialects: {},
-          headword: "shimi",
-          senses: [
-            {
-              grammar: { pos: "N" },
-              meanings: { en: ["woman"] },
-            },
-          ],
-        },
-      ]),
-    );
-
-    expect(chunks).toHaveLength(2);
-    expect(chunks?.[0]?.metadata.word).toBe("rome");
-    expect(chunks?.[0]?.metadata.englishTranslation).toBe("man, person");
-    expect(chunks?.[0]?.metadata.englishTranslations).toEqual([
-      "man",
-      "person",
-    ]);
-    expect(chunks?.[0]?.metadata.partOfSpeech).toBe("N");
-  });
-
-  it("uses structured dictionary meanings", () => {
-    const chunks = buildStructuredJsonChunks(
-      JSON.stringify([
         {
           dialects: {
             B: {
@@ -67,10 +41,17 @@ describe("buildStructuredJsonChunks", () => {
       ]),
     );
 
-    expect(chunks).toHaveLength(1);
-    expect(chunks?.[0]?.content).toContain("English meanings: give, giver.");
-    expect(chunks?.[0]?.metadata.englishTranslation).toBe("give, giver");
+    expect(chunks).toHaveLength(2);
+    expect(chunks?.[0]?.metadata.word).toBe("rome");
+    expect(chunks?.[0]?.metadata.englishTranslation).toBe("man, person");
     expect(chunks?.[0]?.metadata.englishTranslations).toEqual([
+      "man",
+      "person",
+    ]);
+    expect(chunks?.[0]?.metadata.partOfSpeech).toBe("N");
+    expect(chunks?.[1]?.content).toContain("English meanings: give, giver.");
+    expect(chunks?.[1]?.metadata.englishTranslation).toBe("give, giver");
+    expect(chunks?.[1]?.metadata.englishTranslations).toEqual([
       "give",
       "giver",
     ]);

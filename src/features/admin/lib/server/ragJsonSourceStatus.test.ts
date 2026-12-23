@@ -4,11 +4,7 @@ import path from "node:path";
 
 import { afterEach, describe, expect, it } from "vitest";
 
-import {
-  getDictionaryJsonStatus,
-  getGrammarJsonStatus,
-  getRagJsonSourceStatuses,
-} from "./ragJsonSourceStatus";
+import { getRagJsonSourceStatuses } from "./ragJsonSourceStatus";
 
 const tempRoots: string[] = [];
 
@@ -31,55 +27,55 @@ describe("RAG JSON source status primitives", () => {
     );
   });
 
-  it("reports dictionary JSON entry counts", async () => {
-    const tempRoot = await createTempRoot();
-    const dataRoot = getDataRoot(tempRoot);
-
-    await mkdir(dataRoot, { recursive: true });
-    await writeFile(
-      path.join(dataRoot, "dictionary.json"),
-      JSON.stringify([{ id: 1 }, { id: 2 }]),
-    );
-
-    await expect(
-      getDictionaryJsonStatus({ dataRoot, projectRoot: tempRoot }),
-    ).resolves.toEqual({
-      healthy: true,
-      label: "Dictionary JSON RAG",
-      note: "2 source entries available",
-    });
-  });
-
-  it("reports missing dictionary JSON files as unhealthy", async () => {
-    const tempRoot = await createTempRoot();
-    const dataRoot = getDataRoot(tempRoot);
-    const status = await getDictionaryJsonStatus({
-      dataRoot,
-      projectRoot: tempRoot,
-    });
-
-    expect(status.healthy).toBe(false);
-    expect(status.label).toBe("Dictionary JSON RAG");
-    expect(status.note).toContain("ENOENT");
-  });
-
-  it("reports grammar JSON files from the first populated candidate directory", async () => {
+  it("reports healthy dictionary entry counts and recursive grammar JSON counts", async () => {
     const tempRoot = await createTempRoot();
     const dataRoot = getDataRoot(tempRoot);
     const grammarV1Root = path.join(dataRoot, "grammar", "v1");
     const nestedRoot = path.join(grammarV1Root, "nested");
 
     await mkdir(nestedRoot, { recursive: true });
+    await writeFile(
+      path.join(dataRoot, "dictionary.json"),
+      JSON.stringify([{ id: 1 }, { id: 2 }]),
+    );
     await writeFile(path.join(grammarV1Root, "lesson.json"), "{}");
     await writeFile(path.join(nestedRoot, "deep.JSON"), "{}");
     await writeFile(path.join(grammarV1Root, "notes.txt"), "not json");
 
     await expect(
-      getGrammarJsonStatus({ dataRoot, projectRoot: tempRoot }),
+      getRagJsonSourceStatuses({ dataRoot, projectRoot: tempRoot }),
     ).resolves.toEqual({
-      healthy: true,
+      dictionaryJsonRag: {
+        healthy: true,
+        label: "Dictionary JSON RAG",
+        note: "2 source entries available",
+      },
+      grammarJsonRag: {
+        healthy: true,
+        label: "Grammar JSON RAG",
+        note: "2 JSON files available in public/data/grammar/v1",
+      },
+    });
+  });
+
+  it("reports missing dictionary files and empty grammar directories as unhealthy", async () => {
+    const tempRoot = await createTempRoot();
+    const dataRoot = getDataRoot(tempRoot);
+
+    await mkdir(path.join(dataRoot, "grammar", "v1"), { recursive: true });
+
+    const statuses = await getRagJsonSourceStatuses({
+      dataRoot,
+      projectRoot: tempRoot,
+    });
+
+    expect(statuses.dictionaryJsonRag.healthy).toBe(false);
+    expect(statuses.dictionaryJsonRag.label).toBe("Dictionary JSON RAG");
+    expect(statuses.dictionaryJsonRag.note).toContain("ENOENT");
+    expect(statuses.grammarJsonRag).toEqual({
+      healthy: false,
       label: "Grammar JSON RAG",
-      note: "2 JSON files available in public/data/grammar/v1",
+      note: "No grammar JSON files found under public/data/grammar",
     });
   });
 
@@ -89,40 +85,8 @@ describe("RAG JSON source status primitives", () => {
     const grammarV1Root = path.join(dataRoot, "grammar", "v1");
 
     await mkdir(grammarV1Root, { recursive: true });
-    await writeFile(path.join(dataRoot, "grammar", "overview.json"), "{}");
-
-    await expect(
-      getGrammarJsonStatus({ dataRoot, projectRoot: tempRoot }),
-    ).resolves.toEqual({
-      healthy: true,
-      label: "Grammar JSON RAG",
-      note: "1 JSON files available in public/data/grammar",
-    });
-  });
-
-  it("reports the last found empty grammar candidate", async () => {
-    const tempRoot = await createTempRoot();
-    const dataRoot = getDataRoot(tempRoot);
-
-    await mkdir(path.join(dataRoot, "grammar", "v1"), { recursive: true });
-
-    await expect(
-      getGrammarJsonStatus({ dataRoot, projectRoot: tempRoot }),
-    ).resolves.toEqual({
-      healthy: false,
-      label: "Grammar JSON RAG",
-      note: "No grammar JSON files found under public/data/grammar",
-    });
-  });
-
-  it("returns dictionary and grammar statuses together", async () => {
-    const tempRoot = await createTempRoot();
-    const dataRoot = getDataRoot(tempRoot);
-    const grammarV1Root = path.join(dataRoot, "grammar", "v1");
-
-    await mkdir(grammarV1Root, { recursive: true });
     await writeFile(path.join(dataRoot, "dictionary.json"), "{}");
-    await writeFile(path.join(grammarV1Root, "lesson.json"), "{}");
+    await writeFile(path.join(dataRoot, "grammar", "overview.json"), "{}");
 
     await expect(
       getRagJsonSourceStatuses({ dataRoot, projectRoot: tempRoot }),
@@ -135,7 +99,7 @@ describe("RAG JSON source status primitives", () => {
       grammarJsonRag: {
         healthy: true,
         label: "Grammar JSON RAG",
-        note: "1 JSON files available in public/data/grammar/v1",
+        note: "1 JSON files available in public/data/grammar",
       },
     });
   });

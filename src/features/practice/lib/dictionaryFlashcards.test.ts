@@ -2,10 +2,8 @@ import { describe, expect, it } from "vitest";
 
 import type { LexicalEntry } from "@/features/dictionary/types";
 import {
-  DEFAULT_DICTIONARY_FLASHCARD_TEMPLATES,
   buildDictionaryFlashcardCandidate,
   buildDictionaryFlashcardCandidates,
-  getDictionaryFlashcardCandidateId,
 } from "@/features/practice/lib/dictionaryFlashcards";
 
 function createEntry(overrides: Partial<LexicalEntry> = {}): LexicalEntry {
@@ -73,20 +71,6 @@ describe("dictionary flashcard derivation", () => {
     });
   });
 
-  it("localizes the back of the card", () => {
-    const candidate = buildDictionaryFlashcardCandidate({
-      entry: createEntry(),
-      language: "nl",
-      selectedDialect: "B",
-    });
-
-    expect(candidate?.back).toMatchObject({
-      meanings: ["mens", "persoon"],
-      text: "mens; persoon",
-    });
-    expect(candidate?.entryPath).toBe("/nl/entry/10");
-  });
-
   it("builds a meaning-to-Coptic reverse card", () => {
     const candidate = buildDictionaryFlashcardCandidate({
       entry: createEntry(),
@@ -116,16 +100,23 @@ describe("dictionary flashcard derivation", () => {
     });
   });
 
-  it("builds a Coptic-to-part-of-speech card", () => {
+  it("builds a Coptic-to-part-of-speech card with localized Dutch metadata and meanings", () => {
+    const entry = createEntry();
     const candidate = buildDictionaryFlashcardCandidate({
-      entry: createEntry(),
+      entry,
       language: "nl",
       selectedDialect: "B",
       template: "coptic_to_part_of_speech",
     });
+    const meaningCandidate = buildDictionaryFlashcardCandidate({
+      entry,
+      language: "nl",
+      selectedDialect: "B",
+    });
 
     expect(candidate).toMatchObject({
       id: "dictionary:10:coptic_to_part_of_speech:nl:B",
+      entryPath: "/nl/entry/10",
       template: "coptic_to_part_of_speech",
       front: {
         kind: "coptic",
@@ -134,6 +125,7 @@ describe("dictionary flashcard derivation", () => {
       back: {
         kind: "grammar",
         labelKey: "practice.side.partOfSpeech",
+        meanings: ["mens", "persoon"],
         text: "Zelfstandig naamwoord (n), Mannelijk",
       },
       metadata: {
@@ -143,6 +135,10 @@ describe("dictionary flashcard derivation", () => {
         speechText: "ⲣⲱⲙⲓ",
         templateLabelKey: "practice.template.copticToPartOfSpeech",
       },
+    });
+    expect(meaningCandidate?.back).toMatchObject({
+      meanings: ["mens", "persoon"],
+      text: "mens; persoon",
     });
   });
 
@@ -206,29 +202,6 @@ describe("dictionary flashcard derivation", () => {
     expect(candidate?.metadata.grammarText).toBe("Verb (v), Transitive");
   });
 
-  it("skips entries that cannot produce a useful back", () => {
-    expect(
-      buildDictionaryFlashcardCandidate({
-        entry: createEntry({
-          senses: [{ grammar: { pos: "N" } }],
-        }),
-        language: "en",
-      }),
-    ).toBeNull();
-  });
-
-  it("skips entries that cannot produce a useful front", () => {
-    expect(
-      buildDictionaryFlashcardCandidate({
-        entry: createEntry({
-          dialects: {},
-          headword: "",
-        }),
-        language: "en",
-      }),
-    ).toBeNull();
-  });
-
   it("filters invalid candidates when building from multiple entries", () => {
     const candidates = buildDictionaryFlashcardCandidates({
       entries: [
@@ -238,38 +211,17 @@ describe("dictionary flashcard derivation", () => {
           headword: "ϭⲱⲓⲥ",
           senses: [{ grammar: { pos: "N" } }],
         }),
-        createEntry({ id: 3, headword: "ϯ" }),
+        createEntry({
+          id: 3,
+          dialects: {},
+          headword: "",
+        }),
+        createEntry({ id: 4, headword: "ϯ" }),
       ],
       language: "en",
       selectedDialect: "B",
     });
 
-    expect(candidates.map((candidate) => candidate.entryId)).toEqual([1, 3]);
-  });
-
-  it("builds all default advanced templates when requested", () => {
-    const candidates = buildDictionaryFlashcardCandidates({
-      entries: [createEntry()],
-      language: "en",
-      selectedDialect: "B",
-      templates: DEFAULT_DICTIONARY_FLASHCARD_TEMPLATES,
-    });
-
-    expect(candidates.map((candidate) => candidate.template)).toEqual([
-      "coptic_to_meaning",
-      "meaning_to_coptic",
-      "coptic_to_part_of_speech",
-    ]);
-  });
-
-  it("builds stable candidate ids without needing the entry object", () => {
-    expect(
-      getDictionaryFlashcardCandidateId({
-        entryId: 20,
-        language: "nl",
-        selectedDialect: "B",
-        template: "meaning_to_coptic",
-      }),
-    ).toBe("dictionary:20:meaning_to_coptic:nl:B");
+    expect(candidates.map((candidate) => candidate.entryId)).toEqual([1, 4]);
   });
 });

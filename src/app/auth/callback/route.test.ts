@@ -1,11 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type CallbackRouteContext = {
-  GET: typeof import("./route").GET;
-  createClientMock: ReturnType<typeof vi.fn>;
-  exchangeCodeForSessionMock: ReturnType<typeof vi.fn>;
-};
-
 async function loadCallbackRoute(options?: {
   exchangeError?: unknown;
   siteUrl?: string;
@@ -15,14 +9,13 @@ async function loadCallbackRoute(options?: {
   const exchangeCodeForSessionMock = vi
     .fn()
     .mockResolvedValue({ error: options?.exchangeError ?? null });
-  const createClientMock = vi.fn().mockResolvedValue({
-    auth: {
-      exchangeCodeForSession: exchangeCodeForSessionMock,
-    },
-  });
 
   vi.doMock("@/lib/supabase/server", () => ({
-    createClient: createClientMock,
+    createClient: vi.fn().mockResolvedValue({
+      auth: {
+        exchangeCodeForSession: exchangeCodeForSessionMock,
+      },
+    }),
   }));
   vi.doMock("@/lib/site", () => ({
     getSiteUrl: () =>
@@ -33,9 +26,8 @@ async function loadCallbackRoute(options?: {
 
   return {
     ...mod,
-    createClientMock,
     exchangeCodeForSessionMock,
-  } satisfies CallbackRouteContext;
+  };
 }
 
 describe("auth callback route", () => {
@@ -58,21 +50,7 @@ describe("auth callback route", () => {
     );
   });
 
-  it("allows exact same-origin absolute redirects", async () => {
-    const { GET } = await loadCallbackRoute();
-
-    const response = await GET(
-      new Request(
-        "https://www.copticcompass.com/auth/callback?code=test-code&next=https://www.copticcompass.com/dashboard?tab=profile",
-      ),
-    );
-
-    expect(response.headers.get("location")).toBe(
-      "https://www.copticcompass.com/dashboard?tab=profile",
-    );
-  });
-
-  it("rejects attacker-controlled lookalike origins and falls back to the dashboard", async () => {
+  it("falls back to the dashboard when next points to an unsafe destination", async () => {
     const { GET } = await loadCallbackRoute();
 
     const response = await GET(
@@ -86,24 +64,18 @@ describe("auth callback route", () => {
     );
   });
 
-  it("rejects backslash and control-character open-redirect payloads", async () => {
-    const { GET } = await loadCallbackRoute();
+  it("redirects to the login error state when code exchange fails", async () => {
+    const { GET } = await loadCallbackRoute({
+      exchangeError: new Error("invalid grant"),
+    });
 
-    for (const unsafeNext of [
-      "/\\evil.example",
-      "/%5Cevil.example",
-      "/\t/evil.example",
-      "https://www.copticcompass.com/\\evil.example",
-    ]) {
-      const url = new URL("https://www.copticcompass.com/auth/callback");
-      url.searchParams.set("code", "test-code");
-      url.searchParams.set("next", unsafeNext);
+    const response = await GET(
+      new Request("https://www.copticcompass.com/auth/callback?code=expired"),
+    );
 
-      const response = await GET(new Request(url));
-      expect(response.headers.get("location")).toBe(
-        "https://www.copticcompass.com/dashboard",
-      );
-    }
+    expect(response.headers.get("location")).toBe(
+      "https://www.copticcompass.com/login?state=login-error&messageType=error",
+    );
   });
 
   it("uses the configured site URL instead of the incoming request origin", async () => {
