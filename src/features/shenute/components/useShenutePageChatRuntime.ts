@@ -11,19 +11,17 @@ import { normalizeChatMessages } from "./shenuteClientUtils";
 
 const SHENUTE_PAGE_CHAT_API_PATH = "/api/shenute";
 
-export function createShenutePageChatTransport() {
+function createShenutePageChatTransport() {
   return new DefaultChatTransport({
     api: SHENUTE_PAGE_CHAT_API_PATH,
   });
 }
 
-export function getShenutePageRuntimeMessages(
-  messages: readonly ChatMessageLike[],
-) {
+function getShenutePageRuntimeMessages(messages: readonly ChatMessageLike[]) {
   return normalizeChatMessages(messages);
 }
 
-export function shouldSyncShenutePageRuntimeMessages({
+function shouldSyncShenutePageRuntimeMessages({
   rawMessagesLength,
   runtimeMessagesLength,
 }: {

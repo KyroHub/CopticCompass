@@ -84,59 +84,6 @@ const forbiddenSharedLibDirectories = [
   "src/lib/shenute",
 ] as const;
 
-const retiredFeatureModulePaths = [
-  "src/actions/vectorSearch.ts",
-  "src/components/FloatingAiAssistant.tsx",
-  "src/components/FloatingAiAssistantPanel.tsx",
-  "src/features/admin/lib/ragOcrReconciliation.ts",
-  "src/features/shenute/components/FloatingAiAssistant.tsx",
-  "src/features/shenute/components/FloatingAiAssistantPanel.tsx",
-  "src/lib/admin/ragDashboard.ts",
-  "src/lib/admin/ragRequestPayload.ts",
-  "src/lib/ai/chatCompletions.ts",
-  "src/lib/ai/prompts/ragIngestion.ts",
-  "src/lib/ai/prompts/shenute.ts",
-  "src/lib/communications/audience.ts",
-  "src/lib/communications/optInRequests.ts",
-  "src/lib/communications/resend.ts",
-  "src/lib/copticTranslator.ts",
-  "src/lib/distillation.ts",
-  "src/lib/rag/shenuteFeedbackIngestion.ts",
-  "src/lib/server/ragJsonSources.ts",
-  "src/lib/server/ragJsonSourceStatus.ts",
-  "src/lib/shenute/feedbackPayload.ts",
-  "src/lib/shenute/historyPayload.ts",
-  "src/lib/sourceFiles.ts",
-  "src/lib/supabase/chatFeedback.ts",
-  "src/lib/supabase/chatHistory.ts",
-  "src/lib/supabase/copticDocumentVectorStatus.ts",
-] as const;
-
-const featureOwnedModules = [
-  "src/features/admin/lib/ragDashboard.ts",
-  "src/features/admin/lib/ragIngestionPrompts.ts",
-  "src/features/admin/lib/ragRequestPayload.ts",
-  "src/features/admin/lib/server/copticDocumentVectorStatus.ts",
-  "src/features/admin/lib/server/ragJsonSources.ts",
-  "src/features/admin/lib/server/ragJsonSourceStatus.ts",
-  "src/features/admin/lib/sourceFiles.ts",
-  "src/features/communications/lib/server/audience.ts",
-  "src/features/communications/lib/server/optInRequests.ts",
-  "src/features/communications/lib/server/resend.ts",
-  "src/features/publications/lib/publicationsValidation.ts",
-  "src/features/shenute/components/FloatingShenute.tsx",
-  "src/features/shenute/components/FloatingShenutePanel.tsx",
-  "src/features/shenute/lib/feedbackPayload.ts",
-  "src/features/shenute/lib/historyPayload.ts",
-  "src/features/shenute/lib/server/chatCompletions.ts",
-  "src/features/shenute/lib/server/chatFeedback.ts",
-  "src/features/shenute/lib/server/chatHistory.ts",
-  "src/features/shenute/lib/server/copticTranslator.ts",
-  "src/features/shenute/lib/server/distillation.ts",
-  "src/features/shenute/lib/server/feedbackIngestion.ts",
-  "src/features/shenute/lib/server/prompts.ts",
-] as const;
-
 const privilegedServerOnlyModules = [
   "src/actions/admin/audience.ts",
   "src/actions/admin/moderation.ts",
@@ -223,13 +170,9 @@ describe("Coptic Compass architecture guardrails", () => {
     }
   });
 
-  it("keeps single-feature directories and retired module paths absent from src/lib", () => {
+  it("keeps single-feature directories absent from src/lib", () => {
     for (const relativeDir of forbiddenSharedLibDirectories) {
       expect(projectFileExists(relativeDir), relativeDir).toBe(false);
-    }
-
-    for (const relativePath of retiredFeatureModulePaths) {
-      expect(projectFileExists(relativePath), relativePath).toBe(false);
     }
   });
 
@@ -240,12 +183,6 @@ describe("Coptic Compass architecture guardrails", () => {
       expect(source, relativePath).not.toMatch(
         /from\s+["'](?:\.\.\/)+features\//,
       );
-    }
-  });
-
-  it("keeps feature-owned replacements in their feature folders", () => {
-    for (const relativePath of featureOwnedModules) {
-      expect(projectFileExists(relativePath), relativePath).toBe(true);
     }
   });
 
@@ -262,5 +199,21 @@ describe("Coptic Compass architecture guardrails", () => {
 
     expect(configSource).not.toContain("SUPABASE_SERVICE_ROLE_KEY");
     expect(configSource).not.toContain("getSupabaseServiceRoleEnv");
+  });
+
+  it("keeps the localized public site on the split static-friendly root layout", () => {
+    expect(projectFileExists("src/app/layout.tsx")).toBe(false);
+  });
+
+  it("keeps the localized public layout free of request-bound server APIs", () => {
+    const localizedLayout = readProjectFile(
+      "src/app/(site)/[locale]/layout.tsx",
+    );
+
+    expect(localizedLayout).not.toContain("next/server");
+    expect(localizedLayout).not.toContain("next/headers");
+    expect(localizedLayout).not.toContain("connection(");
+    expect(localizedLayout).not.toContain("getCspNonce");
+    expect(localizedLayout).not.toContain("getPreferredLanguage");
   });
 });

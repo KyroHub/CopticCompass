@@ -1,21 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-
-type ContactModuleContext = {
-  buildAudienceOptInConfirmationUrlMock: ReturnType<typeof vi.fn>;
-  consumeRateLimitMock: ReturnType<typeof vi.fn>;
-  createAudienceOptInRequestMock: ReturnType<typeof vi.fn>;
-  createServiceRoleClientMock: ReturnType<typeof vi.fn>;
-  getClientRateLimitIdentifierMock: ReturnType<typeof vi.fn>;
-  hasSupabaseServiceRoleEnvMock: ReturnType<typeof vi.fn>;
-  insertMock: ReturnType<typeof vi.fn>;
-  insertSingleMock: ReturnType<typeof vi.fn>;
-  queueLoggedNotificationEmailMock: ReturnType<typeof vi.fn>;
-  sendContactEmail: typeof import("./contact").sendContactEmail;
-};
-
-const ORIGINAL_ENV = {
-  CONTACT_EMAIL: process.env.CONTACT_EMAIL,
-};
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 function createContactFormData(
   overrides?: Partial<
@@ -39,15 +22,12 @@ function createContactFormData(
   if (overrides?.website !== undefined) {
     formData.set("website", overrides.website);
   }
-
   if (overrides?.booksUpdates) {
     formData.set("updates_books", "true");
   }
-
   if (overrides?.generalUpdates) {
     formData.set("updates_general", "true");
   }
-
   if (overrides?.lessonsUpdates) {
     formData.set("updates_lessons", "true");
   }
@@ -56,27 +36,16 @@ function createContactFormData(
 }
 
 async function loadContactModule(options?: {
-  contactEmail?: string | null;
   hasRateLimitProtection?: boolean;
   hasStorageEnv?: boolean;
-  insertError?: {
-    code?: string;
-    details?: string | null;
-    hint?: string | null;
-    message?: string;
-  } | null;
+  insertError?: { code?: string; message?: string } | null;
   notificationResult?:
     | { error: string; success: false }
     | { eventId: string; jobId: string; success: true };
   rateLimitOk?: boolean;
 }) {
   vi.resetModules();
-
-  if (options?.contactEmail === null) {
-    delete process.env.CONTACT_EMAIL;
-  } else {
-    process.env.CONTACT_EMAIL = options?.contactEmail ?? "owner@example.com";
-  }
+  vi.stubEnv("CONTACT_EMAIL", "owner@example.com");
 
   const consumeRateLimitMock = vi.fn().mockResolvedValue({
     ok: options?.rateLimitOk ?? true,
@@ -84,22 +53,16 @@ async function loadContactModule(options?: {
     resetAt: Date.now() + 60_000,
     retryAfterMs: 60_000,
   });
-  const getClientRateLimitIdentifierMock = vi
-    .fn()
-    .mockResolvedValue("client-fingerprint");
-  const insertSingleMock = vi.fn().mockResolvedValue({
-    data: { id: "contact_123" },
-    error: options?.insertError ?? null,
-  });
   const insertMock = vi.fn(() => ({
     select: vi.fn(() => ({
-      single: insertSingleMock,
+      single: vi.fn().mockResolvedValue({
+        data: { id: "contact_123" },
+        error: options?.insertError ?? null,
+      }),
     })),
   }));
   const createServiceRoleClientMock = vi.fn().mockReturnValue({
-    from: vi.fn(() => ({
-      insert: insertMock,
-    })),
+    from: vi.fn(() => ({ insert: insertMock })),
   });
   const buildAudienceOptInConfirmationUrlMock = vi
     .fn()
@@ -107,14 +70,9 @@ async function loadContactModule(options?: {
       "https://example.com/en/communications/confirm?token=test-token",
     );
   const createAudienceOptInRequestMock = vi.fn().mockResolvedValue({
-    request: {
-      id: "opt_in_123",
-    },
+    request: { id: "opt_in_123" },
     token: "test-token",
   });
-  const hasSupabaseServiceRoleEnvMock = vi
-    .fn()
-    .mockReturnValue(options?.hasStorageEnv ?? true);
   const queueLoggedNotificationEmailMock = vi.fn().mockResolvedValue(
     options?.notificationResult ?? {
       eventId: "event_123",
@@ -125,14 +83,18 @@ async function loadContactModule(options?: {
 
   vi.doMock("@/lib/rateLimit", () => ({
     consumeRateLimit: consumeRateLimitMock,
-    getClientRateLimitIdentifier: getClientRateLimitIdentifierMock,
+    getClientRateLimitIdentifier: vi
+      .fn()
+      .mockResolvedValue("client-fingerprint"),
     hasAvailableRateLimitProtection: vi.fn(
       () => options?.hasRateLimitProtection ?? true,
     ),
   }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
-    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
+    hasSupabaseServiceRoleEnv: vi
+      .fn()
+      .mockReturnValue(options?.hasStorageEnv ?? true),
   }));
   vi.doMock("@/features/communications/lib/server/optInRequests", () => ({
     buildAudienceOptInConfirmationUrl: buildAudienceOptInConfirmationUrlMock,
@@ -150,32 +112,18 @@ async function loadContactModule(options?: {
     consumeRateLimitMock,
     createAudienceOptInRequestMock,
     createServiceRoleClientMock,
-    getClientRateLimitIdentifierMock,
-    hasSupabaseServiceRoleEnvMock,
     insertMock,
-    insertSingleMock,
     queueLoggedNotificationEmailMock,
-  } satisfies ContactModuleContext;
+  };
 }
 
 describe("contact action", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.CONTACT_EMAIL = ORIGINAL_ENV.CONTACT_EMAIL;
   });
 
-  it("returns a configuration error when contact storage is unavailable", async () => {
-    const { createServiceRoleClientMock, sendContactEmail } =
-      await loadContactModule({ hasStorageEnv: false });
-
-    await expect(
-      sendContactEmail(null, createContactFormData()),
-    ).resolves.toEqual({
-      success: false,
-      error: "Contact form storage is not configured yet.",
-    });
-
-    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+  afterEach(() => {
+    vi.unstubAllEnvs();
   });
 
   it("silently accepts honeypot submissions without storing or notifying", async () => {
@@ -190,102 +138,94 @@ describe("contact action", () => {
         null,
         createContactFormData({ website: "https://spam.example" }),
       ),
-    ).resolves.toEqual({
-      success: true,
-    });
+    ).resolves.toEqual({ success: true });
 
     expect(createServiceRoleClientMock).not.toHaveBeenCalled();
     expect(queueLoggedNotificationEmailMock).not.toHaveBeenCalled();
   });
 
-  it("rejects invalid contact payloads before rate limiting or storing", async () => {
-    const {
-      consumeRateLimitMock,
-      queueLoggedNotificationEmailMock,
-      insertMock,
-      sendContactEmail,
-    } = await loadContactModule();
-
-    await expect(
-      sendContactEmail(
-        null,
-        createContactFormData({
-          email: "invalid",
-          inquiryType: "not-allowed",
-          message: "bad",
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
+  it.each([
+    {
+      label: "contact storage is unavailable",
+      options: { hasStorageEnv: false },
+      form: undefined,
+      error: "Contact form storage is not configured yet.",
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "contact payload is invalid",
+      options: undefined,
+      form: { email: "invalid", inquiryType: "not-allowed", message: "bad" },
       error: "Please complete all fields with valid values.",
-    });
-
-    expect(consumeRateLimitMock).not.toHaveBeenCalled();
-    expect(insertMock).not.toHaveBeenCalled();
-    expect(queueLoggedNotificationEmailMock).not.toHaveBeenCalled();
-  });
-
-  it("returns a friendly error when contact submissions are rate limited", async () => {
-    const { queueLoggedNotificationEmailMock, insertMock, sendContactEmail } =
-      await loadContactModule({
-        rateLimitOk: false,
-      });
-
-    await expect(
-      sendContactEmail(null, createContactFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "contact submissions are rate limited",
+      options: { rateLimitOk: false },
+      form: undefined,
       error:
         "Too many messages were sent from this connection. Please wait a few minutes and try again.",
-    });
-
-    expect(insertMock).not.toHaveBeenCalled();
-    expect(queueLoggedNotificationEmailMock).not.toHaveBeenCalled();
-  });
-
-  it("fails closed when shared rate limiting is unavailable", async () => {
-    const { consumeRateLimitMock, insertMock, sendContactEmail } =
-      await loadContactModule({
-        hasRateLimitProtection: false,
-      });
-
-    await expect(
-      sendContactEmail(null, createContactFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectRateLimitCalled: true,
+      expectInsertCalled: false,
+    },
+    {
+      label: "shared rate limiting is unavailable",
+      options: { hasRateLimitProtection: false },
+      form: undefined,
       error:
         "The contact form is temporarily unavailable. Please try again later.",
-    });
-
-    expect(consumeRateLimitMock).not.toHaveBeenCalled();
-    expect(insertMock).not.toHaveBeenCalled();
-  });
-
-  it("returns a configuration error when the contact_messages table is unavailable", async () => {
-    const { queueLoggedNotificationEmailMock, sendContactEmail } =
-      await loadContactModule({
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "contact_messages table is unavailable",
+      options: {
         insertError: {
           code: "42P01",
           message: 'relation "contact_messages" does not exist',
         },
-      });
-
-    await expect(
-      sendContactEmail(null, createContactFormData()),
-    ).resolves.toEqual({
-      success: false,
+      },
+      form: undefined,
       error: "Contact form storage is not configured yet.",
-    });
+      expectRateLimitCalled: true,
+      expectInsertCalled: true,
+    },
+  ])(
+    "rejects contact submission when $label",
+    async ({
+      error,
+      expectInsertCalled,
+      expectRateLimitCalled,
+      form,
+      options,
+    }) => {
+      const {
+        consumeRateLimitMock,
+        insertMock,
+        queueLoggedNotificationEmailMock,
+        sendContactEmail,
+      } = await loadContactModule(options);
 
-    expect(queueLoggedNotificationEmailMock).not.toHaveBeenCalled();
-  });
+      await expect(
+        sendContactEmail(null, createContactFormData(form)),
+      ).resolves.toEqual({ success: false, error });
+
+      expect(consumeRateLimitMock).toHaveBeenCalledTimes(
+        expectRateLimitCalled ? 1 : 0,
+      );
+      expect(insertMock).toHaveBeenCalledTimes(expectInsertCalled ? 1 : 0);
+      expect(queueLoggedNotificationEmailMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("stores normalized contact messages and sends both the owner alert and update confirmation request", async () => {
     const {
       buildAudienceOptInConfirmationUrlMock,
       createAudienceOptInRequestMock,
-      queueLoggedNotificationEmailMock,
       insertMock,
+      queueLoggedNotificationEmailMock,
       sendContactEmail,
     } = await loadContactModule();
 
@@ -349,9 +289,7 @@ describe("contact action", () => {
         aggregateId: "opt_in_123",
         aggregateType: "audience_opt_in_request",
         eventType: "audience_opt_in_requested",
-        payload: expect.objectContaining({
-          email: "se***@example.com",
-        }),
+        payload: expect.objectContaining({ email: "se***@example.com" }),
         subject: "Bevestig uw Coptic Compass e-mailupdates",
         to: "sender@example.com",
         text: expect.stringContaining(
@@ -362,12 +300,9 @@ describe("contact action", () => {
   });
 
   it("returns success even if the owner alert email fails after the message is stored", async () => {
-    const { queueLoggedNotificationEmailMock, insertMock, sendContactEmail } =
+    const { insertMock, queueLoggedNotificationEmailMock, sendContactEmail } =
       await loadContactModule({
-        notificationResult: {
-          success: false,
-          error: "Domain not verified",
-        },
+        notificationResult: { success: false, error: "Domain not verified" },
       });
 
     await expect(

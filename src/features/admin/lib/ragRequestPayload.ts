@@ -53,7 +53,7 @@ export function toAdminRagEmbeddingProvider(
   return "hf";
 }
 
-export function toAdminRagBoolean(value: unknown) {
+function toAdminRagBoolean(value: unknown) {
   return value === "on" || value === "true";
 }
 

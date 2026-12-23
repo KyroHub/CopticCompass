@@ -77,44 +77,29 @@ describe("grammar learner-state helpers", () => {
   });
 
   it("aggregates dashboard stats from lesson summaries", () => {
+    const baseSummary = buildGrammarLessonLearnerSummary({
+      bookmarkRows: [],
+      lessonBundle: getGrammarLessonBundleBySlug("lesson-1")!,
+      lessonNoteRows: [],
+      lessonProgressRows: [],
+      sectionProgressRows: [],
+    });
+
     const stats = buildGrammarLearnerDashboardStats([
       {
-        lessonId: "grammar.lesson.01",
-        lessonSlug: "lesson-1",
-        lessonNumber: 1,
-        lessonTitle: { en: "Lesson 01", nl: "Les 01" },
-        totalSections: 9,
-        completedSections: 9,
-        progressPercent: 100,
-        isStarted: true,
-        isCompleted: true,
-        isBookmarked: true,
+        ...baseSummary,
+        completedSections: baseSummary.totalSections,
         hasNotes: true,
-        startedAt: "2026-03-22T08:00:00.000Z",
-        lastViewedAt: "2026-03-22T09:00:00.000Z",
-        completedAt: "2026-03-22T09:15:00.000Z",
-        noteUpdatedAt: "2026-03-22T09:10:00.000Z",
-        nextSectionId: null,
-        nextSectionTitle: null,
+        isBookmarked: true,
+        isCompleted: true,
+        isStarted: true,
+        progressPercent: 100,
       },
       {
+        ...baseSummary,
         lessonId: "grammar.lesson.02",
-        lessonSlug: "lesson-2",
         lessonNumber: 2,
-        lessonTitle: { en: "Lesson 02", nl: "Les 02" },
-        totalSections: 0,
-        completedSections: 0,
-        progressPercent: 0,
-        isStarted: false,
-        isCompleted: false,
-        isBookmarked: false,
-        hasNotes: false,
-        startedAt: null,
-        lastViewedAt: null,
-        completedAt: null,
-        noteUpdatedAt: null,
-        nextSectionId: null,
-        nextSectionTitle: null,
+        lessonSlug: "lesson-2",
       },
     ]);
 

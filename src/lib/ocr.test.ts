@@ -3,12 +3,8 @@ import { describe, expect, it } from "vitest";
 import {
   buildOcrTargetUrl,
   buildOcrUploadFieldCandidates,
-  collectForwardableOcrTextFields,
   extractOcrText,
-  getFirstMatchingOcrFile,
-  getFirstOcrFileEntry,
   getOcrUpstreamFailure,
-  isUnexpectedOcrUploadFieldError,
   normalizeCopticOcrScript,
 } from "@/lib/ocr";
 
@@ -59,32 +55,6 @@ describe("OCR primitives", () => {
       code: "external_service_unavailable",
       status: 502,
     });
-  });
-
-  it("finds form files and forwardable text fields without reading request state", () => {
-    const formData = new FormData();
-    const file = new File(["image"], "scan.png", { type: "image/png" });
-    formData.set("file", file);
-    formData.set("note", "forward me");
-
-    expect(getFirstMatchingOcrFile(formData, ["image", "file"])).toBe(file);
-    expect(getFirstOcrFileEntry(formData)).toEqual({ key: "file", file });
-    expect(
-      collectForwardableOcrTextFields(
-        formData,
-        new Set<string>(["file"]),
-        new Set<string>(["note"]),
-      ),
-    ).toEqual([{ key: "note", value: "forward me" }]);
-  });
-
-  it("detects retryable upload-field rejections", () => {
-    expect(
-      isUnexpectedOcrUploadFieldError("MulterError: Unexpected field"),
-    ).toBe(true);
-    expect(isUnexpectedOcrUploadFieldError("plain validation failure")).toBe(
-      false,
-    );
   });
 
   it("folds legacy Greek-block Bohairic Khei onto Ⳳ/ⳳ without corrupting Sahidic supralinear strokes or Hori", () => {

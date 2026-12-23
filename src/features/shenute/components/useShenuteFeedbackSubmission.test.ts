@@ -18,7 +18,7 @@ const copy = {
 } satisfies ShenuteFeedbackSubmissionCopy;
 
 describe("Shenute feedback submission helpers", () => {
-  it("uses public feedback copy for structured route errors", () => {
+  it("uses public feedback copy for structured route errors and falls back otherwise", () => {
     expect(
       getShenuteFeedbackFailureMessage(
         { code: "validation_failed", success: false },
@@ -26,9 +26,6 @@ describe("Shenute feedback submission helpers", () => {
         "en",
       ),
     ).toBe("Could not read this feedback. Please try again.");
-  });
-
-  it("falls back to the surface copy for unstructured route errors", () => {
     expect(
       getShenuteFeedbackFailureMessage(
         { code: "not_an_app_code", success: false },
@@ -38,25 +35,19 @@ describe("Shenute feedback submission helpers", () => {
     ).toBe(copy.saveFailed);
   });
 
-  it("prioritizes RAG ingestion success copy over warning copy", () => {
+  it("selects feedback success copy by RAG ingestion and warning precedence", () => {
     expect(
       getShenuteFeedbackSuccessMessage(
         { ragIngested: true, ragWarning: true, success: true },
         copy,
       ),
     ).toBe(copy.savedWithRag);
-  });
-
-  it("uses delayed learning copy for successful saves with RAG warnings", () => {
     expect(
       getShenuteFeedbackSuccessMessage(
         { ragWarning: true, success: true },
         copy,
       ),
     ).toBe(copy.savedLearningDelayed);
-  });
-
-  it("uses default saved copy for ordinary successful saves", () => {
     expect(getShenuteFeedbackSuccessMessage({ success: true }, copy)).toBe(
       copy.saved,
     );

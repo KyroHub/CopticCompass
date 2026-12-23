@@ -51,39 +51,38 @@ function createStoredReviewRow(
   };
 }
 
+function createQueryChain<T>(result: { data: T; error: null }) {
+  const eqCalls: [string, unknown][] = [];
+  const chain = {
+    eq: (column: string, value: unknown) => {
+      eqCalls.push([column, value]);
+      return chain;
+    },
+    eqCalls,
+    limit: () => chain,
+    maybeSingle: async () => result,
+    order: () => chain,
+    select: () => chain,
+  };
+  return chain;
+}
+
 describe("recordUserPracticeReview", () => {
   it("short-circuits idempotently when expectedLastReviewedAt detects an already-committed retry", async () => {
     const item = createStoredPracticeItem();
     const committedReview = createStoredReviewRow("2026-05-26T10:05:00.000Z");
     const updateSpy = vi.fn();
     const insertSpy = vi.fn();
+    const latestReviewQuery = createQueryChain({
+      data: committedReview,
+      error: null,
+    });
 
     const supabaseMock = {
-      from: (table: string) => {
-        if (table === "practice_reviews") {
-          return {
-            insert: insertSpy,
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  order: () => ({
-                    limit: () => ({
-                      maybeSingle: async () => ({
-                        data: committedReview,
-                        error: null,
-                      }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-
-        return {
-          update: updateSpy,
-        };
-      },
+      from: (table: string) =>
+        table === "practice_reviews"
+          ? { insert: insertSpy, select: () => latestReviewQuery }
+          : { update: updateSpy },
     } as unknown as AppSupabaseClient;
 
     const result = await recordUserPracticeReview(
@@ -100,6 +99,10 @@ describe("recordUserPracticeReview", () => {
     expect(result.error).toBeNull();
     expect(result.data?.review.id).toBe(REVIEW_ID);
     expect(result.data?.reviewedAt).toBe("2026-05-26T10:05:00.000Z");
+    expect(latestReviewQuery.eqCalls).toEqual([
+      ["user_id", "user-123"],
+      ["practice_item_id", ITEM_ID],
+    ]);
     expect(updateSpy).not.toHaveBeenCalled();
     expect(insertSpy).not.toHaveBeenCalled();
   });
@@ -113,54 +116,22 @@ describe("recordUserPracticeReview", () => {
     };
     const committedReview = createStoredReviewRow("2026-05-26T10:05:00.000Z");
     const insertSpy = vi.fn();
+    const itemSelectQuery = createQueryChain({
+      data: updatedItem,
+      error: null,
+    });
+    // Simulates concurrent update having already modified updated_at (0 rows matched)
+    const itemUpdateQuery = createQueryChain({ data: null, error: null });
+    const reviewSelectQuery = createQueryChain({
+      data: committedReview,
+      error: null,
+    });
 
     const supabaseMock = {
-      from: (table: string) => {
-        if (table === "practice_items") {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  maybeSingle: async () => ({
-                    data: updatedItem,
-                    error: null,
-                  }),
-                }),
-              }),
-            }),
-            update: () => ({
-              eq: () => ({
-                eq: () => ({
-                  eq: () => ({
-                    select: () => ({
-                      // Simulates concurrent update having already modified updated_at
-                      maybeSingle: async () => ({ data: null, error: null }),
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          };
-        }
-
-        return {
-          insert: insertSpy,
-          select: () => ({
-            eq: () => ({
-              eq: () => ({
-                order: () => ({
-                  limit: () => ({
-                    maybeSingle: async () => ({
-                      data: committedReview,
-                      error: null,
-                    }),
-                  }),
-                }),
-              }),
-            }),
-          }),
-        };
-      },
+      from: (table: string) =>
+        table === "practice_items"
+          ? { select: () => itemSelectQuery, update: () => itemUpdateQuery }
+          : { insert: insertSpy, select: () => reviewSelectQuery },
     } as unknown as AppSupabaseClient;
 
     const result = await recordUserPracticeReview(
@@ -174,6 +145,11 @@ describe("recordUserPracticeReview", () => {
     expect(result.error).toBeNull();
     expect(result.data?.dueAt).toBe("2026-05-27T10:05:00.000Z");
     expect(result.data?.review.id).toBe(REVIEW_ID);
+    expect(itemUpdateQuery.eqCalls).toEqual([
+      ["id", ITEM_ID],
+      ["user_id", "user-123"],
+      ["updated_at", item.updated_at],
+    ]);
     expect(insertSpy).not.toHaveBeenCalled();
   });
 });

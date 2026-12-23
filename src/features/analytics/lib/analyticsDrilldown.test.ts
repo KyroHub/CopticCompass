@@ -9,28 +9,17 @@ import type { DictionaryClientEntry } from "@/features/dictionary/types";
 
 const dictionary: DictionaryClientEntry[] = [
   {
-    dialects: {
-      B: {
-        absolute: "ϭⲱⲓⲥ",
-        nominal: "",
-        pronominal: "",
-        stative: "",
-      },
-    },
+    dialects: { B: { absolute: "ϭⲱⲓⲥ" } },
     etym: "Egy",
     headword: "ϭⲱⲓⲥ",
     id: 17,
-    senses: [{ grammar: { pos: "N" }, meanings: { en: ["lord"] } }],
+    senses: [
+      { grammar: { pos: "N" }, meanings: { en: ["lord"] } },
+      { grammar: { pos: "ADJ" }, meanings: { en: ["sovereign"] } },
+    ],
   },
   {
-    dialects: {
-      B: {
-        absolute: "ⲉⲓⲱⲧ",
-        nominal: "",
-        pronominal: "",
-        stative: "",
-      },
-    },
+    dialects: { B: { absolute: "ⲉⲓⲱⲧ" } },
     etym: "Gr",
     headword: "ⲉⲓⲱⲧ",
     id: 18,
@@ -42,25 +31,14 @@ const dictionary: DictionaryClientEntry[] = [
     ],
   },
   {
-    dialects: {
-      S: {
-        absolute: "ⲃⲱⲕ",
-        nominal: "",
-        pronominal: "",
-        stative: "ⲃⲏⲕ",
-      },
-    },
+    dialects: { S: { absolute: "ⲃⲱⲕ", stative: "ⲃⲏⲕ" } },
     etym: "Egy",
     headword: "ⲃⲱⲕ",
     id: 19,
     senses: [{ grammar: { pos: "V" }, meanings: { en: ["run"] } }],
   },
   {
-    dialects: {
-      M: {
-        absolute: "ϯϫⲣⲉ ⲛϩⲏⲧ",
-      },
-    },
+    dialects: { M: { absolute: "ϯϫⲣⲉ ⲛϩⲏⲧ" } },
     etym: "Unknown",
     headword: "ϯϫⲣⲉ ⲛϩⲏⲧ",
     id: 7348,
@@ -151,33 +129,7 @@ describe("analytics drilldown", () => {
 
   it("matches part-of-speech chart drilldowns through meaning-group grammar", () => {
     const page = getAnalyticsDrilldownPage({
-      dictionary: [
-        {
-          dialects: {
-            B: {
-              absolute: "ⲉⲛⲉϩ",
-            },
-          },
-          headword: "ⲉⲛⲉϩ",
-          etym: "Egy",
-          id: 2639070627,
-          senses: [
-            {
-              grammar: {
-                gender: "M",
-                pos: "N",
-              },
-              meanings: { en: ["eternity"] },
-            },
-            {
-              grammar: {
-                pos: "ADJ",
-              },
-              meanings: { en: ["eternal"] },
-            },
-          ],
-        },
-      ],
+      dictionary,
       drilldown: buildAnalyticsChartDrilldown({
         originalName: "Adjectives",
         title: "Adjectives",
@@ -190,7 +142,7 @@ describe("analytics drilldown", () => {
     });
 
     expect(page).toMatchObject({
-      entries: [{ id: 2639070627 }],
+      entries: [{ id: 17 }],
       totalMatches: 1,
     });
   });

@@ -1,8 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 type LoadFeedbackRouteOptions = {
-  hasEnv?: boolean;
-  hasRateLimitProtection?: boolean;
   insertError?: unknown;
   ragError?: unknown;
   rateLimitOk?: boolean;
@@ -34,20 +32,6 @@ async function loadFeedbackRoute(options?: LoadFeedbackRouteOptions) {
   const insertMock = vi.fn().mockResolvedValue({
     error: options?.insertError ?? null,
   });
-  const fromMock = vi.fn((table: string) => {
-    if (table !== "chat_feedback_events") {
-      throw new Error(`Unexpected table: ${table}`);
-    }
-
-    return {
-      insert: insertMock,
-    };
-  });
-  const getAuthenticatedUserMock = vi
-    .fn()
-    .mockResolvedValue(
-      options?.user === undefined ? { id: "user-1" } : options.user,
-    );
   const getProfileRoleMock = vi
     .fn()
     .mockResolvedValue(options?.role ?? "student");
@@ -55,9 +39,6 @@ async function loadFeedbackRoute(options?: LoadFeedbackRouteOptions) {
     ok: options?.rateLimitOk ?? true,
     retryAfterMs: 60_000,
   });
-  const getUserRateLimitIdentifierMock = vi.fn(
-    (userId: string) => `hashed-${userId}`,
-  );
   const ingestShenuteFeedbackLearningSignalMock = vi.fn(async () => {
     if (options?.ragError) {
       throw options.ragError;
@@ -73,19 +54,28 @@ async function loadFeedbackRoute(options?: LoadFeedbackRouteOptions) {
   }));
   vi.doMock("@/lib/rateLimit", () => ({
     consumeRateLimit: consumeRateLimitMock,
-    getUserRateLimitIdentifier: getUserRateLimitIdentifierMock,
-    hasAvailableRateLimitProtection: vi.fn(
-      () => options?.hasRateLimitProtection ?? true,
-    ),
+    getUserRateLimitIdentifier: (userId: string) => `hashed-${userId}`,
+    hasAvailableRateLimitProtection: () => true,
   }));
   vi.doMock("@/lib/supabase/authQueries", () => ({
-    getAuthenticatedUser: getAuthenticatedUserMock,
+    getAuthenticatedUser: vi
+      .fn()
+      .mockResolvedValue(
+        options?.user === undefined ? { id: "user-1" } : options.user,
+      ),
   }));
   vi.doMock("@/lib/supabase/config", () => ({
-    hasSupabaseRuntimeEnv: vi.fn(() => options?.hasEnv ?? true),
+    hasSupabaseRuntimeEnv: () => true,
   }));
   vi.doMock("@/lib/supabase/server", () => ({
-    createClient: vi.fn().mockResolvedValue({ from: fromMock }),
+    createClient: vi.fn().mockResolvedValue({
+      from: (table: string) => {
+        if (table !== "chat_feedback_events") {
+          throw new Error(`Unexpected table: ${table}`);
+        }
+        return { insert: insertMock };
+      },
+    }),
   }));
 
   const mod = await import("./route");
@@ -93,10 +83,7 @@ async function loadFeedbackRoute(options?: LoadFeedbackRouteOptions) {
   return {
     ...mod,
     consumeRateLimitMock,
-    fromMock,
-    getAuthenticatedUserMock,
     getProfileRoleMock,
-    getUserRateLimitIdentifierMock,
     ingestShenuteFeedbackLearningSignalMock,
     insertMock,
   };
@@ -107,35 +94,52 @@ describe("Shenute feedback route", () => {
     vi.clearAllMocks();
   });
 
-  it("returns public validation copy for invalid feedback signals", async () => {
-    const { insertMock, POST } = await loadFeedbackRoute();
-
-    const response = await POST(createFeedbackRequest({ signal: "confusing" }));
-    const payload = await response.json();
-
-    expect(response.status).toBe(400);
-    expect(payload).toEqual({
-      success: false,
+  it.each<{
+    code: string;
+    error: string;
+    label: string;
+    overrides?: Record<string, unknown>;
+    routeOptions?: LoadFeedbackRouteOptions;
+    status: number;
+  }>([
+    {
       code: "validation_failed",
       error: "Could not read this feedback. Please try again.",
-    });
-    expect(insertMock).not.toHaveBeenCalled();
-  });
-
-  it("returns stable auth codes without storing anonymous feedback", async () => {
-    const { insertMock, POST } = await loadFeedbackRoute({ user: null });
-
-    const response = await POST(createFeedbackRequest());
-    const payload = await response.json();
-
-    expect(response.status).toBe(401);
-    expect(payload).toEqual({
-      success: false,
+      label: "invalid feedback signals",
+      overrides: { signal: "confusing" },
+      status: 400,
+    },
+    {
       code: "auth_required",
       error: "Please sign in to send feedback.",
-    });
-    expect(insertMock).not.toHaveBeenCalled();
-  });
+      label: "anonymous requests",
+      routeOptions: { user: null },
+      status: 401,
+    },
+    {
+      code: "permission_denied",
+      error: "You do not have permission to send this feedback.",
+      label: "non-admin written feedback",
+      overrides: {
+        feedbackText: "This answer should cite a stronger source.",
+        signal: "admin_feedback",
+      },
+      routeOptions: { role: "student" },
+      status: 403,
+    },
+  ])(
+    "rejects $label with $status and public error copy",
+    async ({ code, error, overrides, routeOptions, status }) => {
+      const { insertMock, POST } = await loadFeedbackRoute(routeOptions);
+
+      const response = await POST(createFeedbackRequest(overrides));
+      const payload = await response.json();
+
+      expect(response.status).toBe(status);
+      expect(payload).toEqual({ code, error, success: false });
+      expect(insertMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("hides storage details when the feedback table is unavailable", async () => {
     const { POST } = await loadFeedbackRoute({
@@ -161,35 +165,20 @@ describe("Shenute feedback route", () => {
   });
 
   it("records student reactions without ingesting untrusted feedback into shared RAG", async () => {
-    const {
-      consumeRateLimitMock,
-      ingestShenuteFeedbackLearningSignalMock,
-      insertMock,
-      POST,
-    } = await loadFeedbackRoute({
-      role: "student",
-    });
+    const { ingestShenuteFeedbackLearningSignalMock, insertMock, POST } =
+      await loadFeedbackRoute({ role: "student" });
 
     const response = await POST(createFeedbackRequest({ signal: "like" }));
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload).toEqual({
-      ragIngested: false,
-      success: true,
-    });
+    expect(payload).toEqual({ ragIngested: false, success: true });
     expect(insertMock).toHaveBeenCalledTimes(1);
     expect(ingestShenuteFeedbackLearningSignalMock).not.toHaveBeenCalled();
-    expect(consumeRateLimitMock).toHaveBeenCalledWith({
-      identifier: "hashed-user-1",
-      limit: 20,
-      namespace: "shenute:feedback",
-      windowMs: 60 * 60 * 1000,
-    });
   });
 
   it("saves admin feedback when RAG learning warns and reports only a soft warning", async () => {
-    const { consumeRateLimitMock, POST } = await loadFeedbackRoute({
+    const { POST } = await loadFeedbackRoute({
       ragError: new Error("vector store exploded"),
       role: "admin",
     });
@@ -208,12 +197,6 @@ describe("Shenute feedback route", () => {
       ragWarning: true,
       success: true,
     });
-    expect(consumeRateLimitMock).toHaveBeenCalledWith({
-      identifier: "hashed-user-1",
-      limit: 20,
-      namespace: "shenute:feedback",
-      windowMs: 60 * 60 * 1000,
-    });
     expect(JSON.stringify(payload)).not.toContain("vector store exploded");
   });
 
@@ -223,9 +206,7 @@ describe("Shenute feedback route", () => {
       ingestShenuteFeedbackLearningSignalMock,
       insertMock,
       POST,
-    } = await loadFeedbackRoute({
-      rateLimitOk: false,
-    });
+    } = await loadFeedbackRoute({ rateLimitOk: false });
 
     const response = await POST(createFeedbackRequest());
     const payload = await response.json();
@@ -256,31 +237,13 @@ describe("Shenute feedback route", () => {
     const payload = await response.json();
 
     expect(response.status).toBe(200);
-    expect(payload).toMatchObject({
-      ragIngested: true,
-      success: true,
+    expect(payload).toMatchObject({ ragIngested: true, success: true });
+    expect(consumeRateLimitMock).toHaveBeenCalledWith({
+      identifier: "hashed-user-1",
+      limit: 20,
+      namespace: "shenute:feedback",
+      windowMs: 60 * 60 * 1000,
     });
-    expect(consumeRateLimitMock).toHaveBeenCalledTimes(1);
     expect(insertMock).toHaveBeenCalledTimes(1);
-  });
-
-  it("returns public permission copy for non-admin written feedback", async () => {
-    const { insertMock, POST } = await loadFeedbackRoute({ role: "student" });
-
-    const response = await POST(
-      createFeedbackRequest({
-        feedbackText: "This answer should cite a stronger source.",
-        signal: "admin_feedback",
-      }),
-    );
-    const payload = await response.json();
-
-    expect(response.status).toBe(403);
-    expect(payload).toEqual({
-      success: false,
-      code: "permission_denied",
-      error: "You do not have permission to send this feedback.",
-    });
-    expect(insertMock).not.toHaveBeenCalled();
   });
 });

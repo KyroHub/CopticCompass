@@ -4,7 +4,6 @@ import {
   getAdminRagIngestFailureResponse,
   parseAdminRagIngestForm,
   parseAdminRagJsonSourcesRequest,
-  toAdminRagBoolean,
   toAdminRagEmbeddingProvider,
 } from "./ragRequestPayload";
 import { MAX_ADMIN_RAG_FILE_BYTES } from "./sourceFiles";
@@ -18,20 +17,13 @@ describe("admin RAG request payload primitives", () => {
     expect(toAdminRagEmbeddingProvider(null)).toBe("hf");
   });
 
-  it("normalizes form checkbox values", () => {
-    expect(toAdminRagBoolean("on")).toBe(true);
-    expect(toAdminRagBoolean("true")).toBe(true);
-    expect(toAdminRagBoolean("false")).toBe(false);
-    expect(toAdminRagBoolean(undefined)).toBe(false);
-  });
-
-  it("parses an admin RAG ingest form for supported DOCX, image, and text files", () => {
-    const file = new File(["content"], "source.docx", {
+  it("parses an admin RAG ingest form across DOCX, blank-MIME extension fallback, and extensionless image uploads", () => {
+    const docxFile = new File(["content"], "source.docx", {
       type: "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
     });
     const formData = new FormData();
     formData.set("ingest_id", " ingest-123 ");
-    formData.set("file", file);
+    formData.set("file", docxFile);
     formData.set("source_title", " Source Title ");
     formData.set("enable_ocr", "on");
     formData.set("embedding_provider", "openrouter");
@@ -39,9 +31,35 @@ describe("admin RAG request payload primitives", () => {
     expect(parseAdminRagIngestForm(formData, "fallback-id")).toEqual({
       embeddingProvider: "openrouter",
       enableOcr: true,
-      file,
+      file: docxFile,
       requestId: "ingest-123",
       sourceTitle: "Source Title",
+      success: true,
+    });
+
+    const blankMimeMarkdown = new File(["# Notes"], "notes.md", { type: "" });
+    const blankMimeForm = new FormData();
+    blankMimeForm.set("file", blankMimeMarkdown);
+    expect(parseAdminRagIngestForm(blankMimeForm, "fallback-id")).toEqual({
+      embeddingProvider: "hf",
+      enableOcr: false,
+      file: blankMimeMarkdown,
+      requestId: "fallback-id",
+      sourceTitle: "notes.md",
+      success: true,
+    });
+
+    const extensionlessImage = new File(["png"], "scan", {
+      type: "image/png",
+    });
+    const imageForm = new FormData();
+    imageForm.set("file", extensionlessImage);
+    expect(parseAdminRagIngestForm(imageForm, "fallback-id")).toEqual({
+      embeddingProvider: "hf",
+      enableOcr: false,
+      file: extensionlessImage,
+      requestId: "fallback-id",
+      sourceTitle: "scan",
       success: true,
     });
   });
@@ -107,7 +125,7 @@ describe("admin RAG request payload primitives", () => {
     });
   });
 
-  it("parses JSON source ingestion request bodies", () => {
+  it("parses JSON source ingestion request bodies with safe fallbacks", () => {
     expect(
       parseAdminRagJsonSourcesRequest(
         {
@@ -120,9 +138,6 @@ describe("admin RAG request payload primitives", () => {
       embeddingProvider: "gemini",
       ingestId: "json-ingest",
     });
-  });
-
-  it("falls back for invalid JSON source request bodies", () => {
     expect(parseAdminRagJsonSourcesRequest(null, "fallback-id")).toEqual({
       embeddingProvider: "hf",
       ingestId: "fallback-id",

@@ -1,157 +1,107 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type NotificationsEventsModuleContext = {
-  createServiceRoleClientMock: ReturnType<typeof vi.fn>;
-  dispatchLoggedNotificationEmail: typeof import("./events").dispatchLoggedNotificationEmail;
-  enqueueNotificationEmailJobRpcMock: ReturnType<typeof vi.fn>;
-  getNotificationEmailEnvMock: ReturnType<typeof vi.fn>;
-  hasSupabaseServiceRoleEnvMock: ReturnType<typeof vi.fn>;
-  wakeNotificationEmailWorkerMock: ReturnType<typeof vi.fn>;
-  notificationDeliveriesInsertMock: ReturnType<typeof vi.fn>;
-  notificationEventsInsertMock: ReturnType<typeof vi.fn>;
-  notificationEventsUpdateEqMock: ReturnType<typeof vi.fn>;
-  queueLoggedNotificationEmail: typeof import("./events").queueLoggedNotificationEmail;
-  queueLoggedOwnerAlertEmail: typeof import("./events").queueLoggedOwnerAlertEmail;
-  sendNotificationEmailMock: ReturnType<typeof vi.fn>;
-};
+import {
+  dispatchLoggedNotificationEmail,
+  queueLoggedNotificationEmail,
+  queueLoggedOwnerAlertEmail,
+} from "./events";
 
-async function loadNotificationsEventsModule(options?: {
-  hasServiceRoleEnv?: boolean;
-  invokeWorkerResult?:
-    | { data: Record<string, unknown> | null; status: number; success: true }
-    | { error: string; status: number; success: false };
-  notificationEmailEnv?: {
-    notificationFromEmail: string;
-    ownerAlertEmail: string | null;
-    resendApiKey: string;
-  } | null;
-  sendNotificationResult?:
-    | { error: string; success: false }
-    | { id: string | null; success: true };
-}) {
-  vi.resetModules();
+const mocks = vi.hoisted(() => ({
+  createServiceRoleClient: vi.fn(),
+  enqueueNotificationEmailJobRpc: vi.fn(),
+  getNotificationEmailEnv: vi.fn(),
+  hasSupabaseServiceRoleEnv: vi.fn(),
+  notificationDeliveriesInsert: vi.fn(),
+  notificationEventsInsert: vi.fn(),
+  notificationEventsUpdateEq: vi.fn(),
+  sendNotificationEmail: vi.fn(),
+  wakeNotificationEmailWorker: vi.fn(),
+}));
 
-  const notificationEventsInsertMock = vi.fn().mockResolvedValue({
-    data: { id: "event_123" },
-    error: null,
-  });
-  const notificationDeliveriesInsertMock = vi.fn().mockResolvedValue({
-    error: null,
-  });
-  const enqueueNotificationEmailJobRpcMock = vi.fn().mockResolvedValue({
-    data: [
-      {
-        event_id: "event_123",
-        event_status: "queued",
-        job_already_existed: false,
-        job_id: "job_123",
-        job_status: "queued",
-      },
-    ],
-    error: null,
-  });
-  const notificationEventsUpdateEqMock = vi.fn().mockResolvedValue({
-    error: null,
-  });
-  const createServiceRoleClientMock = vi.fn().mockReturnValue({
-    from: vi.fn((table: string) => {
-      if (table === "notification_events") {
-        return {
-          insert: vi.fn(() => ({
-            select: vi.fn(() => ({
-              single: notificationEventsInsertMock,
-            })),
-          })),
-          update: vi.fn(() => ({
-            eq: notificationEventsUpdateEqMock,
-          })),
-        };
-      }
-
-      if (table === "notification_deliveries") {
-        return {
-          insert: notificationDeliveriesInsertMock,
-        };
-      }
-
-      throw new Error(`Unexpected notification table: ${table}`);
-    }),
-    rpc: vi.fn((functionName: string, args: Record<string, unknown>) => {
-      if (functionName === "enqueue_notification_email_job") {
-        return enqueueNotificationEmailJobRpcMock(args);
-      }
-
-      throw new Error(`Unexpected notification RPC: ${functionName}`);
-    }),
-  });
-  const hasSupabaseServiceRoleEnvMock = vi
-    .fn()
-    .mockReturnValue(options?.hasServiceRoleEnv ?? true);
-  const sendNotificationEmailMock = vi
-    .fn()
-    .mockResolvedValue(
-      options?.sendNotificationResult ?? { success: true, id: "email_123" },
-    );
-  const wakeNotificationEmailWorkerMock = vi.fn().mockResolvedValue(
-    options?.invokeWorkerResult ?? {
-      data: { jobId: "job_123", queued: true, success: true },
-      status: 202,
-      success: true,
-    },
-  );
-  const getNotificationEmailEnvMock = vi.fn().mockReturnValue(
-    options?.notificationEmailEnv ?? {
-      notificationFromEmail: "notifications@example.com",
-      ownerAlertEmail: "owner@example.com",
-      resendApiKey: "re_123",
-    },
-  );
-
-  vi.doMock("@/lib/notifications/config", () => ({
-    getNotificationEmailEnv: getNotificationEmailEnvMock,
-  }));
-  vi.doMock("@/lib/notifications/email", () => ({
-    sendNotificationEmail: sendNotificationEmailMock,
-  }));
-  vi.doMock("@/lib/supabase/serviceRole", () => ({
-    createServiceRoleClient: createServiceRoleClientMock,
-    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
-  }));
-  vi.doMock("@/lib/notifications/worker", () => ({
-    wakeNotificationEmailWorker: wakeNotificationEmailWorkerMock,
-  }));
-
-  const mod = await import("./events");
-
-  return {
-    ...mod,
-    createServiceRoleClientMock,
-    enqueueNotificationEmailJobRpcMock,
-    getNotificationEmailEnvMock,
-    hasSupabaseServiceRoleEnvMock,
-    wakeNotificationEmailWorkerMock,
-    notificationDeliveriesInsertMock,
-    notificationEventsInsertMock,
-    notificationEventsUpdateEqMock,
-    sendNotificationEmailMock,
-  } satisfies NotificationsEventsModuleContext;
-}
+vi.mock("@/lib/notifications/config", () => ({
+  getNotificationEmailEnv: mocks.getNotificationEmailEnv,
+}));
+vi.mock("@/lib/notifications/email", () => ({
+  sendNotificationEmail: mocks.sendNotificationEmail,
+}));
+vi.mock("@/lib/supabase/serviceRole", () => ({
+  createServiceRoleClient: mocks.createServiceRoleClient,
+  hasSupabaseServiceRoleEnv: mocks.hasSupabaseServiceRoleEnv,
+}));
+vi.mock("@/lib/notifications/worker", () => ({
+  wakeNotificationEmailWorker: mocks.wakeNotificationEmailWorker,
+}));
 
 describe("logged notification events", () => {
   beforeEach(() => {
     vi.clearAllMocks();
+
+    mocks.notificationEventsInsert.mockResolvedValue({
+      data: { id: "event_123" },
+      error: null,
+    });
+    mocks.notificationDeliveriesInsert.mockResolvedValue({ error: null });
+    mocks.notificationEventsUpdateEq.mockResolvedValue({ error: null });
+    mocks.enqueueNotificationEmailJobRpc.mockResolvedValue({
+      data: [
+        {
+          event_id: "event_123",
+          event_status: "queued",
+          job_already_existed: false,
+          job_id: "job_123",
+          job_status: "queued",
+        },
+      ],
+      error: null,
+    });
+    mocks.createServiceRoleClient.mockReturnValue({
+      from: vi.fn((table: string) => {
+        if (table === "notification_events") {
+          return {
+            insert: vi.fn(() => ({
+              select: vi.fn(() => ({
+                single: mocks.notificationEventsInsert,
+              })),
+            })),
+            update: vi.fn(() => ({
+              eq: mocks.notificationEventsUpdateEq,
+            })),
+          };
+        }
+
+        if (table === "notification_deliveries") {
+          return { insert: mocks.notificationDeliveriesInsert };
+        }
+
+        throw new Error(`Unexpected notification table: ${table}`);
+      }),
+      rpc: vi.fn((functionName: string, args: Record<string, unknown>) => {
+        if (functionName === "enqueue_notification_email_job") {
+          return mocks.enqueueNotificationEmailJobRpc(args);
+        }
+
+        throw new Error(`Unexpected notification RPC: ${functionName}`);
+      }),
+    });
+    mocks.hasSupabaseServiceRoleEnv.mockReturnValue(true);
+    mocks.sendNotificationEmail.mockResolvedValue({
+      id: "email_123",
+      success: true,
+    });
+    mocks.wakeNotificationEmailWorker.mockResolvedValue({
+      data: { jobId: "job_123", queued: true, success: true },
+      status: 202,
+      success: true,
+    });
+    mocks.getNotificationEmailEnv.mockReturnValue({
+      notificationFromEmail: "notifications@example.com",
+      ownerAlertEmail: "owner@example.com",
+      resendApiKey: "re_123",
+    });
   });
 
   it("sends email even when the service-role client is unavailable", async () => {
-    const {
-      createServiceRoleClientMock,
-      dispatchLoggedNotificationEmail,
-      notificationDeliveriesInsertMock,
-      notificationEventsInsertMock,
-      sendNotificationEmailMock,
-    } = await loadNotificationsEventsModule({
-      hasServiceRoleEnv: false,
-    });
+    mocks.hasSupabaseServiceRoleEnv.mockReturnValue(false);
 
     await expect(
       dispatchLoggedNotificationEmail({
@@ -162,57 +112,41 @@ describe("logged notification events", () => {
         text: "A new submission arrived.",
         to: "owner@example.com",
       }),
-    ).resolves.toEqual({
-      success: true,
-      id: "email_123",
-    });
+    ).resolves.toEqual({ id: "email_123", success: true });
 
-    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
-    expect(notificationEventsInsertMock).not.toHaveBeenCalled();
-    expect(notificationDeliveriesInsertMock).not.toHaveBeenCalled();
-    expect(sendNotificationEmailMock).toHaveBeenCalledOnce();
+    expect(mocks.createServiceRoleClient).not.toHaveBeenCalled();
+    expect(mocks.notificationEventsInsert).not.toHaveBeenCalled();
+    expect(mocks.notificationDeliveriesInsert).not.toHaveBeenCalled();
+    expect(mocks.sendNotificationEmail).toHaveBeenCalledOnce();
   });
 
   it("stores the event and successful delivery when the email sends", async () => {
-    const {
-      dispatchLoggedNotificationEmail,
-      notificationDeliveriesInsertMock,
-      notificationEventsInsertMock,
-      notificationEventsUpdateEqMock,
-      sendNotificationEmailMock,
-    } = await loadNotificationsEventsModule();
-
     await expect(
       dispatchLoggedNotificationEmail({
         aggregateId: "contact_123",
         aggregateType: "contact_message",
         eventType: "contact_message_received",
-        payload: {
-          inquiry_type: "publication_inquiry",
-        },
+        payload: { inquiry_type: "publication_inquiry" },
         subject: "New contact",
         text: "A new contact message arrived.",
         to: "owner@example.com",
       }),
-    ).resolves.toEqual({
-      success: true,
-      id: "email_123",
-    });
+    ).resolves.toEqual({ id: "email_123", success: true });
 
-    expect(notificationEventsInsertMock).toHaveBeenCalledOnce();
-    expect(sendNotificationEmailMock).toHaveBeenCalledWith(
+    expect(mocks.notificationEventsInsert).toHaveBeenCalledOnce();
+    expect(mocks.sendNotificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         html: expect.stringContaining("Coptic Compass"),
         subject: "New contact",
         to: "owner@example.com",
       }),
     );
-    expect(sendNotificationEmailMock).toHaveBeenCalledWith(
+    expect(mocks.sendNotificationEmail).toHaveBeenCalledWith(
       expect.objectContaining({
         html: expect.stringContaining("A new contact message arrived."),
       }),
     );
-    expect(notificationDeliveriesInsertMock).toHaveBeenCalledWith(
+    expect(mocks.notificationDeliveriesInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         event_id: "event_123",
         provider_message_id: "email_123",
@@ -220,22 +154,16 @@ describe("logged notification events", () => {
         status: "sent",
       }),
     );
-    expect(notificationEventsUpdateEqMock).toHaveBeenCalledWith(
+    expect(mocks.notificationEventsUpdateEq).toHaveBeenCalledWith(
       "id",
       "event_123",
     );
   });
 
   it("stores a failed delivery when the email send fails", async () => {
-    const {
-      dispatchLoggedNotificationEmail,
-      notificationDeliveriesInsertMock,
-      sendNotificationEmailMock,
-    } = await loadNotificationsEventsModule({
-      sendNotificationResult: {
-        success: false,
-        error: "Provider unavailable",
-      },
+    mocks.sendNotificationEmail.mockResolvedValue({
+      error: "Provider unavailable",
+      success: false,
     });
 
     await expect(
@@ -247,13 +175,10 @@ describe("logged notification events", () => {
         text: "Your feedback is ready.",
         to: "student@example.com",
       }),
-    ).resolves.toEqual({
-      success: false,
-      error: "Provider unavailable",
-    });
+    ).resolves.toEqual({ error: "Provider unavailable", success: false });
 
-    expect(sendNotificationEmailMock).toHaveBeenCalledOnce();
-    expect(notificationDeliveriesInsertMock).toHaveBeenCalledWith(
+    expect(mocks.sendNotificationEmail).toHaveBeenCalledOnce();
+    expect(mocks.notificationDeliveriesInsert).toHaveBeenCalledWith(
       expect.objectContaining({
         error: "Provider unavailable",
         recipient: "st***@example.com",
@@ -263,13 +188,6 @@ describe("logged notification events", () => {
   });
 
   it("atomically enqueues the notification job and starts the worker", async () => {
-    const {
-      enqueueNotificationEmailJobRpcMock,
-      notificationEventsInsertMock,
-      queueLoggedNotificationEmail,
-      wakeNotificationEmailWorkerMock,
-    } = await loadNotificationsEventsModule();
-
     await expect(
       queueLoggedNotificationEmail({
         aggregateId: "contact_123",
@@ -285,31 +203,23 @@ describe("logged notification events", () => {
       success: true,
     });
 
-    expect(notificationEventsInsertMock).not.toHaveBeenCalled();
-    expect(enqueueNotificationEmailJobRpcMock).toHaveBeenCalledOnce();
-    expect(enqueueNotificationEmailJobRpcMock).toHaveBeenCalledWith(
+    expect(mocks.notificationEventsInsert).not.toHaveBeenCalled();
+    expect(mocks.enqueueNotificationEmailJobRpc).toHaveBeenCalledOnce();
+    expect(mocks.enqueueNotificationEmailJobRpc).toHaveBeenCalledWith(
       expect.objectContaining({
         p_event_type: "contact_message_received",
         p_payload: expect.objectContaining({
-          notification_classification: {
-            required_transactional: true,
-          },
+          notification_classification: { required_transactional: true },
         }),
         p_to_recipients: ["owner@example.com"],
       }),
     );
-    expect(wakeNotificationEmailWorkerMock).toHaveBeenCalledWith({
+    expect(mocks.wakeNotificationEmailWorker).toHaveBeenCalledWith({
       jobId: "job_123",
     });
   });
 
-  it("queues owner alerts with the configured owner recipient", async () => {
-    const {
-      enqueueNotificationEmailJobRpcMock,
-      getNotificationEmailEnvMock,
-      queueLoggedOwnerAlertEmail,
-    } = await loadNotificationsEventsModule();
-
+  it("queues owner alerts with the configured owner recipient and fails closed when missing", async () => {
     await expect(
       queueLoggedOwnerAlertEmail({
         aggregateId: "submission_123",
@@ -324,7 +234,31 @@ describe("logged notification events", () => {
       success: true,
     });
 
-    expect(getNotificationEmailEnvMock).toHaveBeenCalledOnce();
-    expect(enqueueNotificationEmailJobRpcMock).toHaveBeenCalledOnce();
+    expect(mocks.enqueueNotificationEmailJobRpc).toHaveBeenCalledOnce();
+    expect(mocks.enqueueNotificationEmailJobRpc).toHaveBeenCalledWith(
+      expect.objectContaining({
+        p_to_recipients: ["owner@example.com"],
+      }),
+    );
+
+    mocks.getNotificationEmailEnv.mockReturnValue({
+      notificationFromEmail: "notifications@example.com",
+      ownerAlertEmail: null,
+      resendApiKey: "re_123",
+    });
+
+    await expect(
+      queueLoggedOwnerAlertEmail({
+        aggregateId: "submission_456",
+        aggregateType: "submission",
+        eventType: "exercise_submission_received",
+        subject: "New submission",
+        text: "A new submission arrived.",
+      }),
+    ).resolves.toEqual({
+      error: "Owner alert email service is not configured.",
+      success: false,
+    });
+    expect(mocks.enqueueNotificationEmailJobRpc).toHaveBeenCalledOnce();
   });
 });

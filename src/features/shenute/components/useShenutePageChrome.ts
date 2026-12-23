@@ -25,11 +25,11 @@ type MobileUtilitySheetSetter = Dispatch<
   SetStateAction<ShenutePageMobileUtilitySheet>
 >;
 
-export function isShenutePageEscapeKey(event: Pick<KeyboardEvent, "key">) {
+function isShenutePageEscapeKey(event: Pick<KeyboardEvent, "key">) {
   return event.key === "Escape";
 }
 
-export function shouldCloseShenutePageAttachmentMenu(
+function shouldCloseShenutePageAttachmentMenu(
   details: Pick<HTMLDetailsElement, "contains"> | null,
   target: EventTarget | null,
 ) {
@@ -40,7 +40,7 @@ export function shouldCloseShenutePageAttachmentMenu(
   return !details.contains(target as Node);
 }
 
-export function closeShenutePageAttachmentMenu({
+function closeShenutePageAttachmentMenu({
   details,
   setIsOpen,
 }: {
@@ -54,21 +54,21 @@ export function closeShenutePageAttachmentMenu({
   setIsOpen(false);
 }
 
-export function focusShenuteCopyFallbackTextarea(
+function focusShenuteCopyFallbackTextarea(
   textarea: Pick<HTMLTextAreaElement, "focus" | "select"> | null,
 ) {
   textarea?.focus();
   textarea?.select();
 }
 
-export function getNextShenutePageMobileUtilitySheet(
+function getNextShenutePageMobileUtilitySheet(
   current: ShenutePageMobileUtilitySheet,
   sheet: ShenutePageMobileUtilitySheetName,
 ) {
   return current === sheet ? null : sheet;
 }
 
-export function openShenutePageUtilityDetails({
+function openShenutePageUtilityDetails({
   closeOpenUtilityDetails,
   details,
   setIsAnswerStylePanelOpen,
@@ -92,7 +92,7 @@ export function openShenutePageUtilityDetails({
   return true;
 }
 
-export function openShenutePageResponseDetails({
+function openShenutePageResponseDetails({
   closeOpenResponseDetails,
   closeOpenUtilityDetails,
   details,
@@ -119,7 +119,7 @@ export function openShenutePageResponseDetails({
   return true;
 }
 
-export function toggleShenutePageMobileUtilitySheet({
+function toggleShenutePageMobileUtilitySheet({
   closeOpenUtilityDetails,
   setIsAnswerStylePanelOpen,
   setIsUtilityChromeCollapsed,
@@ -140,7 +140,7 @@ export function toggleShenutePageMobileUtilitySheet({
   );
 }
 
-export function toggleShenutePageAnswerStylePanel({
+function toggleShenutePageAnswerStylePanel({
   closeOpenUtilityDetails,
   setIsAnswerStylePanelOpen,
   setIsUtilityChromeCollapsed,
@@ -157,7 +157,7 @@ export function toggleShenutePageAnswerStylePanel({
   setIsAnswerStylePanelOpen((current) => !current);
 }
 
-export function openShenutePageAttachmentMenuChrome({
+function openShenutePageAttachmentMenuChrome({
   closeOpenResponseDetails,
   closeOpenUtilityDetails,
   setIsAnswerStylePanelOpen,
@@ -177,7 +177,7 @@ export function openShenutePageAttachmentMenuChrome({
   closeOpenResponseDetails();
 }
 
-export function prepareShenutePageNewConversationChrome({
+function prepareShenutePageNewConversationChrome({
   closeOpenUtilityDetails,
   setIsAnswerStylePanelOpen,
   setMobileUtilitySheet,
@@ -191,7 +191,7 @@ export function prepareShenutePageNewConversationChrome({
   setIsAnswerStylePanelOpen(false);
 }
 
-export function selectShenutePageAnswerStyleProvider({
+function selectShenutePageAnswerStyleProvider({
   provider,
   setInferenceProvider,
   setIsAnswerStylePanelOpen,
@@ -207,7 +207,7 @@ export function selectShenutePageAnswerStyleProvider({
   setIsAnswerStylePanelOpen(false);
 }
 
-export function stopShenutePageResponse({
+function stopShenutePageResponse({
   closeOpenResponseDetails,
   closeOpenUtilityDetails,
   messageInput,

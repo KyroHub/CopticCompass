@@ -51,7 +51,7 @@ export function createEmptyGrammarLessonLearnerRecords(): GrammarLessonLearnerRe
  * Maps Supabase persistence errors onto learner-state availability and a
  * caller-facing fallback message.
  */
-export function resolveGrammarLessonPersistenceError(
+function resolveGrammarLessonPersistenceError(
   error: SupabaseLikeError,
   fallbackMessage: string,
 ) {

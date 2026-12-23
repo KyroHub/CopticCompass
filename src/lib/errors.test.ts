@@ -2,40 +2,19 @@ import { describe, expect, it } from "vitest";
 
 import {
   getPublicErrorMessage,
-  getPublicErrorPayload,
-  isAppErrorCode,
   jsonErrorResponse,
   toPublicError,
 } from "./errors";
 import { getPublicOcrErrorMessage } from "./ocrErrors";
 
 describe("public error helpers", () => {
-  it("returns context-specific copy when available", () => {
+  it("returns context-specific copy when available and falls back to localized defaults", () => {
     expect(getPublicErrorMessage("unexpected", "en", "pdf")).toBe(
       "We could not create the PDF right now. Please try again.",
     );
-  });
-
-  it("falls back to default localized copy", () => {
     expect(getPublicErrorMessage("permission_denied", "nl", "profile")).toBe(
       "U hebt geen toestemming om dat te doen.",
     );
-  });
-
-  it("builds public payloads without technical details", () => {
-    expect(
-      getPublicErrorPayload({
-        code: "external_service_unavailable",
-        context: "shenute",
-        requestId: "shenute_123",
-      }),
-    ).toEqual({
-      success: false,
-      code: "external_service_unavailable",
-      error:
-        "Shenute is having trouble answering right now. Please try again in a moment.",
-      requestId: "shenute_123",
-    });
   });
 
   it("maps thrown errors to public copy without leaking raw messages", () => {
@@ -95,11 +74,6 @@ describe("public error helpers", () => {
     });
     expect(payload.requestId).toMatch(/^feedback_/);
     expect(JSON.stringify(payload)).not.toContain("chat_feedback_events");
-  });
-
-  it("recognizes only supported app error codes", () => {
-    expect(isAppErrorCode("rate_limited")).toBe(true);
-    expect(isAppErrorCode("database exploded")).toBe(false);
   });
 
   it("localizes OCR errors without exposing configuration details", () => {

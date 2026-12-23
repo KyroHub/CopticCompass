@@ -1,35 +1,5 @@
 import { vi } from "vitest";
 
-type AdminModuleContext = {
-  contactUpdateEqMock: ReturnType<typeof vi.fn>;
-  contentReleaseDeleteEqMock: ReturnType<typeof vi.fn>;
-  contentReleaseItemInsertMock: ReturnType<typeof vi.fn>;
-  contentReleaseQueueRpcMock: ReturnType<typeof vi.fn>;
-  contentReleaseUpdateEqMock: ReturnType<typeof vi.fn>;
-  contentReleaseUpdateInMock: ReturnType<typeof vi.fn>;
-  contentReleaseUpdateMock: ReturnType<typeof vi.fn>;
-  createContentReleaseDraft: typeof import("./admin").createContentReleaseDraft;
-  deleteContentReleaseDraft: typeof import("./admin").deleteContentReleaseDraft;
-  deleteSubmission: typeof import("./admin").deleteSubmission;
-  dispatchLoggedNotificationEmailMock: ReturnType<typeof vi.fn>;
-  getAdminServerContextMock: ReturnType<typeof vi.fn>;
-  invokeSupabaseEdgeFunctionMock: ReturnType<typeof vi.fn>;
-  queueLoggedNotificationEmailMock: ReturnType<typeof vi.fn>;
-  revalidatePathMock: ReturnType<typeof vi.fn>;
-  reportUpdateEqMock: ReturnType<typeof vi.fn>;
-  sendContentRelease: typeof import("./admin").sendContentRelease;
-  sendContentReleasePreview: typeof import("./admin").sendContentReleasePreview;
-  submissionUpdateEqMock: ReturnType<typeof vi.fn>;
-  submissionUpdateIsMock: ReturnType<typeof vi.fn>;
-  submissionUpdateMock: ReturnType<typeof vi.fn>;
-  submitFeedback: typeof import("./admin").submitFeedback;
-  syncAudienceContactsWithResend: typeof import("./admin").syncAudienceContactsWithResend;
-  syncStoredAudienceContactToResendMock: ReturnType<typeof vi.fn>;
-  updateContactMessageStatus: typeof import("./admin").updateContactMessageStatus;
-  updateContentReleaseStatus: typeof import("./admin").updateContentReleaseStatus;
-  updateEntryReportStatus: typeof import("./admin").updateEntryReportStatus;
-};
-
 type AdminHarnessOptions = {
   acceptedReleaseTargets?: Array<{
     language: "en" | "nl";
@@ -47,24 +17,13 @@ type AdminHarnessOptions = {
     | { error: string; success: false }
     | { eventId: string; jobId: string; success: true };
   hasEnv?: boolean;
-  hasResendBroadcastEnv?: boolean;
   hasResendAudienceEnv?: boolean;
+  hasResendBroadcastEnv?: boolean;
   invokeWorkerResult?:
     | { data?: Record<string, unknown> | null; status: number; success: true }
     | { error: string; status: number; success: false };
   isAdmin?: boolean;
-  profile?: { email: string | null; full_name: string | null } | null;
   release?: ContentReleaseFixture | null;
-  submission?: SubmissionFixture | null;
-  user?: { id: string } | null;
-};
-
-type SubmissionFixture = {
-  exercise_id: string | null;
-  lesson_slug: string;
-  rating: number | null;
-  submitted_language: "en" | "nl" | null;
-  user_id: string;
 };
 
 type ContentReleaseFixture = {
@@ -248,16 +207,6 @@ export function createContentReleasePreviewFormData(
   return formData;
 }
 
-function createDefaultSubmission(): SubmissionFixture {
-  return {
-    exercise_id: "grammar.exercise.lesson01.001",
-    lesson_slug: "lesson-1",
-    rating: 5,
-    submitted_language: "en",
-    user_id: "student_123",
-  };
-}
-
 export function createDefaultRelease(
   overrides?: Partial<ContentReleaseFixture>,
 ): ContentReleaseFixture {
@@ -285,6 +234,27 @@ export function createDefaultRelease(
   };
 }
 
+export function createDefaultAudienceContact(
+  overrides?: Partial<AudienceContactFixture>,
+): AudienceContactFixture {
+  return {
+    books_opt_in: false,
+    consented_at: "2026-03-28T09:00:00.000Z",
+    created_at: "2026-03-28T09:00:00.000Z",
+    email: "reader@example.com",
+    full_name: "Reader One",
+    general_updates_opt_in: true,
+    id: "audience_123",
+    lessons_opt_in: true,
+    locale: "en",
+    profile_id: null,
+    source: "dashboard",
+    unsubscribed_at: null,
+    updated_at: "2026-03-28T09:00:00.000Z",
+    ...overrides,
+  };
+}
+
 function createDefaultReleaseItems(): ContentReleaseItemFixture[] {
   return [
     {
@@ -299,39 +269,12 @@ function createDefaultReleaseItems(): ContentReleaseItemFixture[] {
   ];
 }
 
-function createDefaultAudienceContacts(): AudienceContactFixture[] {
-  return [
-    {
-      books_opt_in: false,
-      consented_at: "2026-03-28T09:00:00.000Z",
-      created_at: "2026-03-28T09:00:00.000Z",
-      email: "reader@example.com",
-      full_name: "Reader One",
-      general_updates_opt_in: true,
-      id: "audience_123",
-      lessons_opt_in: true,
-      locale: "en",
-      profile_id: null,
-      source: "dashboard",
-      unsubscribed_at: null,
-      updated_at: "2026-03-28T09:00:00.000Z",
-    },
-  ];
-}
-
 function createSupabaseMocks(options: AdminHarnessOptions = {}) {
-  const submissionUpdateResult = {
+  const submissionUpdateIsMock = vi.fn().mockResolvedValue({
     error: null,
-  };
-  const submissionUpdateIsMock = vi
-    .fn()
-    .mockResolvedValue(submissionUpdateResult);
+  });
   const submissionUpdateEqMock = vi.fn(() => ({
     is: submissionUpdateIsMock,
-    then: (
-      resolve: (value: typeof submissionUpdateResult) => unknown,
-      reject?: (reason: unknown) => unknown,
-    ) => Promise.resolve(submissionUpdateResult).then(resolve, reject),
   }));
   const reportUpdateEqMock = vi.fn().mockResolvedValue({
     error: null,
@@ -393,7 +336,13 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     error: null,
   });
   const submissionMaybeSingleMock = vi.fn().mockResolvedValue({
-    data: options.submission ?? createDefaultSubmission(),
+    data: {
+      exercise_id: "grammar.exercise.lesson01.001",
+      lesson_slug: "lesson-1",
+      rating: 5,
+      submitted_language: "en",
+      user_id: "student_123",
+    },
     error: null,
   });
   const submissionSelectEqChain = {
@@ -404,7 +353,7 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     eq: vi.fn(() => submissionSelectEqChain),
   }));
   const profileMaybeSingleMock = vi.fn().mockResolvedValue({
-    data: options.profile ?? {
+    data: {
       email: "student@example.com",
       full_name: "Test Student",
     },
@@ -416,15 +365,17 @@ function createSupabaseMocks(options: AdminHarnessOptions = {}) {
     })),
   }));
   const contentReleaseMaybeSingleMock = vi.fn().mockResolvedValue({
-    data: options.release ?? createDefaultRelease(),
+    data:
+      options.release === undefined ? createDefaultRelease() : options.release,
     error: null,
   });
   const contentReleaseItemsSelectEqOrderMock = vi.fn().mockResolvedValue({
     data: createDefaultReleaseItems(),
     error: null,
   });
-  const audienceContacts =
-    options.audienceContacts ?? createDefaultAudienceContacts();
+  const audienceContacts = options.audienceContacts ?? [
+    createDefaultAudienceContact(),
+  ];
   const audienceContactsOrderMock = vi.fn().mockResolvedValue({
     data: audienceContacts,
     error: null,
@@ -609,11 +560,11 @@ function mockAdminDependencies(
       syncState: null,
     }));
   const getAdminServerContextMock = vi.fn().mockResolvedValue(
-    options.isAdmin === false || options.user === null
+    options.isAdmin === false
       ? null
       : {
           supabase: mocks.supabase,
-          user: options.user ?? { id: "admin_123" },
+          user: { id: "admin_123" },
         },
   );
 
@@ -667,9 +618,7 @@ function mockAdminDependencies(
   };
 }
 
-export async function loadAdminModule(
-  options: AdminHarnessOptions = {},
-): Promise<AdminModuleContext> {
+export async function loadAdminModule(options: AdminHarnessOptions = {}) {
   vi.resetModules();
 
   const supabaseMocks = createSupabaseMocks(options);
@@ -686,10 +635,9 @@ export async function loadAdminModule(
     contentReleaseUpdateEqMock: supabaseMocks.contentReleaseUpdateEqMock,
     contentReleaseUpdateInMock: supabaseMocks.contentReleaseUpdateInMock,
     contentReleaseUpdateMock: supabaseMocks.contentReleaseUpdateMock,
-    deleteContentReleaseDraft: mod.deleteContentReleaseDraft,
     reportUpdateEqMock: supabaseMocks.reportUpdateEqMock,
     submissionUpdateEqMock: supabaseMocks.submissionUpdateEqMock,
     submissionUpdateIsMock: supabaseMocks.submissionUpdateIsMock,
     submissionUpdateMock: supabaseMocks.submissionUpdateMock,
-  } satisfies AdminModuleContext;
+  };
 }

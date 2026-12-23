@@ -64,37 +64,28 @@ describe("admin RAG dashboard client API", () => {
     });
   });
 
-  it("summarizes malformed status responses for the controller", async () => {
-    const fetcher = vi.fn(
-      async () => new Response("<h1>Status failed</h1>", { status: 500 }),
-    );
-
-    await expect(
-      requestAdminRagStatus({
-        fetcher: fetcher as unknown as typeof fetch,
-        messages: apiMessages,
+  it("collects single-flight live log targets for active file or bulk_json runs", () => {
+    expect(
+      getAdminRagLiveLogTargets({
+        activeBulkIngestId: null,
+        activeIngestId: "file-1",
+        bulkJsonPending: false,
+        isPending: true,
       }),
-    ).resolves.toEqual({
-      error: "Status failed",
-      status: null,
-    });
-  });
+    ).toEqual([{ ingestId: "file-1", prefix: false }]);
 
-  it("collects live log targets for active file and bulk requests", () => {
     expect(
       getAdminRagLiveLogTargets({
         activeBulkIngestId: "bulk-1",
-        activeIngestId: "file-1",
+        activeIngestId: null,
         bulkJsonPending: true,
-        isPending: true,
+        isPending: false,
       }),
-    ).toEqual([
-      { ingestId: "file-1", prefix: false },
-      { ingestId: "bulk-1", prefix: true },
-    ]);
+    ).toEqual([{ ingestId: "bulk-1", prefix: true }]);
   });
 
-  it("loads live logs and ignores failed log targets", async () => {
+  it("polls live logs with an AbortSignal and ignores failed log targets", async () => {
+    const controller = new AbortController();
     const log = {
       message: "Chunked source text",
       timestamp: "2026-01-02T03:04:05.000Z",
@@ -108,6 +99,7 @@ describe("admin RAG dashboard client API", () => {
     await expect(
       requestAdminRagLiveLogs({
         fetcher: fetcher as unknown as typeof fetch,
+        signal: controller.signal,
         targets: [
           { ingestId: "file-1", prefix: false },
           { ingestId: "bulk-1", prefix: true },
@@ -116,28 +108,6 @@ describe("admin RAG dashboard client API", () => {
     ).resolves.toEqual([log]);
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
-      "/api/admin/rag/logs?ingestId=file-1&prefix=0",
-      {
-        cache: "no-store",
-        method: "GET",
-      },
-    );
-  });
-
-  it("forwards an AbortSignal when polling live RAG logs", async () => {
-    const controller = new AbortController();
-    const fetcher = vi.fn(async () =>
-      createJsonResponse({ logs: [], success: true }),
-    );
-
-    await expect(
-      requestAdminRagLiveLogs({
-        fetcher: fetcher as unknown as typeof fetch,
-        signal: controller.signal,
-        targets: [{ ingestId: "file-1", prefix: false }],
-      }),
-    ).resolves.toEqual([]);
-    expect(fetcher).toHaveBeenCalledWith(
       "/api/admin/rag/logs?ingestId=file-1&prefix=0",
       {
         cache: "no-store",
@@ -183,34 +153,6 @@ describe("admin RAG dashboard client API", () => {
     });
   });
 
-  it("builds a bulk JSON error state when the route returns non-json text", async () => {
-    const fetcher = vi.fn(
-      async () => new Response("<p>Bulk ingest failed</p>", { status: 500 }),
-    );
-
-    await expect(
-      requestAdminRagBulkJsonIngestion({
-        embeddingProvider: "openrouter",
-        fetcher: fetcher as unknown as typeof fetch,
-        ingestId: "bulk-2",
-        messages: apiMessages,
-      }),
-    ).resolves.toEqual({
-      shouldRefreshStatus: false,
-      state: {
-        chunksInserted: 0,
-        embeddingProvider: "openrouter",
-        error: "Bulk ingest failed",
-        filesDiscovered: 0,
-        filesFailed: 0,
-        filesSucceeded: 0,
-        ingestId: "bulk-2",
-        message: apiMessages.jsonError,
-        success: false,
-      },
-    });
-  });
-
   it("creates multipart file ingestion requests without mutating the source form data", () => {
     const source = new FormData();
     source.set("embedding_provider", "openrouter");
@@ -253,14 +195,48 @@ describe("admin RAG dashboard client API", () => {
     });
   });
 
-  it("summarizes malformed file ingestion responses with the active ingest id", async () => {
-    const fetcher = vi.fn(
-      async () => new Response("<p>Upload failed</p>", { status: 500 }),
-    );
+  it("normalizes non-JSON and error failure contracts across status, bulk JSON, and file ingestion", async () => {
+    await expect(
+      requestAdminRagStatus({
+        fetcher: vi.fn(
+          async () => new Response("<h1>Status failed</h1>", { status: 500 }),
+        ) as unknown as typeof fetch,
+        messages: apiMessages,
+      }),
+    ).resolves.toEqual({
+      error: "Status failed",
+      status: null,
+    });
+
+    await expect(
+      requestAdminRagBulkJsonIngestion({
+        embeddingProvider: "openrouter",
+        fetcher: vi.fn(
+          async () => new Response("Gateway timeout", { status: 504 }),
+        ) as unknown as typeof fetch,
+        ingestId: "bulk-2",
+        messages: apiMessages,
+      }),
+    ).resolves.toEqual({
+      shouldRefreshStatus: false,
+      state: {
+        chunksInserted: 0,
+        embeddingProvider: "openrouter",
+        error: "Gateway timeout",
+        filesDiscovered: 0,
+        filesFailed: 0,
+        filesSucceeded: 0,
+        ingestId: "bulk-2",
+        message: apiMessages.jsonError,
+        success: false,
+      },
+    });
 
     await expect(
       requestAdminRagFileIngestion({
-        fetcher: fetcher as unknown as typeof fetch,
+        fetcher: vi.fn(
+          async () => new Response("Upload failed", { status: 500 }),
+        ) as unknown as typeof fetch,
         formData: new FormData(),
         ingestId: "file-2",
         messages: apiMessages,

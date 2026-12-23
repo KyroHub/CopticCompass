@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 
 import {
-  canStartAdminRagRun,
   createInitialAdminRagRunState,
   reduceAdminRagRunState,
 } from "./adminRagRunMachine";
@@ -9,7 +8,6 @@ import {
 describe("adminRagRunMachine", () => {
   it("enforces single-flight mutual exclusion between file and bulk_json runs", () => {
     const initial = createInitialAdminRagRunState();
-    expect(canStartAdminRagRun(initial)).toBe(true);
 
     const fileRun = reduceAdminRagRunState(initial, {
       ingestId: "file-1",
@@ -22,7 +20,6 @@ describe("adminRagRunMachine", () => {
       liveLogs: [],
       phase: "running",
     });
-    expect(canStartAdminRagRun(fileRun)).toBe(false);
 
     const blockedBulkRun = reduceAdminRagRunState(fileRun, {
       ingestId: "bulk-1",

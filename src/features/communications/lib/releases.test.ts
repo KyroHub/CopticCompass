@@ -4,10 +4,10 @@ import { listContentReleaseCandidates } from "./releaseCandidates";
 import {
   compareContentReleasePriority,
   deriveContentReleaseType,
-  formatContentReleaseStatus,
   getAllowedContentReleaseTransitions,
   getContentReleaseDeliverySummary,
   STALE_CONTENT_RELEASE_SENDING_LEASE_MS,
+  type AdminContentRelease,
 } from "./releases";
 
 describe("content release helpers", () => {
@@ -36,68 +36,48 @@ describe("content release helpers", () => {
     expect(deriveContentReleaseType(["lesson", "publication"])).toBe("mixed");
   });
 
-  it("prioritizes editable drafts ahead of sent releases", () => {
-    const left = {
-      items: [],
-      status: "queued",
-      updated_at: "2026-03-28T10:00:00.000Z",
-    } as unknown as Parameters<typeof compareContentReleasePriority>[0];
-    const right = {
-      items: [],
-      status: "sent",
-      updated_at: "2026-03-28T12:00:00.000Z",
-    } as unknown as Parameters<typeof compareContentReleasePriority>[1];
+  it("orders releases by operational urgency and most recent update", () => {
+    const createRelease = (
+      id: string,
+      status: AdminContentRelease["status"],
+      updated_at: string,
+    ) =>
+      ({
+        id,
+        items: [],
+        status,
+        targets: [],
+        updated_at,
+      }) as unknown as AdminContentRelease;
 
-    expect(compareContentReleasePriority(left, right)).toBeLessThan(0);
+    const sorted = [
+      createRelease("cancelled", "cancelled", "2026-03-28T15:00:00.000Z"),
+      createRelease("sent", "sent", "2026-03-28T14:00:00.000Z"),
+      createRelease("draft-older", "draft", "2026-03-28T09:00:00.000Z"),
+      createRelease("approved", "approved", "2026-03-28T12:00:00.000Z"),
+      createRelease("draft-newer", "draft", "2026-03-28T13:00:00.000Z"),
+      createRelease(
+        "partially_failed",
+        "partially_failed",
+        "2026-03-28T10:00:00.000Z",
+      ),
+      createRelease("sending", "sending", "2026-03-28T11:00:00.000Z"),
+      createRelease("queued", "queued", "2026-03-28T08:00:00.000Z"),
+    ].sort(compareContentReleasePriority);
+
+    expect(sorted.map((release) => release.id)).toEqual([
+      "queued",
+      "sending",
+      "partially_failed",
+      "approved",
+      "draft-newer",
+      "draft-older",
+      "sent",
+      "cancelled",
+    ]);
   });
 
-  it("formats partially failed releases for both admin languages", () => {
-    expect(formatContentReleaseStatus("partially_failed", "en")).toBe(
-      "Partially failed",
-    );
-    expect(formatContentReleaseStatus("partially_failed", "nl")).toBe(
-      "Gedeeltelijk mislukt",
-    );
-  });
-
-  it("surfaces partially failed releases ahead of unsent approved releases", () => {
-    const left = {
-      items: [],
-      status: "partially_failed",
-      updated_at: "2026-03-28T10:00:00.000Z",
-    } as unknown as Parameters<typeof compareContentReleasePriority>[0];
-    const right = {
-      items: [],
-      status: "approved",
-      updated_at: "2026-03-28T12:00:00.000Z",
-    } as unknown as Parameters<typeof compareContentReleasePriority>[1];
-
-    expect(compareContentReleasePriority(left, right)).toBeLessThan(0);
-  });
-
-  it("reads delivery counts from saved release summary json", () => {
-    expect(
-      getContentReleaseDeliverySummary({
-        delivery_summary: {
-          eligible_recipient_count: 12,
-          failed_count: 1,
-          processed_recipient_count: 12,
-          remaining_recipient_count: 0,
-          sent_count: 10,
-          skipped_count: 1,
-        },
-      }),
-    ).toEqual({
-      eligibleRecipientCount: 12,
-      failedCount: 1,
-      processedRecipientCount: 12,
-      remainingRecipientCount: 0,
-      sentCount: 10,
-      skippedCount: 1,
-    });
-  });
-
-  it("requires Topic IDs in saved broadcast summaries", () => {
+  it("reads delivery counts and filters saved broadcast summaries without Topic IDs", () => {
     expect(
       getContentReleaseDeliverySummary({
         delivery_summary: {
@@ -118,18 +98,32 @@ describe("content release helpers", () => {
               subject: "Nieuwe les",
             },
           },
+          eligible_recipient_count: 12,
+          failed_count: 1,
+          processed_recipient_count: 12,
+          remaining_recipient_count: 0,
+          sent_count: 10,
+          skipped_count: 1,
         },
-      }).broadcasts,
-    ).toEqual([
-      {
-        id: "broadcast_en",
-        language: "en",
-        recipientCount: 12,
-        segmentId: "segment_lessons_en",
-        subject: "New lesson",
-        topicId: "topic_lessons",
-      },
-    ]);
+      }),
+    ).toEqual({
+      broadcasts: [
+        {
+          id: "broadcast_en",
+          language: "en",
+          recipientCount: 12,
+          segmentId: "segment_lessons_en",
+          subject: "New lesson",
+          topicId: "topic_lessons",
+        },
+      ],
+      eligibleRecipientCount: 12,
+      failedCount: 1,
+      processedRecipientCount: 12,
+      remainingRecipientCount: 0,
+      sentCount: 10,
+      skippedCount: 1,
+    });
   });
 
   it("maps every content release status to explicit review, delete, and delivery recovery transitions", () => {

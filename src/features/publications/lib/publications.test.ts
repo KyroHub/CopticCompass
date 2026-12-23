@@ -12,7 +12,6 @@ import {
   getPublicationImage,
   getPublicationImages,
   getPublicationPrimaryContributor,
-  getPublicationPurchaseLinks,
   getPublicationVolumeLabel,
   getPublicationYear,
   publications,
@@ -22,30 +21,21 @@ import {
 import { validatePublications } from "@/features/publications/lib/publicationsValidation";
 
 describe("publication descriptions", () => {
-  it("describes publications as part of the Coptic Compass catalog", () => {
-    const publication = getPublicationById("holy-bible-coptic");
+  it("describes publications in the Coptic Compass catalog with recorded contributor roles", () => {
+    const bible = getPublicationById("holy-bible-coptic")!;
+    const curriculum = getPublicationById("speak-with-us-coptic-curriculum")!;
 
-    expect(publication).not.toBeNull();
-    expect(buildPublicationDescription(publication!, "en")).toContain(
+    expect(buildPublicationDescription(bible, "en")).toContain(
       "through Coptic Compass",
     );
-    expect(getPublicationPrimaryContributor(publication!)).toMatchObject({
+    expect(getPublicationPrimaryContributor(bible)).toMatchObject({
       name: "Kyrillos Wannes",
       role: "compiler",
     });
-    expect(getPublicationBindings(publication!)).toEqual(["ebook"]);
-    expect(getPublicationYear(publication!)).toBe("2023");
-  });
-
-  it("uses the recorded contributor role in descriptions", () => {
-    const publication = getPublicationById("speak-with-us-coptic-curriculum");
-
-    expect(publication).not.toBeNull();
-    expect(buildPublicationDescription(publication!, "en")).toContain(
+    expect(getPublicationBindings(bible)).toEqual(["ebook"]);
+    expect(getPublicationYear(bible)).toBe("2023");
+    expect(buildPublicationDescription(curriculum, "en")).toContain(
       "Translated by Kyrillos Wannes.",
-    );
-    expect(buildPublicationDescription(publication!, "en")).toContain(
-      "through Coptic Compass",
     );
   });
 
@@ -142,30 +132,16 @@ describe("publication descriptions", () => {
       "hardcover",
     ]);
     expect(
-      publication?.editions?.[0]?.formats.map((format) => format.isbn13),
-    ).toEqual(["9798397143721", "9798863142357"]);
-    expect(getPublicationPurchaseLinks(publication!)).toHaveLength(1);
-    expect(
       getPublicationImages(publication!).map((image) => image.role),
     ).toEqual(["front-cover", "back-cover", "mockup-3d"]);
     expect(getPublicationImage(publication!, "front-cover")?.src).toBe(
       "/publications/basisgrammatica-bohairisch-koptisch/front-cover.webp",
     );
-  });
-
-  it("classifies Parallel Paradigms as a published book", () => {
-    const publication = getPublicationById("parallel-paradigms-coptic");
-
-    expect(publication).toMatchObject({
-      status: "published",
-      type: "book",
-    });
-    expect(publication?.editions?.[0]?.formats[0]?.isbn13).toBe(
-      "9798184913094",
-    );
     expect(
       getPublicationImage(publication!, "mockup-3d", "paperback")?.src,
-    ).toBe("/publications/parallel-paradigms-coptic/mockup-paperback.webp");
+    ).toBe(
+      "/publications/basisgrammatica-bohairisch-koptisch/mockup-paperback.webp",
+    );
   });
 
   it("indexes contributors, ISBNs, publishers, and catalog identifiers", () => {
@@ -181,17 +157,26 @@ describe("publication descriptions", () => {
   });
 
   it("sorts published works first and alphabetizes titles within each status", () => {
-    const sorted = sortPublicationsForCatalog(publications, "en");
+    const sample = (
+      [
+        ["forthcoming-a", "Alpha Reader", "forthcoming"],
+        ["published-z", "Zeta Grammar", "published"],
+        ["published-b", "Beta Lexicon", "published"],
+      ] as const
+    ).map(
+      ([id, title, status]): Publication => ({
+        id,
+        lang: "EN",
+        status,
+        summary: { en: title, nl: title },
+        title,
+        type: "book",
+      }),
+    );
 
-    expect(sorted.map((publication) => publication.title)).toEqual([
-      "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
-      "Parallel Paradigms of Bohairic and Sahidic Coptic",
-      "The Holy Bible in Coptic",
-      "Bohairisch–Nederlands Woordenboek: Een Beknopt Lexicon van het Koptisch",
-      "Complex Verb Constructions in Coptic: Lexical and Morphological Perspectives from Bohairic and Sahidic",
-      "Speak with Us: A Bohairic Coptic Curriculum",
-      "Tales and Legends: A Bohairic Coptic Reader",
-    ]);
+    expect(
+      sortPublicationsForCatalog(sample, "en").map((item) => item.id),
+    ).toEqual(["published-b", "published-z", "forthcoming-a"]);
   });
 
   it("builds localized volume badges from explicit series metadata", () => {

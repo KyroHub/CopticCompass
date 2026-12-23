@@ -1,42 +1,31 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  getAiProviderTokenStatus,
-  getConfiguredAiProviderLabels,
-  hasAiProviderToken,
-} from "./providerStatus";
+import { getAiProviderTokenStatus, hasAiProviderToken } from "./providerStatus";
 
 describe("AI provider status primitives", () => {
-  it("returns configured provider labels in dashboard display order", () => {
-    expect(
-      getConfiguredAiProviderLabels({
-        GEMINI_API_KEY: "gemini-token",
-        HF_TOKEN: "hf-token",
-        OPENROUTER_API_KEY: "openrouter-token",
-      }),
-    ).toEqual(["Hugging Face", "Gemini", "OpenRouter"]);
-  });
-
-  it("ignores missing and empty provider tokens", () => {
-    expect(
-      getConfiguredAiProviderLabels({
-        GEMINI_API_KEY: "",
-        HF_TOKEN: undefined,
-        OPENROUTER_API_KEY: "openrouter-token",
-      }),
-    ).toEqual(["OpenRouter"]);
-  });
-
-  it("summarizes configured providers for the RAG status response", () => {
+  it("summarizes configured providers in display order while ignoring empty or missing tokens", () => {
     expect(
       getAiProviderTokenStatus({
         GEMINI_API_KEY: "gemini-token",
         HF_TOKEN: "hf-token",
+        OPENROUTER_API_KEY: "",
       }),
     ).toEqual({
       configured: true,
       embeddingNote: "Provider token available",
       providerLabel: "Hugging Face + Gemini",
+    });
+
+    expect(
+      getAiProviderTokenStatus({
+        GEMINI_API_KEY: "",
+        HF_TOKEN: undefined,
+        OPENROUTER_API_KEY: "openrouter-token",
+      }),
+    ).toEqual({
+      configured: true,
+      embeddingNote: "Provider token available",
+      providerLabel: "OpenRouter",
     });
   });
 

@@ -1,33 +1,22 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 async function loadAdminNotificationsAction(options?: {
-  retryRpcResult?:
-    | {
-        data: Array<{ event_id: string; job_id: string; job_status: string }>;
-        error: null;
-      }
-    | {
-        data: null;
-        error: { code?: string; message: string };
-      };
   workerResult?:
     | { data: Record<string, unknown> | null; status: number; success: true }
     | { error: string; status: number; success: false };
 }) {
   vi.resetModules();
 
-  const retryNotificationEmailJobRpcMock = vi.fn().mockResolvedValue(
-    options?.retryRpcResult ?? {
-      data: [
-        {
-          event_id: "event_123",
-          job_id: "job_123",
-          job_status: "queued",
-        },
-      ],
-      error: null,
-    },
-  );
+  const retryNotificationEmailJobRpcMock = vi.fn().mockResolvedValue({
+    data: [
+      {
+        event_id: "event_123",
+        job_id: "job_123",
+        job_status: "queued",
+      },
+    ],
+    error: null,
+  });
   const wakeNotificationEmailWorkerMock = vi.fn().mockResolvedValue(
     options?.workerResult ?? {
       data: { jobId: "job_123", queued: true, success: true },

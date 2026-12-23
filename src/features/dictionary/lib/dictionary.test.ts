@@ -91,6 +91,7 @@ describe("dictionary helpers", () => {
     expect(clientEntry).toMatchObject({
       id: 20,
       headword: "ϣⲏⲣⲓ",
+      inflections: { feminine: { B: { default: ["ϣⲉⲣⲓ"] } } },
       senses: [{ meanings: { en: ["son"] } }],
     });
     expect(Object.keys(clientEntry).sort()).toEqual(
@@ -106,76 +107,6 @@ describe("dictionary helpers", () => {
         "senses",
       ].sort(),
     );
-  });
-
-  it("keeps structured inflected forms in the reduced client payload for search", () => {
-    const pluralOnlyEntry = createEntry({
-      id: 1066624037,
-      headword: "ϩⲁϩ",
-      dialects: {},
-      senses: [{ grammar: { pos: "N" }, meanings: { en: ["many, much"] } }],
-      inflections: {
-        plural: {
-          S: {
-            default: ["ϩⲁϩ"],
-          },
-        },
-      },
-    });
-
-    expect(getDictionaryEntryById(1066624037, [pluralOnlyEntry])).toMatchObject(
-      {
-        id: 1066624037,
-        inflections: { plural: { S: { default: ["ϩⲁϩ"] } } },
-      },
-    );
-    expect(toDictionaryClientEntry(pluralOnlyEntry)).toMatchObject({
-      id: 1066624037,
-      inflections: { plural: { S: { default: ["ϩⲁϩ"] } } },
-    });
-  });
-
-  it("adds a compact target reference for compound relation entries", () => {
-    const targetEntry = createEntry({
-      id: 2,
-      headword: "ϯ",
-      senses: [{ grammar: { pos: "V" }, meanings: { en: ["give"] } }],
-    });
-    const compoundEntry = createEntry({
-      id: 11146,
-      headword: "ⲧⲁⲓ̈ⲟⲩⲧⲁϩ",
-      relations: [
-        {
-          targetId: targetEntry.id,
-          type: "COMPOUND_WITH",
-        },
-      ],
-      senses: [
-        {
-          grammar: { gender: "BOTH", pos: "N" },
-          meanings: { en: ["fruit-bearer"] },
-        },
-      ],
-    });
-
-    expect(
-      toDictionaryClientEntry(
-        compoundEntry,
-        new Map([[targetEntry.id, targetEntry]]),
-      ),
-    ).toMatchObject({
-      id: 11146,
-      relations: [
-        {
-          targetEntry: {
-            headword: "ϯ",
-            id: 2,
-          },
-          targetId: 2,
-          type: "COMPOUND_WITH",
-        },
-      ],
-    });
   });
 
   it("adds compact target references for relation client entries", () => {

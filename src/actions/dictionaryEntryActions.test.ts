@@ -1,21 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
-type DictionaryEntryActionsModuleContext = {
-  consumeRateLimitMock: ReturnType<typeof vi.fn>;
-  fromMock: ReturnType<typeof vi.fn>;
-  getAuthenticatedServerContextMock: ReturnType<typeof vi.fn>;
-  getDictionaryEntryByIdMock: ReturnType<typeof vi.fn>;
-  hasSupabaseRuntimeEnvMock: ReturnType<typeof vi.fn>;
-  insertMock: ReturnType<typeof vi.fn>;
-  insertSingleMock: ReturnType<typeof vi.fn>;
-  queueLoggedOwnerAlertEmailMock: ReturnType<typeof vi.fn>;
-  submitEntryReport: typeof import("./dictionaryEntryActions").submitEntryReport;
-};
-
-const ORIGINAL_ENV = {
-  CONTACT_EMAIL: process.env.CONTACT_EMAIL,
-};
-
 function createReportFormData(
   overrides?: Partial<
     Record<"commentary" | "entryId" | "language" | "reason", string>
@@ -34,103 +18,53 @@ function createReportFormData(
 }
 
 async function loadDictionaryEntryActionsModule(options?: {
-  authContext?: null | {
-    supabase: {
-      from: (table: string) => {
-        insert: (payload: unknown) => Promise<{ error: unknown }>;
-      };
-    };
-    user: {
-      email: string | null;
-      id: string;
-    };
-  };
-  dictionaryEntry?: {
-    headword: string;
-    id: string;
-  } | null;
+  authContext?: null;
   hasEnv?: boolean;
   hasRateLimitProtection?: boolean;
-  insertError?: {
-    code?: string;
-    details?: string | null;
-    hint?: string | null;
-    message?: string;
-  } | null;
+  insertError?: { code?: string; message?: string } | null;
   rateLimitOk?: boolean;
-  sendEmailError?: {
-    message: string;
-    name: string;
-    statusCode: number | null;
-  } | null;
+  sendEmailErrorMessage?: string;
 }) {
   vi.resetModules();
 
-  if (options?.hasEnv === false) {
-    delete process.env.CONTACT_EMAIL;
-  } else {
-    process.env.CONTACT_EMAIL = "owner@example.com";
-  }
-
-  const insertSingleMock = vi.fn().mockResolvedValue({
-    data: { id: "report_123" },
-    error: options?.insertError ?? null,
-  });
   const insertMock = vi.fn(() => ({
     select: vi.fn(() => ({
-      single: insertSingleMock,
+      single: vi.fn().mockResolvedValue({
+        data: { id: "report_123" },
+        error: options?.insertError ?? null,
+      }),
     })),
   }));
-  const fromMock = vi.fn(() => ({
-    insert: insertMock,
-  }));
   const getAuthenticatedServerContextMock = vi.fn().mockResolvedValue(
-    options?.authContext === undefined
-      ? {
-          supabase: {
-            from: fromMock,
-          },
-          user: {
-            email: "reporter@example.com",
-            id: "user-123",
-          },
-        }
-      : options.authContext,
+    options?.authContext === null
+      ? null
+      : {
+          supabase: { from: vi.fn(() => ({ insert: insertMock })) },
+          user: { email: "reporter@example.com", id: "user-123" },
+        },
   );
-  const getDictionaryEntryByIdMock = vi.fn().mockReturnValue(
-    options?.dictionaryEntry === undefined
-      ? {
-          headword: "ϭⲟⲗ",
-          id: 173,
-        }
-      : options.dictionaryEntry,
-  );
-  const hasSupabaseRuntimeEnvMock = vi
-    .fn()
-    .mockReturnValue(options?.hasEnv ?? true);
   const consumeRateLimitMock = vi.fn().mockResolvedValue({
     ok: options?.rateLimitOk ?? true,
     remaining: 4,
     resetAt: Date.now() + 60_000,
     retryAfterMs: 60_000,
   });
-  const getUserRateLimitIdentifierMock = vi
-    .fn()
-    .mockReturnValue("hashed-user-id");
   const queueLoggedOwnerAlertEmailMock = vi
     .fn()
     .mockResolvedValue(
-      options?.sendEmailError
-        ? { success: false, error: options.sendEmailError.message }
+      options?.sendEmailErrorMessage
+        ? { success: false, error: options.sendEmailErrorMessage }
         : { eventId: "event_123", jobId: "job_123", success: true },
     );
 
   vi.doMock("@/features/dictionary/lib/dictionary", () => ({
-    getDictionaryEntryById: getDictionaryEntryByIdMock,
+    getDictionaryEntryById: vi
+      .fn()
+      .mockReturnValue({ headword: "ϭⲟⲗ", id: 173 }),
   }));
   vi.doMock("@/lib/rateLimit", () => ({
     consumeRateLimit: consumeRateLimitMock,
-    getUserRateLimitIdentifier: getUserRateLimitIdentifierMock,
+    getUserRateLimitIdentifier: vi.fn().mockReturnValue("hashed-user-id"),
     hasAvailableRateLimitProtection: vi.fn(
       () => options?.hasRateLimitProtection ?? true,
     ),
@@ -139,7 +73,7 @@ async function loadDictionaryEntryActionsModule(options?: {
     getAuthenticatedServerContext: getAuthenticatedServerContextMock,
   }));
   vi.doMock("@/lib/supabase/config", () => ({
-    hasSupabaseRuntimeEnv: hasSupabaseRuntimeEnvMock,
+    hasSupabaseRuntimeEnv: vi.fn().mockReturnValue(options?.hasEnv ?? true),
   }));
   vi.doMock("@/lib/notifications/events", () => ({
     queueLoggedOwnerAlertEmail: queueLoggedOwnerAlertEmailMock,
@@ -150,131 +84,115 @@ async function loadDictionaryEntryActionsModule(options?: {
   return {
     ...mod,
     consumeRateLimitMock,
-    fromMock,
     getAuthenticatedServerContextMock,
-    getDictionaryEntryByIdMock,
-    hasSupabaseRuntimeEnvMock,
     insertMock,
-    insertSingleMock,
     queueLoggedOwnerAlertEmailMock,
-  } satisfies DictionaryEntryActionsModuleContext;
+  };
 }
 
 describe("dictionary entry actions", () => {
   beforeEach(() => {
     vi.clearAllMocks();
-    process.env.CONTACT_EMAIL = ORIGINAL_ENV.CONTACT_EMAIL;
   });
 
-  it("returns a storage error when Supabase runtime env vars are missing", async () => {
-    const { getAuthenticatedServerContextMock, submitEntryReport } =
-      await loadDictionaryEntryActionsModule({ hasEnv: false });
-
-    await expect(
-      submitEntryReport(null, createReportFormData({ language: "nl" })),
-    ).resolves.toEqual({
-      success: false,
+  it.each([
+    {
+      label: "Supabase runtime env vars are missing",
+      options: { hasEnv: false },
+      form: { language: "nl" },
       error: "Het melden van lemma's is nog niet geconfigureerd.",
-    });
-
-    expect(getAuthenticatedServerContextMock).not.toHaveBeenCalled();
-  });
-
-  it("requires an authenticated user before submitting a report", async () => {
-    const { consumeRateLimitMock, submitEntryReport } =
-      await loadDictionaryEntryActionsModule({
-        authContext: null,
-      });
-
-    await expect(
-      submitEntryReport(null, createReportFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: false,
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "the user is not authenticated",
+      options: { authContext: null },
+      form: undefined,
       error: "Please sign in before reporting an entry.",
-    });
-
-    expect(consumeRateLimitMock).not.toHaveBeenCalled();
-  });
-
-  it("rejects invalid report payloads before rate limiting or inserting", async () => {
-    const { consumeRateLimitMock, insertMock, submitEntryReport } =
-      await loadDictionaryEntryActionsModule();
-
-    await expect(
-      submitEntryReport(
-        null,
-        createReportFormData({
-          commentary: "too short",
-          reason: "not-a-real-reason",
-        }),
-      ),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: true,
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "the report payload is invalid",
+      options: undefined,
+      form: { commentary: "too short", reason: "not-a-real-reason" },
       error: "Please choose a reason and include a short explanation.",
-    });
-
-    expect(consumeRateLimitMock).not.toHaveBeenCalled();
-    expect(insertMock).not.toHaveBeenCalled();
-  });
-
-  it("returns a friendly error when report submissions are rate limited", async () => {
-    const { insertMock, queueLoggedOwnerAlertEmailMock, submitEntryReport } =
-      await loadDictionaryEntryActionsModule({
-        rateLimitOk: false,
-      });
-
-    await expect(
-      submitEntryReport(null, createReportFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: false,
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "report submissions are rate limited",
+      options: { rateLimitOk: false },
+      form: undefined,
       error:
         "Too many reports were sent recently. Please wait a bit before submitting another one.",
-    });
-
-    expect(insertMock).not.toHaveBeenCalled();
-    expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
-  });
-
-  it("fails closed when shared rate limiting is unavailable", async () => {
-    const { consumeRateLimitMock, insertMock, submitEntryReport } =
-      await loadDictionaryEntryActionsModule({
-        hasRateLimitProtection: false,
-      });
-
-    await expect(
-      submitEntryReport(null, createReportFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: true,
+      expectRateLimitCalled: true,
+      expectInsertCalled: false,
+    },
+    {
+      label: "shared rate limiting is unavailable",
+      options: { hasRateLimitProtection: false },
+      form: undefined,
       error:
         "Entry reporting is temporarily unavailable. Please try again later.",
-    });
-
-    expect(consumeRateLimitMock).not.toHaveBeenCalled();
-    expect(insertMock).not.toHaveBeenCalled();
-  });
-
-  it("returns a configuration error when the entry_reports table is unavailable", async () => {
-    const consoleErrorSpy = vi
-      .spyOn(console, "error")
-      .mockImplementation(() => {});
-    const { queueLoggedOwnerAlertEmailMock, submitEntryReport } =
-      await loadDictionaryEntryActionsModule({
+      expectAuthCalled: true,
+      expectRateLimitCalled: false,
+      expectInsertCalled: false,
+    },
+    {
+      label: "the entry_reports table is unavailable",
+      options: {
         insertError: {
           code: "42P01",
           message: 'relation "entry_reports" does not exist',
         },
-      });
-
-    await expect(
-      submitEntryReport(null, createReportFormData()),
-    ).resolves.toEqual({
-      success: false,
+      },
+      form: undefined,
       error: "Entry reports are not configured yet.",
-    });
+      expectAuthCalled: true,
+      expectRateLimitCalled: true,
+      expectInsertCalled: true,
+    },
+  ])(
+    "rejects entry report submission when $label",
+    async ({
+      error,
+      expectAuthCalled,
+      expectInsertCalled,
+      expectRateLimitCalled,
+      form,
+      options,
+    }) => {
+      const consoleErrorSpy = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => {});
+      const {
+        consumeRateLimitMock,
+        getAuthenticatedServerContextMock,
+        insertMock,
+        queueLoggedOwnerAlertEmailMock,
+        submitEntryReport,
+      } = await loadDictionaryEntryActionsModule(options);
 
-    expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
-    consoleErrorSpy.mockRestore();
-  });
+      await expect(
+        submitEntryReport(null, createReportFormData(form)),
+      ).resolves.toEqual({ success: false, error });
+
+      expect(getAuthenticatedServerContextMock).toHaveBeenCalledTimes(
+        expectAuthCalled ? 1 : 0,
+      );
+      expect(consumeRateLimitMock).toHaveBeenCalledTimes(
+        expectRateLimitCalled ? 1 : 0,
+      );
+      expect(insertMock).toHaveBeenCalledTimes(expectInsertCalled ? 1 : 0);
+      expect(queueLoggedOwnerAlertEmailMock).not.toHaveBeenCalled();
+      consoleErrorSpy.mockRestore();
+    },
+  );
 
   it("stores a normalized report and still succeeds when the email notification fails", async () => {
     const consoleErrorSpy = vi
@@ -282,11 +200,7 @@ describe("dictionary entry actions", () => {
       .mockImplementation(() => {});
     const { insertMock, queueLoggedOwnerAlertEmailMock, submitEntryReport } =
       await loadDictionaryEntryActionsModule({
-        sendEmailError: {
-          message: "Domain not verified",
-          name: "validation_error",
-          statusCode: 422,
-        },
+        sendEmailErrorMessage: "Domain not verified",
       });
 
     await expect(

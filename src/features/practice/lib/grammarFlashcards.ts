@@ -310,7 +310,7 @@ export function buildGrammarFlashcardCandidateByIdentity({
   return null;
 }
 
-export function buildGeneratedGrammarFlashcardSources({
+function buildGeneratedGrammarFlashcardSources({
   deckId,
   language,
   lessons,

@@ -89,7 +89,7 @@ export function getFlashcardStudyModeCounts(
   };
 }
 
-export function getDefaultFlashcardStudyMode(
+function getDefaultFlashcardStudyMode(
   counts: FlashcardStudyModeCounts,
 ): FlashcardStudyMode {
   if (counts.review > 0) {

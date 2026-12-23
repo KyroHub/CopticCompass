@@ -10,7 +10,7 @@ const TEMPORARY_MESSAGE_ACTION_CLEAR_DELAY_MS = 2500;
 export type ShenuteTemporaryMessageActionStatus =
   ShenuteFeedbackState["status"];
 
-export function applyShenuteTemporaryMessageActionState(
+function applyShenuteTemporaryMessageActionState(
   current: ShenuteFeedbackStateByMessage,
   messageId: string,
   state: ShenuteFeedbackState,
@@ -21,7 +21,7 @@ export function applyShenuteTemporaryMessageActionState(
   };
 }
 
-export function clearShenuteTemporaryMessageActionState(
+function clearShenuteTemporaryMessageActionState(
   current: ShenuteFeedbackStateByMessage,
   messageId: string,
   message: string,

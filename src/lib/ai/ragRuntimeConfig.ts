@@ -1,7 +1,7 @@
 import { readNumberEnv, type EnvSource } from "@/lib/env";
 
-export const DEFAULT_GEMINI_EMBEDDING_OUTPUT_DIMENSION = 3072;
-export const DEFAULT_RAG_VECTOR_DIMENSIONS = 768;
+const DEFAULT_GEMINI_EMBEDDING_OUTPUT_DIMENSION = 3072;
+const DEFAULT_RAG_VECTOR_DIMENSIONS = 768;
 
 type RagVectorRuntimeConfig = {
   geminiEmbeddingOutputDimension: number;

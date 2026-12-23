@@ -1,7 +1,6 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
-type ResendWebhookModule =
-  typeof import("@/features/communications/lib/server/resendWebhooks");
+import { handleResendWebhookRequest } from "./resendWebhooks";
 
 const baseEnv = {
   RESEND_API_KEY_FULL_ACCESS: "re_full",
@@ -9,6 +8,11 @@ const baseEnv = {
   RESEND_GENERAL_TOPIC_ID: "topic_general",
   RESEND_LESSONS_TOPIC_ID: "topic_lessons",
   RESEND_WEBHOOK_SECRET: "whsec_test",
+};
+
+const processingEnv = {
+  ...baseEnv,
+  RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
 };
 
 const audienceContact = {
@@ -74,7 +78,7 @@ function createEmailEvent(type: string, data?: Record<string, unknown>) {
   };
 }
 
-async function loadWebhookModule(options?: {
+function createWebhookHarness(options?: {
   audienceContact?: typeof audienceContact | null;
   contentReleaseTargetProviderStatus?: string | null;
   duplicateProviderEvent?: boolean;
@@ -87,111 +91,35 @@ async function loadWebhookModule(options?: {
   }>;
   verifyThrows?: boolean;
 }) {
-  vi.resetModules();
-
-  vi.doMock("@/features/communications/lib/server/audience", () => ({
-    COMMUNICATIONS_POLICY_VERSION: "privacy-2026-06-22",
-  }));
-  vi.doMock("@/lib/supabase/serviceRole", () => ({
-    createServiceRoleClient: vi.fn(),
-  }));
-
-  const providerEventInsertSingleMock = vi.fn().mockResolvedValue(
-    options?.duplicateProviderEvent
-      ? {
-          data: null,
-          error: {
-            code: "23505",
-            message: "duplicate key value violates unique constraint",
-          },
-        }
-      : {
-          data: { id: "provider_event_row_123" },
-          error: null,
-        },
-  );
   const providerEventInsertMock = vi.fn(() => ({
-    select: vi.fn(() => ({
-      single: providerEventInsertSingleMock,
-    })),
+    select: () => ({
+      single: () =>
+        Promise.resolve(
+          options?.duplicateProviderEvent
+            ? {
+                data: null,
+                error: { code: "23505", message: "duplicate key" },
+              }
+            : { data: { id: "provider_event_row_123" }, error: null },
+        ),
+    }),
   }));
   const providerEventUpdateEqMock = vi.fn().mockResolvedValue({ error: null });
-  const providerEventUpdateMock = vi.fn(() => ({
-    eq: providerEventUpdateEqMock,
-  }));
-
-  const audienceContactMaybeSingleMock = vi.fn().mockResolvedValue({
-    data:
-      options?.audienceContact === undefined
-        ? audienceContact
-        : options.audienceContact,
-    error: null,
-  });
-  const audienceContactSelectMock = vi.fn(() => ({
-    eq: vi.fn(() => ({
-      maybeSingle: audienceContactMaybeSingleMock,
-    })),
-  }));
-
   const notificationDeliveryUpdateEqMock = vi
     .fn()
     .mockResolvedValue({ error: null });
-  const notificationDeliverySelectEqMock = vi.fn().mockResolvedValue({
-    data: [
-      {
-        event_id: "event_123",
-        id: "delivery_123",
-        status: options?.notificationDeliveryStatus ?? "accepted",
-      },
-    ],
-    error: null,
-  });
-  const notificationDeliverySelectMock = vi.fn(() => ({
-    eq: notificationDeliverySelectEqMock,
-  }));
   const notificationDeliveryUpdateMock = vi.fn(() => ({
     eq: notificationDeliveryUpdateEqMock,
   }));
-
   const notificationEventUpdateEqMock = vi
     .fn()
     .mockResolvedValue({ error: null });
-  const notificationEventSelectInMock = vi.fn().mockResolvedValue({
-    data: [
-      {
-        id: "event_123",
-        status: options?.notificationEventStatus ?? "accepted",
-      },
-    ],
-    error: null,
-  });
-  const notificationEventSelectMock = vi.fn(() => ({
-    in: notificationEventSelectInMock,
-  }));
-  const notificationEventUpdateMock = vi.fn(() => ({
-    eq: notificationEventUpdateEqMock,
-  }));
-
   const contentReleaseTargetUpdateEqMock = vi
     .fn()
     .mockResolvedValue({ error: null });
   const contentReleaseTargetUpdateMock = vi.fn(() => ({
     eq: contentReleaseTargetUpdateEqMock,
   }));
-  const contentReleaseTargetMaybeSingleMock = vi.fn().mockResolvedValue({
-    data: {
-      accepted_at: "2026-06-24T10:00:00.000Z",
-      id: "release_target_123",
-      last_provider_status: options?.contentReleaseTargetProviderStatus ?? null,
-    },
-    error: null,
-  });
-  const contentReleaseTargetSelectMock = vi.fn(() => ({
-    eq: vi.fn(() => ({
-      maybeSingle: contentReleaseTargetMaybeSingleMock,
-    })),
-  }));
-
   const audienceSuppressionInsertMock = vi
     .fn()
     .mockResolvedValue({ error: null });
@@ -206,119 +134,131 @@ async function loadWebhookModule(options?: {
     error: null,
   });
 
-  const fromMock = vi.fn((table: string) => {
-    if (table === "provider_webhook_events") {
-      return {
-        insert: providerEventInsertMock,
-        update: providerEventUpdateMock,
-      };
-    }
-
-    if (table === "audience_contacts") {
-      return {
-        select: audienceContactSelectMock,
-      };
-    }
-
-    if (table === "notification_deliveries") {
-      return {
-        select: notificationDeliverySelectMock,
-        update: notificationDeliveryUpdateMock,
-      };
-    }
-
-    if (table === "notification_events") {
-      return {
-        select: notificationEventSelectMock,
-        update: notificationEventUpdateMock,
-      };
-    }
-
-    if (table === "audience_suppressions") {
-      return {
-        insert: audienceSuppressionInsertMock,
-      };
-    }
-
-    if (table === "audience_consent_events") {
-      return {
-        insert: consentEventInsertMock,
-      };
-    }
-
-    if (table === "content_release_targets") {
-      return {
-        select: contentReleaseTargetSelectMock,
-        update: contentReleaseTargetUpdateMock,
-      };
-    }
-
-    throw new Error(`Unexpected table: ${table}`);
-  });
-  const supabase = {
-    from: fromMock,
-    rpc: rpcMock,
+  const tables: Record<string, unknown> = {
+    audience_consent_events: { insert: consentEventInsertMock },
+    audience_contacts: {
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () =>
+            Promise.resolve({
+              data:
+                options?.audienceContact === undefined
+                  ? audienceContact
+                  : options.audienceContact,
+              error: null,
+            }),
+        }),
+      }),
+    },
+    audience_suppressions: { insert: audienceSuppressionInsertMock },
+    content_release_targets: {
+      select: () => ({
+        eq: () => ({
+          maybeSingle: () =>
+            Promise.resolve({
+              data: {
+                accepted_at: "2026-06-24T10:00:00.000Z",
+                id: "release_target_123",
+                last_provider_status:
+                  options?.contentReleaseTargetProviderStatus ?? null,
+              },
+              error: null,
+            }),
+        }),
+      }),
+      update: contentReleaseTargetUpdateMock,
+    },
+    notification_deliveries: {
+      select: () => ({
+        eq: () =>
+          Promise.resolve({
+            data: [
+              {
+                event_id: "event_123",
+                id: "delivery_123",
+                status: options?.notificationDeliveryStatus ?? "accepted",
+              },
+            ],
+            error: null,
+          }),
+      }),
+      update: notificationDeliveryUpdateMock,
+    },
+    notification_events: {
+      select: () => ({
+        in: () =>
+          Promise.resolve({
+            data: [
+              {
+                id: "event_123",
+                status: options?.notificationEventStatus ?? "accepted",
+              },
+            ],
+            error: null,
+          }),
+      }),
+      update: () => ({ eq: notificationEventUpdateEqMock }),
+    },
+    provider_webhook_events: {
+      insert: providerEventInsertMock,
+      update: () => ({ eq: providerEventUpdateEqMock }),
+    },
   };
 
-  const verifyMock = vi.fn(() => {
-    if (options?.verifyThrows) {
-      throw new Error("invalid signature");
-    }
-
-    return options?.event ?? createContactUpdatedEvent();
-  });
-  const topicsListMock = vi.fn().mockResolvedValue({
-    data: {
-      data: options?.topicSubscriptions ?? [
-        { id: "topic_lessons", subscription: "opt_in" },
-        { id: "topic_books", subscription: "opt_in" },
-        { id: "topic_general", subscription: "opt_in" },
-      ],
-    },
-    error: null,
-  });
   const resend = {
     contacts: {
       topics: {
-        list: topicsListMock,
+        list: vi.fn().mockResolvedValue({
+          data: {
+            data: options?.topicSubscriptions ?? [
+              { id: "topic_lessons", subscription: "opt_in" },
+              { id: "topic_books", subscription: "opt_in" },
+              { id: "topic_general", subscription: "opt_in" },
+            ],
+          },
+          error: null,
+        }),
       },
     },
     webhooks: {
-      verify: verifyMock,
+      verify: vi.fn(() => {
+        if (options?.verifyThrows) {
+          throw new Error("invalid signature");
+        }
+        return options?.event ?? createContactUpdatedEvent();
+      }),
     },
   };
 
-  const mod: ResendWebhookModule = await import("./resendWebhooks");
-
   return {
-    ...mod,
-    audienceContactMaybeSingleMock,
     audienceSuppressionInsertMock,
     consentEventInsertMock,
     contentReleaseTargetUpdateEqMock,
     contentReleaseTargetUpdateMock,
     createResend: vi.fn(() => resend),
-    createSupabase: vi.fn(() => supabase),
-    fromMock,
+    createSupabase: vi.fn(() => ({
+      from: vi.fn((table: string) => {
+        if (!(table in tables)) {
+          throw new Error(`Unexpected table: ${table}`);
+        }
+        return tables[table];
+      }),
+      rpc: rpcMock,
+    })),
     notificationDeliveryUpdateEqMock,
     notificationDeliveryUpdateMock,
     notificationEventUpdateEqMock,
     providerEventInsertMock,
     providerEventUpdateEqMock,
     rpcMock,
-    topicsListMock,
-    verifyMock,
   };
 }
 
 describe("Resend webhook handler", () => {
-  beforeEach(() => {
-    vi.clearAllMocks();
-  });
-
   it("rejects missing or invalid signatures before storage", async () => {
-    const { createResend, createSupabase, handleResendWebhookRequest } =
-      await loadWebhookModule({ verifyThrows: true });
+    const { createResend, createSupabase } = createWebhookHarness({
+      verifyThrows: true,
+    });
 
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
@@ -334,11 +274,10 @@ describe("Resend webhook handler", () => {
     const {
       createResend,
       createSupabase,
-      handleResendWebhookRequest,
       providerEventInsertMock,
       providerEventUpdateEqMock,
       rpcMock,
-    } = await loadWebhookModule({
+    } = createWebhookHarness({
       event: createEmailEvent("email.delivered"),
     });
 
@@ -361,19 +300,15 @@ describe("Resend webhook handler", () => {
   });
 
   it("treats duplicate provider event IDs as idempotent success", async () => {
-    const { createResend, createSupabase, handleResendWebhookRequest } =
-      await loadWebhookModule({
-        duplicateProviderEvent: true,
-        event: createEmailEvent("email.delivered"),
-      });
+    const { createResend, createSupabase } = createWebhookHarness({
+      duplicateProviderEvent: true,
+      event: createEmailEvent("email.delivered"),
+    });
 
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
       createSupabase,
-      env: {
-        ...baseEnv,
-        RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
-      },
+      env: processingEnv,
     });
 
     await expect(response.json()).resolves.toMatchObject({
@@ -388,19 +323,15 @@ describe("Resend webhook handler", () => {
       consentEventInsertMock,
       createResend,
       createSupabase,
-      handleResendWebhookRequest,
       rpcMock,
-    } = await loadWebhookModule({
+    } = createWebhookHarness({
       event: createContactUpdatedEvent({ unsubscribed: true }),
     });
 
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
       createSupabase,
-      env: {
-        ...baseEnv,
-        RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
-      },
+      env: processingEnv,
     });
 
     expect(response.status).toBe(200);
@@ -429,12 +360,7 @@ describe("Resend webhook handler", () => {
   });
 
   it("applies provider Topic opt-outs without opting other topics in", async () => {
-    const {
-      createResend,
-      createSupabase,
-      handleResendWebhookRequest,
-      rpcMock,
-    } = await loadWebhookModule({
+    const { createResend, createSupabase, rpcMock } = createWebhookHarness({
       event: createContactUpdatedEvent(),
       topicSubscriptions: [
         { id: "topic_lessons", subscription: "opt_in" },
@@ -446,10 +372,7 @@ describe("Resend webhook handler", () => {
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
       createSupabase,
-      env: {
-        ...baseEnv,
-        RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
-      },
+      env: processingEnv,
     });
 
     expect(response.status).toBe(200);
@@ -468,11 +391,10 @@ describe("Resend webhook handler", () => {
       audienceSuppressionInsertMock,
       createResend,
       createSupabase,
-      handleResendWebhookRequest,
       notificationDeliveryUpdateEqMock,
       notificationEventUpdateEqMock,
       rpcMock,
-    } = await loadWebhookModule({
+    } = createWebhookHarness({
       event: createEmailEvent("email.bounced", {
         bounce: {
           message: "Mailbox does not exist.",
@@ -485,10 +407,7 @@ describe("Resend webhook handler", () => {
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
       createSupabase,
-      env: {
-        ...baseEnv,
-        RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
-      },
+      env: processingEnv,
     });
 
     expect(response.status).toBe(200);
@@ -521,9 +440,8 @@ describe("Resend webhook handler", () => {
       contentReleaseTargetUpdateMock,
       createResend,
       createSupabase,
-      handleResendWebhookRequest,
       notificationDeliveryUpdateMock,
-    } = await loadWebhookModule({
+    } = createWebhookHarness({
       event: createEmailEvent("email.delivered", {
         broadcast_id: "broadcast_123",
       }),
@@ -532,10 +450,7 @@ describe("Resend webhook handler", () => {
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
       createSupabase,
-      env: {
-        ...baseEnv,
-        RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
-      },
+      env: processingEnv,
     });
 
     expect(response.status).toBe(200);
@@ -565,9 +480,8 @@ describe("Resend webhook handler", () => {
       contentReleaseTargetUpdateMock,
       createResend,
       createSupabase,
-      handleResendWebhookRequest,
       notificationDeliveryUpdateMock,
-    } = await loadWebhookModule({
+    } = createWebhookHarness({
       contentReleaseTargetProviderStatus: "delivered",
       event: createEmailEvent("email.delivery_delayed", {
         broadcast_id: "broadcast_123",
@@ -579,10 +493,7 @@ describe("Resend webhook handler", () => {
     const response = await handleResendWebhookRequest(createWebhookRequest(), {
       createResend,
       createSupabase,
-      env: {
-        ...baseEnv,
-        RESEND_WEBHOOK_PROCESSING_ENABLED: "true",
-      },
+      env: processingEnv,
     });
 
     expect(response.status).toBe(200);

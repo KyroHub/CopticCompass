@@ -146,7 +146,7 @@ export function isNotificationRetryableJobStatus(
 /**
  * Formats a stored notification event type into a short admin-facing label.
  */
-export function formatNotificationEventType(eventType: string) {
+function formatNotificationEventType(eventType: string) {
   switch (eventType) {
     case "contact_message_received":
       return "Contact message";
@@ -247,7 +247,7 @@ export function formatLocalizedNotificationEventStatus(
 /**
  * Formats a stored aggregate type into a short admin-facing label.
  */
-export function formatNotificationAggregateType(aggregateType: string) {
+function formatNotificationAggregateType(aggregateType: string) {
   switch (aggregateType) {
     case "contact_message":
       return "Contact";

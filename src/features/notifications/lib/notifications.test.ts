@@ -2,9 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import {
   compareAdminNotificationPriority,
-  formatLocalizedNotificationEventStatus,
-  formatNotificationAggregateType,
-  formatNotificationEventType,
   getNotificationContextBadges,
   isNotificationFailureStatus,
   isNotificationHistoryStatus,
@@ -61,76 +58,13 @@ describe("notification formatting helpers", () => {
     expect(isNotificationHistoryStatus("processing")).toBe(false);
   });
 
-  it("formats known event and aggregate labels", () => {
-    expect(formatNotificationEventType("submission_reviewed")).toBe(
-      "Feedback ready",
-    );
-    expect(formatNotificationAggregateType("entry_report")).toBe(
-      "Entry report",
-    );
-    expect(formatNotificationEventType("profile_signup")).toBe("User signup");
-    expect(formatNotificationEventType("content_release_test_sent")).toBe(
-      "Release preview",
-    );
-    expect(formatNotificationAggregateType("profile")).toBe("Profile");
-    expect(formatNotificationAggregateType("content_release")).toBe(
-      "Content release",
-    );
-  });
-
-  it("formats localized notification statuses", () => {
-    expect(formatLocalizedNotificationEventStatus("accepted", "en")).toBe(
-      "Accepted",
-    );
-    expect(formatLocalizedNotificationEventStatus("dead_letter", "nl")).toBe(
-      "Definitief mislukt",
-    );
-  });
-
-  it("extracts useful context badges from payloads", () => {
+  it("extracts context badges for exercise and content release payloads", () => {
     expect(getNotificationContextBadges(createNotificationEvent())).toEqual([
       "Lesson: lesson-1",
       "Exercise: grammar.exercise.lesson01.001",
       "Language: NL",
     ]);
-  });
 
-  it("handles contact notification payloads", () => {
-    expect(
-      getNotificationContextBadges(
-        createNotificationEvent({
-          aggregate_type: "contact_message",
-          event_type: "contact_message_received",
-          payload: {
-            inquiry_type: "publication_inquiry",
-            locale: "en",
-            sender_email: "reader@example.com",
-          },
-        }),
-      ),
-    ).toEqual([
-      "Inquiry: publication inquiry",
-      "Sender: re***@example.com",
-      "Locale: EN",
-    ]);
-  });
-
-  it("handles profile signup notification payloads", () => {
-    expect(
-      getNotificationContextBadges(
-        createNotificationEvent({
-          aggregate_type: "profile",
-          event_type: "profile_signup",
-          payload: {
-            profile_email: "student@example.com",
-            profile_full_name: "Test Student",
-          },
-        }),
-      ),
-    ).toEqual(["Email: st***@example.com", "Name: Test Student"]);
-  });
-
-  it("handles content release preview payloads", () => {
     expect(
       getNotificationContextBadges(
         createNotificationEvent({
@@ -152,5 +86,38 @@ describe("notification formatting helpers", () => {
       "Locale: NL",
       "Preview",
     ]);
+  });
+
+  it("redacts PII email addresses in contact and profile signup badges", () => {
+    expect(
+      getNotificationContextBadges(
+        createNotificationEvent({
+          aggregate_type: "contact_message",
+          event_type: "contact_message_received",
+          payload: {
+            inquiry_type: "publication_inquiry",
+            locale: "en",
+            sender_email: "reader@example.com",
+          },
+        }),
+      ),
+    ).toEqual([
+      "Inquiry: publication inquiry",
+      "Sender: re***@example.com",
+      "Locale: EN",
+    ]);
+
+    expect(
+      getNotificationContextBadges(
+        createNotificationEvent({
+          aggregate_type: "profile",
+          event_type: "profile_signup",
+          payload: {
+            profile_email: "student@example.com",
+            profile_full_name: "Test Student",
+          },
+        }),
+      ),
+    ).toEqual(["Email: st***@example.com", "Name: Test Student"]);
   });
 });

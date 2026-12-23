@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 
 import type { DictionaryFlashcardDeckItem } from "@/features/practice/lib/dictionaryDecks";
 import {
-  getDefaultFlashcardStudyMode,
   getFlashcardStudyModeCounts,
   getFlashcardStudyModeItems,
   getFlashcardWeakReviewScore,
@@ -30,26 +29,30 @@ function createItem(
 }
 
 describe("flashcard study flow", () => {
-  it("normalizes supported study modes", () => {
+  it("normalizes study modes and falls back through review -> learn -> weak defaults", () => {
     expect(normalizeFlashcardStudyMode("review")).toBe("review");
     expect(normalizeFlashcardStudyMode("learn")).toBe("learn");
     expect(normalizeFlashcardStudyMode("weak")).toBe("weak");
     expect(normalizeFlashcardStudyMode("all")).toBeNull();
-  });
 
-  it("prefers due cards, then new cards, for the default mode", () => {
-    expect(getDefaultFlashcardStudyMode({ learn: 3, review: 2, weak: 0 })).toBe(
-      "review",
-    );
-    expect(getDefaultFlashcardStudyMode({ learn: 3, review: 0, weak: 1 })).toBe(
-      "learn",
-    );
-    expect(getDefaultFlashcardStudyMode({ learn: 0, review: 0, weak: 1 })).toBe(
-      "weak",
-    );
-  });
-
-  it("falls back when a requested mode has no cards", () => {
+    expect(
+      getInitialFlashcardStudyMode({
+        counts: { learn: 3, review: 2, weak: 0 },
+        requestedMode: null,
+      }),
+    ).toBe("review");
+    expect(
+      getInitialFlashcardStudyMode({
+        counts: { learn: 3, review: 0, weak: 1 },
+        requestedMode: null,
+      }),
+    ).toBe("learn");
+    expect(
+      getInitialFlashcardStudyMode({
+        counts: { learn: 0, review: 0, weak: 1 },
+        requestedMode: null,
+      }),
+    ).toBe("weak");
     expect(
       getInitialFlashcardStudyMode({
         counts: { learn: 4, review: 0, weak: 0 },

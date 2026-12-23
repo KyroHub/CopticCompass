@@ -23,7 +23,7 @@ describe("Coptic document vector status primitive", () => {
     expect(createServiceRoleClient).not.toHaveBeenCalled();
   });
 
-  it("reports a healthy vector table count", async () => {
+  it("reports healthy vector table counts and normalizes null counts to zero", async () => {
     await expect(
       getCopticDocumentVectorStatus({
         countDocuments: async () => ({ count: 42, error: null }),
@@ -34,9 +34,7 @@ describe("Coptic document vector status primitive", () => {
       chunkCount: 42,
       healthy: true,
     });
-  });
 
-  it("normalizes null counts to zero when the vector query succeeds", async () => {
     await expect(
       getCopticDocumentVectorStatus({
         countDocuments: async () => ({ count: null, error: null }),
@@ -49,7 +47,7 @@ describe("Coptic document vector status primitive", () => {
     });
   });
 
-  it("reports Supabase count errors as unhealthy", async () => {
+  it("reports Supabase count errors and thrown exceptions as unhealthy", async () => {
     await expect(
       getCopticDocumentVectorStatus({
         countDocuments: async () => ({
@@ -64,9 +62,7 @@ describe("Coptic document vector status primitive", () => {
       healthy: false,
       note: "relation does not exist",
     });
-  });
 
-  it("reports thrown vector status errors as unhealthy", async () => {
     await expect(
       getCopticDocumentVectorStatus({
         countDocuments: async () => {

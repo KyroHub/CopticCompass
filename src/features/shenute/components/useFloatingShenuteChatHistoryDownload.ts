@@ -24,13 +24,13 @@ type FloatingShenuteChatHistoryDownloadOptions = {
   savedAt?: Date;
 };
 
-export function buildFloatingShenuteChatHistoryFilename(savedAt = new Date()) {
+function buildFloatingShenuteChatHistoryFilename(savedAt = new Date()) {
   return `shenute-chat-history-${savedAt
     .toISOString()
     .replace(/[:.]/g, "-")}.txt`;
 }
 
-export function downloadFloatingShenuteChatHistory({
+function downloadFloatingShenuteChatHistory({
   createAnchor = () => document.createElement("a"),
   createObjectUrl = (blob) => URL.createObjectURL(blob),
   messages,

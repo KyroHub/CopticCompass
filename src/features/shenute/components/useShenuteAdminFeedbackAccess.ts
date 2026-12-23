@@ -3,7 +3,7 @@ import { useEffect, useState } from "react";
 import { createClient } from "@/lib/supabase/client";
 import type { ProfileRole } from "@/types/profile";
 
-export type ShenuteAdminFeedbackAccessClient = {
+type ShenuteAdminFeedbackAccessClient = {
   from: (table: "profiles") => {
     select: (columns: "role") => {
       eq: (
@@ -31,11 +31,11 @@ type UseShenuteAdminFeedbackAccessOptions = {
   userId?: string | null;
 };
 
-export function isShenuteAdminFeedbackRole(role: ProfileRole | null) {
+function isShenuteAdminFeedbackRole(role: ProfileRole | null) {
   return role === "admin";
 }
 
-export async function loadShenuteAdminFeedbackAccess({
+async function loadShenuteAdminFeedbackAccess({
   createSupabaseClient = createClient as CreateShenuteAdminFeedbackAccessClient,
   userId,
 }: LoadShenuteAdminFeedbackAccessOptions) {

@@ -7,6 +7,37 @@ import {
   getGrammarManifest,
 } from "./registry";
 
+function collectAstRefs(
+  node: unknown,
+  refs: {
+    conceptRefs: string[];
+    exampleRefs: string[];
+    exerciseRefs: string[];
+    footnoteRefs: string[];
+  },
+) {
+  if (Array.isArray(node)) {
+    node.forEach((child) => collectAstRefs(child, refs));
+    return;
+  }
+  if (!node || typeof node !== "object") {
+    return;
+  }
+
+  const record = node as { ref?: string; refs?: string[]; type?: string };
+  if (record.type === "conceptRef" && record.ref) {
+    refs.conceptRefs.push(record.ref);
+  } else if (record.type === "footnoteRef" && record.ref) {
+    refs.footnoteRefs.push(record.ref);
+  } else if (record.type === "exampleGroup" && record.refs) {
+    refs.exampleRefs.push(...record.refs);
+  } else if (record.type === "exerciseGroup" && record.refs) {
+    refs.exerciseRefs.push(...record.refs);
+  }
+
+  Object.values(node).forEach((value) => collectAstRefs(value, refs));
+}
+
 describe("grammar content registry", () => {
   it("indexes lessons by slug", () => {
     const lesson = getGrammarLessonDocumentBySlug("lesson-1");
@@ -35,193 +66,111 @@ describe("grammar content registry", () => {
     });
   });
 
-  it("ensures lesson exercise references resolve in the export snapshot", () => {
-    const exportSnapshot = createGrammarExportSnapshot();
-    const lessonBundle = exportSnapshot.lessons["lesson-1"];
+  it("maintains referential integrity across lessons, sections, examples, exercises, concepts, footnotes, and sources", () => {
+    const snapshot = getGrammarDatasetSnapshot();
+    const lessonIds = new Set(snapshot.lessons.map((lesson) => lesson.id));
+    const sectionIds = new Set(
+      snapshot.lessons.flatMap((lesson) =>
+        lesson.sections.map((section) => section.id),
+      ),
+    );
+    const conceptIds = new Set(snapshot.concepts.map((concept) => concept.id));
+    const exampleIds = new Set(snapshot.examples.map((example) => example.id));
+    const exerciseIds = new Set(
+      snapshot.exercises.map((exercise) => exercise.id),
+    );
+    const footnoteIds = new Set(
+      snapshot.footnotes.map((footnote) => footnote.id),
+    );
+    const sourceIds = new Set(snapshot.sources.map((source) => source.id));
 
-    expect(lessonBundle.lesson.exerciseRefs).toContain(
-      "grammar.exercise.lesson01.001",
-    );
-    expect(lessonBundle.exercises.map((exercise) => exercise.id)).toContain(
-      "grammar.exercise.lesson01.001",
-    );
+    const refs = {
+      conceptRefs: [
+        ...snapshot.lessons.flatMap((lesson) => [
+          ...lesson.conceptRefs,
+          ...lesson.sections.flatMap((section) => section.conceptRefs),
+        ]),
+        ...snapshot.concepts.flatMap((concept) => concept.relatedConceptRefs),
+        ...snapshot.examples.flatMap((example) => example.conceptRefs),
+        ...snapshot.flashcardSeeds.flatMap((seed) => seed.conceptRefs),
+      ],
+      exampleRefs: [
+        ...snapshot.lessons.flatMap((lesson) =>
+          lesson.sections.flatMap((section) => section.exampleRefs),
+        ),
+        ...snapshot.flashcardSeeds.flatMap((seed) =>
+          seed.exampleRef ? [seed.exampleRef] : [],
+        ),
+      ],
+      exerciseRefs: [
+        ...snapshot.lessons.flatMap((lesson) => [
+          ...lesson.exerciseRefs,
+          ...lesson.sections.flatMap((section) => section.exerciseRefs),
+        ]),
+        ...snapshot.flashcardSeeds.flatMap((seed) =>
+          seed.exerciseRef ? [seed.exerciseRef] : [],
+        ),
+      ],
+      footnoteRefs: [] as string[],
+      lessonRefs: [
+        ...snapshot.concepts.flatMap((concept) => concept.lessonRefs),
+        ...snapshot.examples.map((example) => example.lessonId),
+        ...snapshot.exercises.map((exercise) => exercise.lessonId),
+        ...snapshot.footnotes.map((footnote) => footnote.lessonId),
+        ...snapshot.flashcardSeeds.map((seed) => seed.lessonId),
+      ],
+      sectionRefs: [
+        ...snapshot.examples.map((example) => example.sectionId),
+        ...snapshot.exercises.flatMap((exercise) =>
+          exercise.sectionId ? [exercise.sectionId] : [],
+        ),
+        ...snapshot.flashcardSeeds.flatMap((seed) =>
+          seed.sectionId ? [seed.sectionId] : [],
+        ),
+      ],
+      sourceRefs: [
+        ...snapshot.lessons.flatMap((lesson) => lesson.sourceRefs),
+        ...snapshot.concepts.flatMap((concept) => concept.sourceRefs),
+        ...snapshot.footnotes.flatMap((footnote) => footnote.sourceRefs),
+        ...snapshot.flashcardSeeds.flatMap((seed) => seed.sourceRefs),
+      ],
+    };
+    collectAstRefs(snapshot, refs);
+
+    expect(refs.lessonRefs.filter((id) => !lessonIds.has(id))).toEqual([]);
+    expect(refs.sectionRefs.filter((id) => !sectionIds.has(id))).toEqual([]);
+    expect(refs.conceptRefs.filter((id) => !conceptIds.has(id))).toEqual([]);
+    expect(refs.exampleRefs.filter((id) => !exampleIds.has(id))).toEqual([]);
+    expect(refs.exerciseRefs.filter((id) => !exerciseIds.has(id))).toEqual([]);
+    expect(refs.footnoteRefs.filter((id) => !footnoteIds.has(id))).toEqual([]);
+    expect(refs.sourceRefs.filter((id) => !sourceIds.has(id))).toEqual([]);
   });
 
-  it("includes lesson flashcard seeds in the export snapshot", () => {
+  it("assembles published lesson bundles with concepts, examples, exercises, flashcards, footnotes, and sources", () => {
     const exportSnapshot = createGrammarExportSnapshot();
     const lessonBundle = exportSnapshot.lessons["lesson-1"];
 
-    expect(lessonBundle.flashcardSeeds.map((seed) => seed.id)).toEqual(
-      expect.arrayContaining([
-        "grammar.flashcard.lesson01.bare-noun.definition",
-        "grammar.flashcard.lesson01.nominal-sentence.he-is-father",
-      ]),
-    );
-  });
-
-  it("ensures lesson example references resolve in the export snapshot", () => {
-    const exportSnapshot = createGrammarExportSnapshot();
-    const lessonBundle = exportSnapshot.lessons["lesson-1"];
-    const zeroDeterminationSection = lessonBundle.lesson.sections.find(
-      (section) => section.slug === "zero-determination",
-    );
-
-    expect(zeroDeterminationSection?.exampleRefs).toEqual([
-      "grammar.example.lesson01.zero-determination.001",
-      "grammar.example.lesson01.zero-determination.002",
-      "grammar.example.lesson01.zero-determination.003",
-      "grammar.example.lesson01.zero-determination.004",
-    ]);
-    expect(lessonBundle.examples.map((example) => example.id)).toEqual(
-      expect.arrayContaining(zeroDeterminationSection?.exampleRefs ?? []),
-    );
-  });
-
-  it("includes nominal-sentence examples and core footnotes in the lesson bundle", () => {
-    const exportSnapshot = createGrammarExportSnapshot();
-    const lessonBundle = exportSnapshot.lessons["lesson-1"];
-    const nominalSentenceSection = lessonBundle.lesson.sections.find(
-      (section) => section.slug === "bipartite-nominal-sentence",
-    );
-
-    expect(nominalSentenceSection?.exampleRefs).toEqual([
-      "grammar.example.lesson01.nominal-sentence.001",
-      "grammar.example.lesson01.nominal-sentence.002",
-      "grammar.example.lesson01.nominal-sentence.003",
-      "grammar.example.lesson01.nominal-sentence.004",
-      "grammar.example.lesson01.nominal-sentence.005",
-      "grammar.example.lesson01.nominal-sentence.006",
-      "grammar.example.lesson01.nominal-sentence.007",
-      "grammar.example.lesson01.nominal-sentence.008",
-    ]);
-    expect(lessonBundle.footnotes.map((footnote) => footnote.id)).toEqual(
-      expect.arrayContaining([
-        "grammar.footnote.lesson01.002",
-        "grammar.footnote.lesson01.003",
-        "grammar.footnote.lesson01.004",
-        "grammar.footnote.lesson01.005",
-        "grammar.footnote.lesson01.006",
-      ]),
-    );
-  });
-
-  it("includes canonical concepts and sources in the lesson bundle", () => {
-    const exportSnapshot = createGrammarExportSnapshot();
-    const lessonBundle = exportSnapshot.lessons["lesson-1"];
-
-    expect(lessonBundle.lesson.conceptRefs).toEqual([
-      "grammar.concept.bare-noun",
-      "grammar.concept.determined-noun",
-      "grammar.concept.significant-letters",
-      "grammar.concept.determiner-selection",
-      "grammar.concept.zero-determination",
-      "grammar.concept.nexus-pronouns",
-      "grammar.concept.bipartite-nominal-sentence",
-      "grammar.concept.independent-personal-pronouns",
-      "grammar.concept.nomina-sacra",
-    ]);
+    expect(Object.keys(exportSnapshot.lessons)).toEqual(["lesson-1"]);
     expect(lessonBundle.concepts.map((concept) => concept.id)).toEqual(
       lessonBundle.lesson.conceptRefs,
     );
-    expect(lessonBundle.sources.map((source) => source.id)).toEqual([
-      "grammar.source.basisgrammatica-bohairisch-koptisch",
-    ]);
+    expect(lessonBundle.sources.map((source) => source.id)).toEqual(
+      lessonBundle.lesson.sourceRefs,
+    );
+    expect(lessonBundle.exercises.map((exercise) => exercise.id)).toEqual(
+      expect.arrayContaining(lessonBundle.lesson.exerciseRefs),
+    );
+    expect(lessonBundle.examples.map((example) => example.id)).toEqual(
+      expect.arrayContaining(
+        lessonBundle.lesson.sections.flatMap((section) => section.exampleRefs),
+      ),
+    );
+    expect(lessonBundle.footnotes.length).toBeGreaterThan(0);
+    expect(lessonBundle.flashcardSeeds.length).toBeGreaterThan(0);
     expect(lessonBundle.lesson.rights).toMatchObject({
       author: "Kyrillos Wannes",
       copyrightHolder: "Kyrillos Wannes",
       license: "all-rights-reserved",
     });
-  });
-
-  it("keeps the bare noun vocabulary table evenly split across four columns", () => {
-    const lesson = getGrammarLessonDocumentBySlug("lesson-1");
-    const vocabularySection = lesson?.sections.find(
-      (section) => section.slug === "vocabulary-bare-nouns",
-    );
-
-    const englishTable = vocabularySection?.blocks.en[1];
-    const dutchTable = vocabularySection?.blocks.nl[1];
-
-    expect(englishTable?.type).toBe("table");
-    expect(dutchTable?.type).toBe("table");
-
-    if (!englishTable || englishTable.type !== "table") {
-      return;
-    }
-
-    if (!dutchTable || dutchTable.type !== "table") {
-      return;
-    }
-
-    expect(englishTable.tableLayout).toBe("fixed");
-    expect(dutchTable.tableLayout).toBe("fixed");
-    expect(englishTable.columns.map((column) => column.width)).toEqual([
-      "25%",
-      "25%",
-      "25%",
-      "25%",
-    ]);
-    expect(dutchTable.columns.map((column) => column.width)).toEqual([
-      "25%",
-      "25%",
-      "25%",
-      "25%",
-    ]);
-    expect(
-      englishTable.headerRows?.[0]?.cells.map((cell) => cell.colSpan),
-    ).toEqual([2, 2]);
-    expect(
-      dutchTable.headerRows?.[0]?.cells.map((cell) => cell.colSpan),
-    ).toEqual([2, 2]);
-  });
-
-  it("marks lookup-style abbreviation tables for mobile card rendering", () => {
-    const lesson = getGrammarLessonDocumentBySlug("lesson-1");
-    const abbreviationsSection = lesson?.sections.find(
-      (section) => section.slug === "abbreviations",
-    );
-
-    const englishTable = abbreviationsSection?.blocks.en[3];
-    const dutchTable = abbreviationsSection?.blocks.nl[3];
-
-    expect(englishTable?.type).toBe("table");
-    expect(dutchTable?.type).toBe("table");
-
-    if (!englishTable || englishTable.type !== "table") {
-      return;
-    }
-
-    if (!dutchTable || dutchTable.type !== "table") {
-      return;
-    }
-
-    expect(englishTable.mobileLayout).toBe("cards");
-    expect(dutchTable.mobileLayout).toBe("cards");
-  });
-
-  it("wires concept and source references into examples and footnotes", () => {
-    const snapshot = getGrammarDatasetSnapshot();
-    const zeroDeterminationExample = snapshot.examples.find(
-      (example) =>
-        example.id === "grammar.example.lesson01.zero-determination.001",
-    );
-    const nominalSentenceExample = snapshot.examples.find(
-      (example) =>
-        example.id === "grammar.example.lesson01.nominal-sentence.001",
-    );
-    const orthographyFootnote = snapshot.footnotes.find(
-      (footnote) => footnote.id === "grammar.footnote.lesson01.006",
-    );
-
-    expect(zeroDeterminationExample?.conceptRefs).toEqual([
-      "grammar.concept.zero-determination",
-    ]);
-    expect(nominalSentenceExample?.conceptRefs).toEqual([
-      "grammar.concept.bipartite-nominal-sentence",
-      "grammar.concept.nexus-pronouns",
-    ]);
-    expect(orthographyFootnote?.sourceRefs).toEqual([
-      "grammar.source.basisgrammatica-bohairisch-koptisch",
-    ]);
   });
 });

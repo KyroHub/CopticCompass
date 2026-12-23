@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
 
+import type { EntryFavoriteWithEntry } from "@/features/dictionary/lib/entryActions";
 import type { LexicalEntry } from "@/features/dictionary/types";
-import {
-  buildDictionaryFlashcardsDeckReadModel,
-  buildGeneratedDictionaryFlashcardSources,
-  getDictionaryFlashcardDeckDefinition,
-  isDictionaryFlashcardDeckId,
-  toDictionaryFlashcardDeckSummary,
-} from "@/features/practice/lib/dictionaryDecks";
+import { buildGeneratedDictionaryFlashcardSources } from "@/features/practice/lib/dictionaryDecks";
+import { buildSavedEntriesPracticeReadModel } from "@/features/practice/lib/savedEntriesDeck";
 import type { DictionaryFlashcardRow } from "@/features/practice/types";
 
 function createEntry(overrides: Partial<LexicalEntry> = {}): LexicalEntry {
@@ -33,6 +29,20 @@ function createEntry(overrides: Partial<LexicalEntry> = {}): LexicalEntry {
   };
 }
 
+function createFavorite(
+  entry: LexicalEntry | null,
+  createdAt = "2026-05-26T10:00:00.000Z",
+): EntryFavoriteWithEntry {
+  return {
+    entry,
+    favorite: {
+      created_at: createdAt,
+      entry_id: entry ? String(entry.id) : "missing",
+      user_id: "user-123",
+    },
+  };
+}
+
 function createFlashcardRow(
   overrides: Partial<DictionaryFlashcardRow> = {},
 ): DictionaryFlashcardRow {
@@ -55,23 +65,6 @@ function createFlashcardRow(
 }
 
 describe("dictionary flashcard decks", () => {
-  it("narrows supported deck ids", () => {
-    expect(isDictionaryFlashcardDeckId("saved-entries")).toBe(true);
-    expect(isDictionaryFlashcardDeckId("bohairic-nouns")).toBe(true);
-    expect(isDictionaryFlashcardDeckId("bohairic-verbs")).toBe(true);
-    expect(isDictionaryFlashcardDeckId("sahidic-nouns")).toBe(true);
-    expect(isDictionaryFlashcardDeckId("greek-loanwords")).toBe(true);
-    expect(isDictionaryFlashcardDeckId("unknown")).toBe(false);
-  });
-
-  it("keeps a readable scope label for broad generated decks", () => {
-    expect(
-      toDictionaryFlashcardDeckSummary(
-        getDictionaryFlashcardDeckDefinition("greek-loanwords"),
-      ).scopeLabelKey,
-    ).toBe("practice.deckScope.greekOrigin");
-  });
-
   it("builds generated deck sources from dictionary predicates", () => {
     const bohairicNoun = createEntry({
       dialects: { B: { absolute: "ⲣⲱⲙⲓ" } },
@@ -158,41 +151,68 @@ describe("dictionary flashcard decks", () => {
     ]);
   });
 
-  it("joins generated sources to existing scheduler rows", () => {
-    const candidateSources = buildGeneratedDictionaryFlashcardSources({
-      deckId: "bohairic-nouns",
-      dictionary: [
-        createEntry({ dialects: { B: { absolute: "ⲣⲱⲙⲓ" } }, id: 10 }),
-        createEntry({
-          dialects: { B: { absolute: "ϣⲏⲣⲓ" } },
-          headword: "ϣⲏⲣⲓ",
-          id: 11,
-        }),
-      ],
-      language: "en",
-    });
-
-    const deck = buildDictionaryFlashcardsDeckReadModel({
-      candidateSources,
+  it("queues due saved-entry cards before new cards", () => {
+    const dueEntry = createEntry({ id: 10, headword: "ⲣⲱⲙⲉ" });
+    const newEntry = createEntry({ id: 11, headword: "ϣⲏⲣⲓ" });
+    const scheduledEntry = createEntry({ id: 12, headword: "ⲏⲓ" });
+    const deck = buildSavedEntriesPracticeReadModel({
       existingFlashcards: [
         createFlashcardRow({
           due_at: "2026-05-26T09:00:00.000Z",
           id: "due-card",
           source_id: "10",
         }),
+        createFlashcardRow({
+          due_at: "2026-05-27T09:00:00.000Z",
+          id: "scheduled-card",
+          source_id: "12",
+        }),
       ],
+      favorites: [
+        createFavorite(newEntry, "2026-05-26T10:00:00.000Z"),
+        createFavorite(scheduledEntry, "2026-05-26T10:01:00.000Z"),
+        createFavorite(dueEntry, "2026-05-26T10:02:00.000Z"),
+      ],
+      language: "en",
       now: new Date("2026-05-26T12:00:00.000Z"),
+      preferredDialect: "B",
+      queueLimit: 2,
     });
 
-    expect(deck.queue.slice(0, 2).map((item) => item.flashcardId)).toEqual([
+    expect(deck.queue.map((item) => item.flashcardId)).toEqual([
       "due-card",
       null,
     ]);
+    expect(deck.queue.map((item) => item.status)).toEqual(["due", "new"]);
+    expect(deck.nextDueAt).toBe("2026-05-27T09:00:00.000Z");
     expect(deck.stats).toMatchObject({
-      availableCards: 6,
+      availableCards: 9,
       dueCards: 1,
-      newCards: 5,
-      totalSourceEntries: 6,
+      newCards: 7,
+      scheduledCards: 1,
+      totalSourceEntries: 3,
+    });
+  });
+
+  it("counts missing and unusable saved entries", () => {
+    const unusableEntry = createEntry({
+      id: 20,
+      senses: [{ grammar: { pos: "UNKNOWN" } }],
+    });
+    const deck = buildSavedEntriesPracticeReadModel({
+      existingFlashcards: [],
+      favorites: [createFavorite(null), createFavorite(unusableEntry)],
+      language: "en",
+      now: new Date("2026-05-26T12:00:00.000Z"),
+      preferredDialect: "B",
+    });
+
+    expect(deck.items).toEqual([]);
+    expect(deck.queue).toEqual([]);
+    expect(deck.stats).toMatchObject({
+      availableCards: 0,
+      missingEntries: 2,
+      totalSourceEntries: 2,
     });
   });
 });

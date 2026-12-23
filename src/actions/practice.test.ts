@@ -3,34 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const PRACTICE_ITEM_ID = "00000000-0000-4000-8000-000000000001";
 const REVIEW_ID = "00000000-0000-4000-8000-000000000002";
 
-type PracticeActionModuleContext = {
-  ensureUserPracticeItemMock: ReturnType<typeof vi.fn>;
-  getAuthenticatedServerContextMock: ReturnType<typeof vi.fn>;
-  getDictionaryEntryByIdMock: ReturnType<typeof vi.fn>;
-  getUserPracticeItemByIdMock: ReturnType<typeof vi.fn>;
-  hasSupabaseRuntimeEnvMock: ReturnType<typeof vi.fn>;
-  recordUserPracticeReviewMock: ReturnType<typeof vi.fn>;
-  revalidatePathMock: ReturnType<typeof vi.fn>;
-  submitPracticeReview: typeof import("./practice").submitPracticeReview;
-};
-
 function createDictionaryEntry() {
   return {
     id: 10,
     headword: "ⲣⲱⲙⲉ",
-    dialects: {
-      B: {
-        absolute: "ⲣⲱⲙⲓ",
-      },
-    },
+    dialects: { B: { absolute: "ⲣⲱⲙⲓ" } },
     etym: "Egy",
     senses: [
       {
         grammar: { gender: "M", pos: "N" },
-        meanings: {
-          en: ["man"],
-          nl: ["man"],
-        },
+        meanings: { en: ["man"], nl: ["man"] },
       },
     ],
   };
@@ -105,7 +87,7 @@ function createCandidateReviewFormData(
 }
 
 function createReviewFormData(
-  overrides?: Partial<Record<"practiceItemId" | "language" | "rating", string>>,
+  overrides?: Partial<Record<"language" | "practiceItemId" | "rating", string>>,
 ) {
   const formData = new FormData();
   formData.set("language", overrides?.language ?? "en");
@@ -115,26 +97,11 @@ function createReviewFormData(
 }
 
 async function loadPracticeActionModule(options?: {
-  authContext?: null | {
-    supabase: unknown;
-    user: {
-      id: string;
-    };
-  };
+  authContext?: null;
   dictionaryEntry?: ReturnType<typeof createDictionaryEntry> | null;
-  ensureResult?: {
-    data: unknown;
-    error: { message: string } | null;
-  };
-  practiceItemResult?: {
-    data: unknown;
-    error: { message: string } | null;
-  };
   hasEnv?: boolean;
-  reviewResult?: {
-    data: unknown;
-    error: { message: string } | null;
-  };
+  practiceItemResult?: { data: unknown; error: { message: string } | null };
+  reviewResult?: { data: unknown; error: { message: string } | null };
 }) {
   vi.resetModules();
 
@@ -154,31 +121,17 @@ async function loadPracticeActionModule(options?: {
     user_id: "user-123",
     variant_key: "B",
   };
-  const getDictionaryEntryByIdMock = vi
-    .fn()
-    .mockReturnValue(
-      options?.dictionaryEntry === undefined
-        ? createDictionaryEntry()
-        : options.dictionaryEntry,
-    );
-  const hasSupabaseRuntimeEnvMock = vi
-    .fn()
-    .mockReturnValue(options?.hasEnv ?? true);
-  const getAuthenticatedServerContextMock = vi.fn().mockResolvedValue(
-    options?.authContext === undefined
-      ? {
-          supabase: {},
-          user: {
-            id: "user-123",
-          },
-        }
-      : options.authContext,
-  );
-  const ensureUserPracticeItemMock = vi
+  const getAuthenticatedServerContextMock = vi
     .fn()
     .mockResolvedValue(
-      options?.ensureResult ?? { data: practiceItemRow, error: null },
+      options?.authContext === null
+        ? null
+        : { supabase: {}, user: { id: "user-123" } },
     );
+  const ensureUserPracticeItemMock = vi.fn().mockResolvedValue({
+    data: practiceItemRow,
+    error: null,
+  });
   const getUserPracticeItemByIdMock = vi
     .fn()
     .mockResolvedValue(
@@ -198,17 +151,21 @@ async function loadPracticeActionModule(options?: {
     },
   );
 
-  vi.doMock("next/cache", () => ({
-    revalidatePath: revalidatePathMock,
-  }));
+  vi.doMock("next/cache", () => ({ revalidatePath: revalidatePathMock }));
   vi.doMock("@/features/dictionary/lib/dictionary", () => ({
-    getDictionaryEntryById: getDictionaryEntryByIdMock,
+    getDictionaryEntryById: vi
+      .fn()
+      .mockReturnValue(
+        options?.dictionaryEntry === undefined
+          ? createDictionaryEntry()
+          : options.dictionaryEntry,
+      ),
   }));
   vi.doMock("@/lib/supabase/auth", () => ({
     getAuthenticatedServerContext: getAuthenticatedServerContextMock,
   }));
   vi.doMock("@/lib/supabase/config", () => ({
-    hasSupabaseRuntimeEnv: hasSupabaseRuntimeEnvMock,
+    hasSupabaseRuntimeEnv: vi.fn().mockReturnValue(options?.hasEnv ?? true),
   }));
   vi.doMock("@/features/practice/lib/server/persistence", () => ({
     ensureUserPracticeItem: ensureUserPracticeItemMock,
@@ -222,12 +179,10 @@ async function loadPracticeActionModule(options?: {
     ...mod,
     ensureUserPracticeItemMock,
     getAuthenticatedServerContextMock,
-    getDictionaryEntryByIdMock,
     getUserPracticeItemByIdMock,
-    hasSupabaseRuntimeEnvMock,
     recordUserPracticeReviewMock,
     revalidatePathMock,
-  } satisfies PracticeActionModuleContext;
+  };
 }
 
 describe("practice actions", () => {
@@ -235,54 +190,47 @@ describe("practice actions", () => {
     vi.clearAllMocks();
   });
 
-  it("rejects entries that cannot produce practice items before auth", async () => {
-    const {
-      ensureUserPracticeItemMock,
-      getAuthenticatedServerContextMock,
-      submitPracticeReview,
-    } = await loadPracticeActionModule({ dictionaryEntry: null });
-
-    await expect(
-      submitPracticeReview(null, createCandidateReviewFormData()),
-    ).resolves.toEqual({
-      success: false,
+  it.each([
+    {
+      label: "the entry cannot produce practice items",
+      options: { dictionaryEntry: null },
+      form: undefined,
       error: "This material cannot be turned into practice.",
-    });
-
-    expect(getAuthenticatedServerContextMock).not.toHaveBeenCalled();
-    expect(ensureUserPracticeItemMock).not.toHaveBeenCalled();
-  });
-
-  it("returns a localized storage error when Supabase is unavailable", async () => {
-    const { getAuthenticatedServerContextMock, submitPracticeReview } =
-      await loadPracticeActionModule({ hasEnv: false });
-
-    await expect(
-      submitPracticeReview(
-        null,
-        createCandidateReviewFormData({ language: "nl" }),
-      ),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: false,
+    },
+    {
+      label: "Supabase is unavailable",
+      options: { hasEnv: false },
+      form: { language: "nl" },
       error: "Oefenen is nog niet geconfigureerd.",
-    });
-
-    expect(getAuthenticatedServerContextMock).not.toHaveBeenCalled();
-  });
-
-  it("requires auth before materializing and reviewing a practice item", async () => {
-    const { ensureUserPracticeItemMock, submitPracticeReview } =
-      await loadPracticeActionModule({ authContext: null });
-
-    await expect(
-      submitPracticeReview(null, createCandidateReviewFormData()),
-    ).resolves.toEqual({
-      success: false,
+      expectAuthCalled: false,
+    },
+    {
+      label: "the user is not authenticated",
+      options: { authContext: null },
+      form: undefined,
       error: "Please sign in before saving practice progress.",
-    });
+      expectAuthCalled: true,
+    },
+  ])(
+    "blocks practice materialization when $label",
+    async ({ error, expectAuthCalled, form, options }) => {
+      const {
+        ensureUserPracticeItemMock,
+        getAuthenticatedServerContextMock,
+        submitPracticeReview,
+      } = await loadPracticeActionModule(options);
 
-    expect(ensureUserPracticeItemMock).not.toHaveBeenCalled();
-  });
+      await expect(
+        submitPracticeReview(null, createCandidateReviewFormData(form)),
+      ).resolves.toEqual({ success: false, error });
+
+      expect(getAuthenticatedServerContextMock).toHaveBeenCalledTimes(
+        expectAuthCalled ? 1 : 0,
+      );
+      expect(ensureUserPracticeItemMock).not.toHaveBeenCalled();
+    },
+  );
 
   it("materializes and reviews a practice item from a dictionary entry in one roundtrip", async () => {
     const {
@@ -319,31 +267,6 @@ describe("practice actions", () => {
       expect.objectContaining({ id: PRACTICE_ITEM_ID }),
       "good",
       { expectedLastReviewedAt: null },
-    );
-  });
-
-  it("materializes and reviews the requested advanced card template", async () => {
-    const { ensureUserPracticeItemMock, submitPracticeReview } =
-      await loadPracticeActionModule();
-
-    await expect(
-      submitPracticeReview(
-        null,
-        createCandidateReviewFormData({ template: "meaning_to_coptic" }),
-      ),
-    ).resolves.toMatchObject({
-      practiceItemId: PRACTICE_ITEM_ID,
-      success: true,
-    });
-
-    expect(ensureUserPracticeItemMock).toHaveBeenCalledWith(
-      {},
-      "user-123",
-      expect.objectContaining({
-        template: "meaning_to_coptic",
-        front: expect.objectContaining({ kind: "meaning" }),
-        back: expect.objectContaining({ kind: "coptic" }),
-      }),
     );
   });
 

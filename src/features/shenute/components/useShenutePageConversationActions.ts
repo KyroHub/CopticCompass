@@ -59,7 +59,7 @@ function scheduleShenutePageTranscriptScroll({
   });
 }
 
-export function regenerateShenutePageMessage({
+function regenerateShenutePageMessage({
   handoffPageContext,
   inferenceProvider,
   isLoading,
@@ -98,7 +98,7 @@ export function regenerateShenutePageMessage({
   return true;
 }
 
-export function continueShenutePageConversation({
+function continueShenutePageConversation({
   continuePrompt,
   handoffPageContext,
   inferenceProvider,
@@ -141,7 +141,7 @@ export function continueShenutePageConversation({
   return true;
 }
 
-export function selectShenutePageStarterPrompt({
+function selectShenutePageStarterPrompt({
   messageInput,
   prompt,
   requestAnimationFrame = window.requestAnimationFrame,
@@ -168,7 +168,7 @@ export function selectShenutePageStarterPrompt({
   });
 }
 
-export function scrollShenutePageToLatestMessage({
+function scrollShenutePageToLatestMessage({
   messageInput,
   scrollTranscriptToBottom,
   setIsUtilityChromeCollapsed,
@@ -182,7 +182,7 @@ export function scrollShenutePageToLatestMessage({
   messageInput?.focus({ preventScroll: true });
 }
 
-export function focusShenutePageMessageInput({
+function focusShenutePageMessageInput({
   scrollTranscriptToBottom,
   setIsUtilityChromeCollapsed,
   setTimeout = window.setTimeout,

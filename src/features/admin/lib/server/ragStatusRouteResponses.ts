@@ -32,7 +32,7 @@ function getCheckedAtTimestamp(checkedAt?: string) {
   return checkedAt ?? new Date().toISOString();
 }
 
-export function buildAdminRagUnavailableStatusResponse(
+function buildAdminRagUnavailableStatusResponse(
   checkedAt?: string,
 ): AdminRagRouteStatusResponse {
   return {

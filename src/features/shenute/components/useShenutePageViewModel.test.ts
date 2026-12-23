@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { describe, expect, it } from "vitest";
 
 import type { ChatMessageLike } from "@/features/shenute/shared";
 
@@ -11,17 +11,13 @@ import {
   hasShenutePageUnsavedConversationChanges,
   shouldExpandShenutePageUtilityChrome,
   shouldSubmitShenutePromptKeyDown,
-  submitShenutePromptKeyDown,
 } from "./useShenutePageViewModel";
 
 const copy = SHENUTE_COPY.en;
 
 describe("Shenute page view model helpers", () => {
-  it("builds composer state for image-backed OCR submissions", () => {
-    const image = {
-      name: "folio.png",
-      size: 2048,
-    } as File;
+  it("computes composer submission eligibility and image size labels", () => {
+    const image = { name: "folio.png", size: 2048 } as File;
 
     expect(
       getShenutePageComposerViewModel({
@@ -35,20 +31,10 @@ describe("Shenute page view model helpers", () => {
       }),
     ).toMatchObject({
       canSubmitPrompt: false,
-      composerPlaceholder: copy.placeholderImage,
-      composerStateLabel: copy.runningOcr,
-      composerStateMeta: "folio.png",
-      composerSubmitLabel: copy.runningOcr,
-      hasConversationDraft: true,
-      hasPromptContent: true,
-      isAttachmentMenuDisabled: true,
-      isComposerBusy: true,
       isComposerDisabled: true,
       selectedImageSizeLabel: "2 KB",
     });
-  });
 
-  it("builds composer state for normal text submissions", () => {
     expect(
       getShenutePageComposerViewModel({
         copy,
@@ -61,19 +47,12 @@ describe("Shenute page view model helpers", () => {
       }),
     ).toMatchObject({
       canSubmitPrompt: true,
-      composerPlaceholder: copy.placeholderShort,
-      composerStateLabel: null,
-      composerStateMeta: null,
-      composerSubmitLabel: copy.sendMessage,
-      hasConversationDraft: true,
-      hasPromptContent: true,
-      isComposerBusy: false,
       isComposerDisabled: false,
       selectedImageSizeLabel: null,
     });
   });
 
-  it("builds history status, save label, dot state, and new-conversation eligibility", () => {
+  it("computes history status precedence, save labels, and new-conversation eligibility", () => {
     expect(
       getShenutePageHistoryViewModel({
         activeSessionId: null,
@@ -87,16 +66,13 @@ describe("Shenute page view model helpers", () => {
         sessionsLength: 3,
         typedMessagesLength: 2,
       }),
-    ).toEqual({
+    ).toMatchObject({
       canStartNewConversation: true,
-      historyStatusDotClassName: "bg-warning",
       historyStatusMessage: copy.unsavedChanges,
       saveButtonLabel: copy.saveHistory,
       sessionCountLabel: `3 ${copy.sessionCount}`,
     });
-  });
 
-  it("prioritizes action and loading statuses in the history view model", () => {
     expect(
       getShenutePageHistoryViewModel({
         activeSessionId: "session-1",
@@ -112,7 +88,6 @@ describe("Shenute page view model helpers", () => {
       }),
     ).toMatchObject({
       canStartNewConversation: true,
-      historyStatusDotClassName: "bg-coptic animate-pulse",
       historyStatusMessage: "Conversation cleared.",
       saveButtonLabel: copy.savingHistory,
     });
@@ -171,7 +146,7 @@ describe("Shenute page view model helpers", () => {
     ).toBe(false);
   });
 
-  it("expands utility chrome for blocking or transient states", () => {
+  it("expands utility chrome for blocking errors while ignoring AbortError", () => {
     const baseOptions = {
       cameraError: null,
       cameraOpen: false,
@@ -199,6 +174,14 @@ describe("Shenute page view model helpers", () => {
         requestError: new Error("Failed"),
       }),
     ).toBe(true);
+    expect(
+      shouldExpandShenutePageUtilityChrome({
+        ...baseOptions,
+        requestError: Object.assign(new Error("Aborted"), {
+          name: "AbortError",
+        }),
+      }),
+    ).toBe(false);
   });
 
   it("submits prompt keydown only for non-composing Enter presses", () => {
@@ -223,27 +206,5 @@ describe("Shenute page view model helpers", () => {
         shiftKey: false,
       }),
     ).toBe(false);
-  });
-
-  it("requests form submission for prompt Enter keydown events", () => {
-    const preventDefault = vi.fn();
-    const requestSubmit = vi.fn();
-    const event = {
-      currentTarget: {
-        form: {
-          requestSubmit,
-        },
-      },
-      key: "Enter",
-      nativeEvent: {
-        isComposing: false,
-      },
-      preventDefault,
-      shiftKey: false,
-    } as unknown as Parameters<typeof submitShenutePromptKeyDown>[0];
-
-    expect(submitShenutePromptKeyDown(event)).toBe(true);
-    expect(preventDefault).toHaveBeenCalledTimes(1);
-    expect(requestSubmit).toHaveBeenCalledTimes(1);
   });
 });

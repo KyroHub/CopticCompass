@@ -36,7 +36,7 @@ export function hasAiProviderToken(
   return Boolean(env[AI_PROVIDER_TOKEN_ENV_KEYS[provider]]);
 }
 
-export function getConfiguredAiProviderLabels(env: AiProviderStatusEnv) {
+function getConfiguredAiProviderLabels(env: AiProviderStatusEnv) {
   return AI_PROVIDER_ENV_KEYS.flatMap(({ envKey, label }) =>
     env[envKey] ? [label] : [],
   );

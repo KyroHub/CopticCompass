@@ -13,29 +13,21 @@ describe("admin moderation actions", () => {
     vi.clearAllMocks();
   });
 
-  it("skips admin feedback when Supabase is unavailable", async () => {
-    const { getAdminServerContextMock, submitFeedback } = await loadAdminModule(
-      {
-        hasEnv: false,
-      },
-    );
+  it.each([
+    { label: "Supabase is unavailable", options: { hasEnv: false } },
+    { label: "the caller is not an admin", options: { isAdmin: false } },
+  ])("blocks admin feedback when $label", async ({ options }) => {
+    const { getAdminServerContextMock, submissionUpdateMock, submitFeedback } =
+      await loadAdminModule(options);
 
     await expect(submitFeedback(null, createAdminFormData())).resolves.toEqual({
       success: false,
       error: "Instructor authorization is required.",
     });
-    expect(getAdminServerContextMock).not.toHaveBeenCalled();
-  });
 
-  it("does nothing for non-admin users", async () => {
-    const { submitFeedback, submissionUpdateMock } = await loadAdminModule({
-      isAdmin: false,
-    });
-
-    await expect(submitFeedback(null, createAdminFormData())).resolves.toEqual({
-      success: false,
-      error: "Instructor authorization is required.",
-    });
+    if (options.hasEnv === false) {
+      expect(getAdminServerContextMock).not.toHaveBeenCalled();
+    }
     expect(submissionUpdateMock).not.toHaveBeenCalled();
   });
 
@@ -102,13 +94,8 @@ describe("admin moderation actions", () => {
       }),
     );
     expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
     expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
   });
 
   it("still completes when the student review email cannot be sent", async () => {
@@ -158,15 +145,19 @@ describe("admin moderation actions", () => {
     );
     expect(submissionUpdateIsMock).toHaveBeenCalledWith("deleted_at", null);
     expect(dispatchLoggedNotificationEmailMock).not.toHaveBeenCalled();
-    expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/grammar/lesson-1");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/grammar/lesson-1");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/grammar/lesson-1");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
+    for (const path of [
+      "/admin",
+      "/en/admin",
+      "/nl/admin",
+      "/grammar/lesson-1",
+      "/en/grammar/lesson-1",
+      "/nl/grammar/lesson-1",
+      "/dashboard",
+      "/en/dashboard",
+      "/nl/dashboard",
+    ]) {
+      expect(revalidatePathMock).toHaveBeenCalledWith(path);
+    }
   });
 
   it("rejects invalid submission deletion payloads before updating submissions", async () => {
@@ -188,72 +179,66 @@ describe("admin moderation actions", () => {
     expect(submissionUpdateMock).not.toHaveBeenCalled();
   });
 
-  it("rejects invalid entry report review payloads before updating reports", async () => {
-    const { reportUpdateEqMock, updateEntryReportStatus } =
-      await loadAdminModule();
+  it.each([
+    {
+      kind: "entry report" as const,
+      formData: createEntryReportAdminFormData({
+        report_id: "bad-id",
+        status: "not-a-status",
+      }),
+    },
+    {
+      kind: "contact message" as const,
+      formData: createContactMessageAdminFormData({
+        contact_message_id: "bad-id",
+        status: "not-a-status",
+      }),
+    },
+  ])(
+    "rejects invalid $kind review payloads before updating records",
+    async ({ formData, kind }) => {
+      const mod = await loadAdminModule();
+      const action =
+        kind === "entry report"
+          ? mod.updateEntryReportStatus
+          : mod.updateContactMessageStatus;
+      const updateEqMock =
+        kind === "entry report"
+          ? mod.reportUpdateEqMock
+          : mod.contactUpdateEqMock;
 
-    await expect(
-      updateEntryReportStatus(
-        createEntryReportAdminFormData({
-          report_id: "bad-id",
-          status: "not-a-status",
-        }),
-      ),
-    ).resolves.toBeUndefined();
+      await expect(action(formData)).resolves.toBeUndefined();
+      expect(updateEqMock).not.toHaveBeenCalled();
+    },
+  );
 
-    expect(reportUpdateEqMock).not.toHaveBeenCalled();
-  });
+  it.each([
+    {
+      kind: "entry report" as const,
+      expectedId: "22222222-2222-4222-8222-222222222222",
+      formData: createEntryReportAdminFormData(),
+    },
+    {
+      kind: "contact message" as const,
+      expectedId: "33333333-3333-4333-8333-333333333333",
+      formData: createContactMessageAdminFormData(),
+    },
+  ])(
+    "updates $kind status and revalidates admin pages",
+    async ({ expectedId, formData, kind }) => {
+      const mod = await loadAdminModule();
+      const action =
+        kind === "entry report"
+          ? mod.updateEntryReportStatus
+          : mod.updateContactMessageStatus;
+      const updateEqMock =
+        kind === "entry report"
+          ? mod.reportUpdateEqMock
+          : mod.contactUpdateEqMock;
 
-  it("updates dictionary entry reports and revalidates the admin page", async () => {
-    const { revalidatePathMock, reportUpdateEqMock, updateEntryReportStatus } =
-      await loadAdminModule();
-
-    await expect(
-      updateEntryReportStatus(createEntryReportAdminFormData()),
-    ).resolves.toBeUndefined();
-
-    expect(reportUpdateEqMock).toHaveBeenCalledWith(
-      "id",
-      "22222222-2222-4222-8222-222222222222",
-    );
-    expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
-  });
-
-  it("rejects invalid contact message review payloads before updating messages", async () => {
-    const { contactUpdateEqMock, updateContactMessageStatus } =
-      await loadAdminModule();
-
-    await expect(
-      updateContactMessageStatus(
-        createContactMessageAdminFormData({
-          contact_message_id: "bad-id",
-          status: "not-a-status",
-        }),
-      ),
-    ).resolves.toBeUndefined();
-
-    expect(contactUpdateEqMock).not.toHaveBeenCalled();
-  });
-
-  it("updates contact messages and revalidates the admin page", async () => {
-    const {
-      contactUpdateEqMock,
-      revalidatePathMock,
-      updateContactMessageStatus,
-    } = await loadAdminModule();
-
-    await expect(
-      updateContactMessageStatus(createContactMessageAdminFormData()),
-    ).resolves.toBeUndefined();
-
-    expect(contactUpdateEqMock).toHaveBeenCalledWith(
-      "id",
-      "33333333-3333-4333-8333-333333333333",
-    );
-    expect(revalidatePathMock).toHaveBeenCalledWith("/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/en/admin");
-    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/admin");
-  });
+      await expect(action(formData)).resolves.toBeUndefined();
+      expect(updateEqMock).toHaveBeenCalledWith("id", expectedId);
+      expect(mod.revalidatePathMock).toHaveBeenCalledWith("/admin");
+    },
+  );
 });

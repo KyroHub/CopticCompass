@@ -28,7 +28,7 @@ type ComposeFloatingShenuteOcrPrompt = (
   options: ComposeShenuteOcrPromptOptions,
 ) => ReturnType<typeof composeShenuteOcrPrompt>;
 
-export type SubmitFloatingShenuteComposerOptions = {
+type SubmitFloatingShenuteComposerOptions = {
   abortSignal?: AbortSignal;
   clearSelectedImage: () => void;
   closeAttachmentMenu: () => void;

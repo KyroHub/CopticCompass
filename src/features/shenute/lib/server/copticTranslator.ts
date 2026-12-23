@@ -125,7 +125,7 @@ async function getTranslatorClient() {
   return globalWithTranslator.__copticTranslatorClientPromise;
 }
 
-export function parseTranslationConfidence(value: string | null) {
+function parseTranslationConfidence(value: string | null) {
   const match = value?.match(/([0-9]+(?:\.[0-9]+)?)%/);
   if (!match) {
     return null;

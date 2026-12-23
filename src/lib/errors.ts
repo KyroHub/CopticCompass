@@ -181,7 +181,7 @@ export function getPublicErrorMessage(
   return contextCopy?.[code] ?? DEFAULT_ERROR_COPY[language][code];
 }
 
-export function getPublicErrorPayload(options: {
+function getPublicErrorPayload(options: {
   code: AppErrorCode;
   context?: ErrorCopyContext;
   language?: Language;
