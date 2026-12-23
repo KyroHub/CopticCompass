@@ -2,14 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 
 type RetrievalModuleContext = {
   createServiceRoleClientMock: ReturnType<typeof vi.fn>;
+  createSupabaseClientMock: ReturnType<typeof vi.fn>;
   generateHFEmbeddingsMock: ReturnType<typeof vi.fn>;
   getDictionarySearchPageMock: ReturnType<typeof vi.fn>;
+  hasSupabaseServiceRoleEnvMock: ReturnType<typeof vi.fn>;
   rpcMock: ReturnType<typeof vi.fn>;
   searchCopticDocuments: typeof import("./retrieval").searchCopticDocuments;
   searchVocabularyByKeywords: typeof import("./retrieval").searchVocabularyByKeywords;
 };
 
-async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
+async function loadRetrievalModule(options?: {
+  hasServiceRole?: boolean;
+}): Promise<RetrievalModuleContext> {
   vi.resetModules();
 
   const rpcMock = vi.fn(function (
@@ -33,6 +37,13 @@ async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
     rest: {},
     rpc: rpcMock,
   });
+  const createSupabaseClientMock = vi.fn().mockReturnValue({
+    rest: {},
+    rpc: rpcMock,
+  });
+  const hasSupabaseServiceRoleEnvMock = vi
+    .fn()
+    .mockReturnValue(options?.hasServiceRole ?? true);
   const generateHFEmbeddingsMock = vi.fn().mockResolvedValue([[0.1, 0.2, 0.3]]);
   const getDictionarySearchPageMock = vi.fn().mockReturnValue({
     entries: [
@@ -61,11 +72,21 @@ async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
     totalMatches: 1,
   });
 
+  vi.doMock("@supabase/supabase-js", () => ({
+    createClient: createSupabaseClientMock,
+  }));
+  vi.doMock("@/lib/supabase/config", () => ({
+    getSupabaseRuntimeEnv: () => ({
+      anonKey: "anon-test-key",
+      url: "https://example.supabase.co",
+    }),
+  }));
   vi.doMock("@/features/dictionary/lib/dictionary", () => ({
     getDictionarySearchPage: getDictionarySearchPageMock,
   }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
+    hasSupabaseServiceRoleEnv: hasSupabaseServiceRoleEnvMock,
   }));
   vi.doMock("@/lib/hf", () => ({
     HF_EMBEDDING_MODEL: "hf-test-model",
@@ -84,8 +105,10 @@ async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
 
   return {
     createServiceRoleClientMock,
+    createSupabaseClientMock,
     generateHFEmbeddingsMock,
     getDictionarySearchPageMock,
+    hasSupabaseServiceRoleEnvMock,
     rpcMock,
     searchCopticDocuments: retrievalModule.searchCopticDocuments,
     searchVocabularyByKeywords: retrievalModule.searchVocabularyByKeywords,
@@ -195,6 +218,33 @@ describe("searchCopticDocuments", () => {
           type: "grammar",
         },
       }),
+    );
+  });
+
+  it("falls back to the public anon Supabase client when SUPABASE_SERVICE_ROLE_KEY is omitted in collaborator dev setups", async () => {
+    const {
+      createServiceRoleClientMock,
+      createSupabaseClientMock,
+      searchCopticDocuments,
+    } = await loadRetrievalModule({ hasServiceRole: false });
+
+    await expect(searchCopticDocuments("father", 5)).resolves.toEqual([
+      {
+        content: "Dictionary chunk",
+        metadata: { sourceName: "test" },
+      },
+    ]);
+
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+    expect(createSupabaseClientMock).toHaveBeenCalledWith(
+      "https://example.supabase.co",
+      "anon-test-key",
+      {
+        auth: {
+          autoRefreshToken: false,
+          persistSession: false,
+        },
+      },
     );
   });
 });

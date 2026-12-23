@@ -9,6 +9,6 @@
     "supabase/functions/**/*.ts",
     "scripts/**/*.mts"
   ],
-  "ignoreBinaries": ["supabase"],
+  "ignoreBinaries": ["infisical", "supabase"],
   "ignoreDependencies": ["tailwindcss"]
 }
