@@ -1,18 +1,25 @@
 import "server-only";
 
+import { createClient as createSupabaseClient } from "@supabase/supabase-js";
+
 import { getDictionarySearchPage } from "@/features/dictionary/lib/dictionary";
 import type { DictionaryClientEntry } from "@/features/dictionary/types";
 import { generateTextEmbeddings } from "@/lib/ai/embeddings";
 import { getRagVectorRuntimeConfig } from "@/lib/ai/ragRuntimeConfig";
+import { getSupabaseRuntimeEnv } from "@/lib/supabase/config";
 import {
   matchCopticDocuments,
   type CopticDocumentMatch,
 } from "@/lib/supabase/copticDocuments";
-import { createServiceRoleClient } from "@/lib/supabase/serviceRole";
+import {
+  createServiceRoleClient,
+  hasSupabaseServiceRoleEnv,
+} from "@/lib/supabase/serviceRole";
 import {
   createVectorLiteral,
   normalizeEmbeddingDimensions,
 } from "@/lib/vector";
+import type { Database } from "@/types/supabase";
 
 const {
   geminiEmbeddingOutputDimension: GEMINI_EMBEDDING_OUTPUT_DIMENSION,
@@ -171,6 +178,24 @@ function isCompatibleWithEmbeddingModel(
   return rawModel.trim() === expectedModel;
 }
 
+function createRagReadClient() {
+  if (hasSupabaseServiceRoleEnv()) {
+    return createServiceRoleClient();
+  }
+
+  const runtimeEnv = getSupabaseRuntimeEnv();
+  if (!runtimeEnv) {
+    throw new Error("Supabase environment variables are not configured.");
+  }
+
+  return createSupabaseClient<Database>(runtimeEnv.url, runtimeEnv.anonKey, {
+    auth: {
+      autoRefreshToken: false,
+      persistSession: false,
+    },
+  });
+}
+
 /**
  * Runs semantic RAG retrieval through the `match_coptic_documents` RPC with an
  * optional metadata filter for grammar-only or source-specific searches.
@@ -210,7 +235,7 @@ export async function searchCopticDocuments(
     : { ...safeMetadataFilter, embeddingModel };
   const queryEmbeddingLiteral = createVectorLiteral(queryEmbedding);
 
-  const supabase = createServiceRoleClient();
+  const supabase = createRagReadClient();
   const { data, error } = await matchCopticDocuments(supabase, {
     query_embedding: queryEmbeddingLiteral,
     query_text: boundedQuery,
