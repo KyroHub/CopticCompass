@@ -36,7 +36,7 @@ describe("sitemap route", () => {
         "https://www.copticcompass.com/en/dictionary",
         "https://www.copticcompass.com/nl/grammar",
         "https://www.copticcompass.com/en/developers",
-        "https://www.copticcompass.com/en/contributors",
+        "https://www.copticcompass.com/en/team",
         "https://www.copticcompass.com/nl/analytics",
         "https://www.copticcompass.com/en/contact",
         "https://www.copticcompass.com/en/faq",

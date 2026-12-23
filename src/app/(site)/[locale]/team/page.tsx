@@ -1,8 +1,8 @@
 import StructuredData from "@/components/StructuredData";
-import { ContributorsPageClient } from "@/features/contributors/components/ContributorsPageClient";
 import { createBreadcrumbStructuredData } from "@/features/seo/lib/structuredData";
+import { TeamPageClient } from "@/features/team/components/TeamPageClient";
 import { getTranslation } from "@/lib/i18n";
-import { getContributorsPath, getLocalizedHomePath } from "@/lib/locale";
+import { getLocalizedHomePath, getTeamPath } from "@/lib/locale";
 import { createLocalizedPageMetadata } from "@/lib/metadata";
 import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
 
@@ -17,14 +17,14 @@ export async function generateMetadata({
   const resolvedLocale = resolvePublicLocale(locale);
 
   return createLocalizedPageMetadata({
-    title: getTranslation(resolvedLocale, "contributors.seoTitle"),
-    description: getTranslation(resolvedLocale, "contributors.description"),
-    path: "/contributors",
+    title: getTranslation(resolvedLocale, "team.seoTitle"),
+    description: getTranslation(resolvedLocale, "team.description"),
+    path: "/team",
     locale: resolvedLocale,
   });
 }
 
-export default async function ContributorsPage({
+export default async function TeamPage({
   params,
 }: {
   params: Promise<{ locale: string }>;
@@ -41,15 +41,12 @@ export default async function ContributorsPage({
             path: getLocalizedHomePath(resolvedLocale),
           },
           {
-            name: getTranslation(
-              resolvedLocale,
-              "contributors.breadcrumbLabel",
-            ),
-            path: getContributorsPath(resolvedLocale),
+            name: getTranslation(resolvedLocale, "team.breadcrumbLabel"),
+            path: getTeamPath(resolvedLocale),
           },
         ])}
       />
-      <ContributorsPageClient />
+      <TeamPageClient />
     </>
   );
 }

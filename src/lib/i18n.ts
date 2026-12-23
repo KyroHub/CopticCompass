@@ -1,6 +1,5 @@
 import { apiDocsMessages } from "@/lib/translations/apiDocs";
 import { contactMessages } from "@/lib/translations/contact";
-import { contributorsMessages } from "@/lib/translations/contributors";
 import { developersMessages } from "@/lib/translations/developers";
 import { dictionaryMessages } from "@/lib/translations/dictionary";
 import { grammarMessages } from "@/lib/translations/grammar";
@@ -9,6 +8,7 @@ import { loginMessages } from "@/lib/translations/login";
 import { practiceMessages } from "@/lib/translations/practice";
 import { publicationsMessages } from "@/lib/translations/publications";
 import { sharedMessages } from "@/lib/translations/shared";
+import { teamMessages } from "@/lib/translations/team";
 import type { Language } from "@/types/i18n";
 
 export type { Language };
@@ -23,7 +23,7 @@ const en = {
   ...contactMessages.en,
   ...loginMessages.en,
   ...developersMessages.en,
-  ...contributorsMessages.en,
+  ...teamMessages.en,
   ...apiDocsMessages.en,
 } as const;
 
@@ -40,7 +40,7 @@ const nl = {
   ...contactMessages.nl,
   ...loginMessages.nl,
   ...developersMessages.nl,
-  ...contributorsMessages.nl,
+  ...teamMessages.nl,
   ...apiDocsMessages.nl,
 } satisfies TranslationDictionary;
 

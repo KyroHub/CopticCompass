@@ -6,6 +6,7 @@ import {
   LibraryBig,
   UserRound,
 } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
 
 import { AppPageIntro } from "@/components/AppPageIntro";
@@ -14,19 +15,22 @@ import { PageShell, pageShellAccents } from "@/components/PageShell";
 import { SurfacePanel } from "@/components/SurfacePanel";
 import { getContactPath, getLocalizedHomePath } from "@/lib/locale";
 
-type ContributorContact = {
+type TeamMemberContact = {
   href: string;
   label: string;
   external?: boolean;
 };
 
-export function ContributorsPageClient() {
+export function TeamPageClient() {
   const { t, language } = useLanguage();
 
   const founder = {
-    name: t("contributors.person.kyrillos.name"),
-    role: t("contributors.person.kyrillos.role"),
-    description: t("contributors.person.kyrillos.description"),
+    name: t("team.person.kyrillos.name"),
+    role: t("team.person.kyrillos.role"),
+    location: t("team.person.kyrillos.location"),
+    portraitSrc: "/team/kyrillos-wannes.png",
+    description: t("team.person.kyrillos.description"),
+    contribution: t("team.person.kyrillos.contribution"),
     contacts: [
       {
         href: "https://www.copticcompass.com",
@@ -39,17 +43,20 @@ export function ContributorsPageClient() {
         external: true,
       },
       {
-        href: "/", // Handled specially below
+        href: "/",
         label: language === "nl" ? "Contactpagina" : "Contact page",
       },
     ],
   };
 
-  const contributors = [
+  const teamMembers = [
     {
-      name: t("contributors.person.george.name"),
-      role: t("contributors.person.george.role"),
-      description: t("contributors.person.george.description"),
+      name: t("team.person.george.name"),
+      role: t("team.person.george.role"),
+      location: t("team.person.george.location"),
+      portraitSrc: "/team/george-tawadrous.png",
+      description: t("team.person.george.description"),
+      contribution: t("team.person.george.contribution"),
       contacts: [
         {
           href: "mailto:georgtawadrous@gmail.com",
@@ -73,9 +80,12 @@ export function ContributorsPageClient() {
       ],
     },
     {
-      name: t("contributors.person.so.name"),
-      role: t("contributors.person.so.role"),
-      description: t("contributors.person.so.description"),
+      name: t("team.person.so.name"),
+      role: t("team.person.so.role"),
+      location: t("team.person.so.location"),
+      portraitSrc: "/team/so-miyagawa.png",
+      description: t("team.person.so.description"),
+      contribution: t("team.person.so.contribution"),
       contacts: [
         {
           href: "mailto:miyagawa.so.kb@u.tsukuba.ac.jp",
@@ -91,8 +101,8 @@ export function ContributorsPageClient() {
   ];
 
   const shenuteCredits = {
-    title: t("contributors.shenuteCredits.title"),
-    description: t("contributors.shenuteCredits.description"),
+    title: t("team.shenuteCredits.title"),
+    description: t("team.shenuteCredits.description"),
     sections: [
       {
         title: "Credits",
@@ -102,10 +112,10 @@ export function ContributorsPageClient() {
             ? "Hoofddocent taalkunde en egyptologie, University of Tsukuba"
             : "Associate Professor of Linguistics and Egyptology, University of Tsukuba",
           language === "nl"
-            ? "Dr. Miyagawa specialiseert zich in de Oudegyptisch-Koptische taal. Na promotieonderzoek aan het Seminar for Egyptology and Coptic Studies van de University of Gottingen combineert zijn werk computationele taalkundige methoden met traditionele filologische benaderingen."
-            : "Dr. Miyagawa specializes in the Ancient Egyptian-Coptic language. Following doctoral research at the University of Gottingen's Seminar for Egyptology and Coptic Studies, his work integrates computational linguistic methods with traditional philological approaches.",
+            ? "Dr. Miyagawa specialiseert zich in de Oudegyptisch-Koptische taal. Na promotieonderzoek aan het Seminar for Egyptology and Coptic Studies van de University of Göttingen combineert zijn werk computationele taalkundige methoden met traditionele filologische benaderingen."
+            : "Dr. Miyagawa specializes in the Ancient Egyptian-Coptic language. Following doctoral research at the University of Göttingen's Seminar for Egyptology and Coptic Studies, his work integrates computational linguistic methods with traditional philological approaches.",
           language === "nl"
-            ? "Zijn onderzoek richt zich op oude en middeleeuwse talen van de Nijlvallei, waaronder Oudegyptisch-Koptisch, Oudnubisch, Grieks, Arabisch en Meroitisch, naast bedreigde talen in en rond de Japanse archipel."
+            ? "Zijn onderzoek richt zich op oude en middeleeuwse talen van de Nijlvallei, waaronder Oudegyptisch-Koptisch, Oudnubisch, Grieks, Arabisch en Meroïtisch, naast bedreigde talen in en rond de Japanse archipel."
             : "His research focuses on ancient and medieval Nile Valley languages, including Ancient Egyptian-Coptic, Old Nubian, Greek, Arabic, and Meroitic, as well as endangered languages in and around the Japanese Archipelago.",
         ],
         links: [
@@ -133,7 +143,7 @@ export function ContributorsPageClient() {
         items: [
           "Comprehensive Coptic Lexicon v1.2 (2020)",
           "Burns, D., Feder, F., John, K., Kupreyev, M., et al.",
-          "Freie Universitat Berlin",
+          "Freie Universität Berlin",
           "A Concise Dictionary of Middle Egyptian (1962)",
           "Raymond Oliver Faulkner",
           "Griffith Institute, Oxford",
@@ -146,14 +156,14 @@ export function ContributorsPageClient() {
     links: [
       {
         href: "https://somiyagawa.github.io/THOTH.AI/",
-        label: t("contributors.shenuteCredits.link.thoth"),
+        label: t("team.shenuteCredits.link.thoth"),
       },
     ],
   };
 
   const researchCredits = {
-    title: t("contributors.researchCredits.title"),
-    description: t("contributors.researchCredits.description"),
+    title: t("team.researchCredits.title"),
+    description: t("team.researchCredits.description"),
     items: [
       {
         label: "CopticTranslator.com",
@@ -185,7 +195,7 @@ export function ContributorsPageClient() {
   const contactLinkClassName =
     "underline decoration-accent/45 underline-offset-4 transition-colors hover:text-ink dark:decoration-accent/55";
 
-  const renderContributorContact = (contact: ContributorContact) => {
+  const renderTeamContact = (contact: TeamMemberContact) => {
     if (contact.external) {
       return (
         <a
@@ -255,10 +265,10 @@ export function ContributorsPageClient() {
             label: t("nav.home"),
             href: getLocalizedHomePath(language),
           },
-          { label: t("contributors.breadcrumbLabel") },
+          { label: t("team.breadcrumbLabel") },
         ]}
-        title={t("contributors.title")}
-        description={t("contributors.subtitle")}
+        title={t("team.title")}
+        description={t("team.subtitle")}
         tone="coptic"
       />
 
@@ -269,67 +279,117 @@ export function ContributorsPageClient() {
           </p>
 
           <div className="mt-5">
-            <article className="rounded-lg border border-line bg-elevated/60 p-5">
-              <h2 className="text-xl font-semibold text-ink">{founder.name}</h2>
-              <p className="mt-1 text-sm font-medium text-coptic">
-                {founder.role}
-              </p>
-              <p className="mt-3 max-w-3xl text-sm leading-7 text-muted">
-                {founder.description}
-              </p>
+            <article className="rounded-lg border border-line bg-elevated/60 p-5 md:p-6">
+              <div className="flex flex-col gap-5 sm:flex-row sm:items-start">
+                <Image
+                  src={founder.portraitSrc}
+                  alt={founder.name}
+                  width={112}
+                  height={112}
+                  sizes="112px"
+                  className="h-24 w-24 shrink-0 rounded-full object-contain sm:h-28 sm:w-28"
+                />
 
-              {founder.contacts.length > 0 ? (
-                <>
-                  <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-                    {t("contributors.contactsHeading")}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-baseline justify-between gap-2">
+                    <h2 className="text-xl font-semibold text-ink">
+                      {founder.name}
+                    </h2>
+                    <span className="text-xs font-medium tracking-wide text-muted">
+                      {founder.location}
+                    </span>
+                  </div>
+                  <p className="mt-1 text-sm font-medium text-coptic">
+                    {founder.role}
                   </p>
-                  <ul className="mt-2 space-y-2 text-sm text-ink">
-                    {founder.contacts.map((contact) => (
-                      <li key={`${founder.name}-${contact.href}`}>
-                        {renderContributorContact(contact)}
-                      </li>
-                    ))}
-                  </ul>
-                </>
-              ) : null}
+                  <p className="mt-3 max-w-3xl text-sm leading-7 text-muted">
+                    {founder.description}
+                  </p>
+
+                  <div className="mt-4 rounded-md border border-accent/30 bg-accent/5 px-3.5 py-2.5 text-sm leading-6 text-ink/90">
+                    <span className="font-semibold text-ink">
+                      {t("team.contributionLabel")}{" "}
+                    </span>
+                    {founder.contribution}
+                  </div>
+
+                  {founder.contacts.length > 0 ? (
+                    <>
+                      <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                        {t("team.contactsHeading")}
+                      </p>
+                      <ul className="mt-2 flex flex-wrap gap-x-5 gap-y-2 text-sm text-ink">
+                        {founder.contacts.map((contact) => (
+                          <li key={`${founder.name}-${contact.href}`}>
+                            {renderTeamContact(contact)}
+                          </li>
+                        ))}
+                      </ul>
+                    </>
+                  ) : null}
+                </div>
+              </div>
             </article>
           </div>
         </SurfacePanel>
 
         <SurfacePanel rounded="lg" variant="elevated" className="p-6 md:p-8">
           <p className="text-xs font-semibold uppercase tracking-[0.18em] text-muted">
-            {t("contributors.sectionTitle")}
+            {t("team.sectionTitle")}
           </p>
 
           <div className="mt-5 grid gap-4 md:grid-cols-2">
-            {contributors.map((contributor) => (
+            {teamMembers.map((member) => (
               <article
-                key={contributor.name}
-                className="rounded-lg border border-line bg-elevated/60 p-5"
+                key={member.name}
+                className="flex flex-col rounded-lg border border-line bg-elevated/60 p-5"
               >
-                <h2 className="text-xl font-semibold text-ink">
-                  {contributor.name}
-                </h2>
-                <p className="mt-1 text-sm font-medium text-coptic">
-                  {contributor.role}
-                </p>
-                <p className="mt-3 text-sm leading-7 text-muted">
-                  {contributor.description}
+                <div className="flex items-center gap-4">
+                  <Image
+                    src={member.portraitSrc}
+                    alt={member.name}
+                    width={84}
+                    height={84}
+                    sizes="84px"
+                    className="h-20 w-20 shrink-0 rounded-full object-contain"
+                  />
+                  <div className="min-w-0">
+                    <h2 className="text-xl font-semibold text-ink">
+                      {member.name}
+                    </h2>
+                    <p className="mt-0.5 text-sm font-medium text-coptic">
+                      {member.role}
+                    </p>
+                    <p className="mt-0.5 text-xs text-muted">
+                      {member.location}
+                    </p>
+                  </div>
+                </div>
+
+                <p className="mt-4 text-sm leading-7 text-muted">
+                  {member.description}
                 </p>
 
-                {contributor.contacts.length > 0 ? (
-                  <>
-                    <p className="mt-4 text-xs font-semibold uppercase tracking-[0.16em] text-muted">
-                      {t("contributors.contactsHeading")}
+                <div className="mt-4 rounded-md border border-line bg-surface/70 px-3.5 py-2.5 text-sm leading-6 text-ink/90">
+                  <span className="font-semibold text-ink">
+                    {t("team.contributionLabel")}{" "}
+                  </span>
+                  {member.contribution}
+                </div>
+
+                {member.contacts.length > 0 ? (
+                  <div className="mt-auto pt-4">
+                    <p className="text-xs font-semibold uppercase tracking-[0.16em] text-muted">
+                      {t("team.contactsHeading")}
                     </p>
-                    <ul className="mt-2 space-y-2 text-sm text-ink">
-                      {contributor.contacts.map((contact) => (
-                        <li key={`${contributor.name}-${contact.href}`}>
-                          {renderContributorContact(contact)}
+                    <ul className="mt-2 space-y-1.5 text-sm text-ink">
+                      {member.contacts.map((contact) => (
+                        <li key={`${member.name}-${contact.href}`}>
+                          {renderTeamContact(contact)}
                         </li>
                       ))}
                     </ul>
-                  </>
+                  </div>
                 ) : null}
               </article>
             ))}

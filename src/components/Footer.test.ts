@@ -14,7 +14,7 @@ vi.mock("./LanguageProvider", () => ({
     t: (key: string) =>
       ({
         "footer.apiDocs": "API Docs",
-        "footer.contributors": "Contributors",
+        "footer.team": "Team",
         "footer.cookiePreferences": "Cookie preferences",
         "footer.cookies": "Cookie Policy",
         "footer.credit": "is independently built and maintained.",

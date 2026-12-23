@@ -41,6 +41,10 @@ const nextConfig: NextConfig = {
         headers: publicAssetCacheHeaders,
       },
       {
+        source: "/team/:path*",
+        headers: publicAssetCacheHeaders,
+      },
+      {
         source: "/readme/:path*",
         headers: publicAssetCacheHeaders,
       },
@@ -56,6 +60,16 @@ const nextConfig: NextConfig = {
         source: "/:locale(en|nl)/ocr",
         destination: "/shenute",
         permanent: false,
+      },
+      {
+        source: "/contributors",
+        destination: "/team",
+        permanent: true,
+      },
+      {
+        source: "/:locale(en|nl)/contributors",
+        destination: "/:locale/team",
+        permanent: true,
       },
     ];
   },

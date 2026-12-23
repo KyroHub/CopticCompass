@@ -37,7 +37,7 @@ export const SHENUTE_COPY = {
     copyResponseManualHint:
       "Clipboard access is blocked in this browser. Select the response text below and copy it manually.",
     creditsLinkDescription:
-      "Credits, technical notes, and research acknowledgements now live on the Contributors page.",
+      "Credits, technical notes, and research acknowledgements now live on the Team page.",
     creditsLinkTitle: "Credits and technical notes",
     creditsShort: "Credits",
     dangerZone: "Danger zone",
@@ -181,7 +181,7 @@ export const SHENUTE_COPY = {
     copyResponseManualHint:
       "Klembordtoegang is geblokkeerd in deze browser. Selecteer de antwoordtekst hieronder en kopieer die handmatig.",
     creditsLinkDescription:
-      "Credits, technische notities en onderzoeksvermeldingen staan nu op de bijdragerspagina.",
+      "Credits, technische notities en onderzoeksvermeldingen staan nu op de teampagina.",
     creditsLinkTitle: "Credits en technische notities",
     creditsShort: "Credits",
     dangerZone: "Risicozone",
