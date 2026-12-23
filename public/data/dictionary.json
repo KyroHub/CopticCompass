@@ -15284,9 +15284,9 @@
         "absolute": "ϩⲙⲁⲧ"
       },
       "B": {
-        "absolute": "ϩⲙⲟⲧ",
+        "absolute": "ϩ̀ⲙⲟⲧ",
         "variants": {
-          "absolute": ["ⲉϩⲙⲟⲧ"]
+          "absolute": ["ϩⲙⲟⲧ", "ⲉϩⲙⲟⲧ"]
         }
       },
       "F": {
@@ -37899,7 +37899,10 @@
         }
       },
       "B": {
-        "absolute": "ⲓⲟⲣ"
+        "absolute": "ⲓⲟⲣ",
+        "variants": {
+          "absolute": ["ⲓⲁⲣⲟ"]
+        }
       },
       "F": {
         "absolute": "ⲓⲁⲁⲣ",
@@ -58082,7 +58085,10 @@
     "headword": "ⲡⲁⲣⲙⲟⲩⲧⲉ",
     "dialects": {
       "B": {
-        "absolute": "ⲫⲁⲣⲙⲟⲩⲑⲓ"
+        "absolute": "ⲫⲁⲣⲙⲟⲩⲑⲓ",
+        "variants": {
+          "absolute": ["ⲫⲁⲣⲁⲙⲟⲩⲑ"]
+        }
       },
       "F": {
         "absolute": "ⲡⲁⲣⲙⲟⲩⲧⲓ"
@@ -122469,7 +122475,10 @@
     "headword": "ⲁⲅⲁⲡⲏ",
     "dialects": {
       "B": {
-        "absolute": "ⲁⲅⲁⲡⲏ"
+        "absolute": "ⲁ̀ⲅⲁⲡⲏ",
+        "variants": {
+          "absolute": ["ⲁⲅⲁⲡⲏ"]
+        }
       },
       "M": {
         "absolute": "ⲁⲅⲁⲡⲏ"
@@ -204088,5 +204097,227 @@
       }
     ],
     "etym": "Egy"
+  },
+  {
+    "id": 6377,
+    "relations": [
+      {
+        "type": "COMPOUND_WITH",
+        "targetId": 9
+      },
+      {
+        "type": "COMPOUND_WITH",
+        "targetId": 240
+      }
+    ],
+    "headword": "ϣⲉⲡϩ̀ⲙⲟⲧ",
+    "dialects": {
+      "B": {
+        "absolute": "ϣⲉⲡϩ̀ⲙⲟⲧ",
+        "variants": {
+          "absolute": ["ϣⲉⲡϩⲙⲟⲧ"]
+        }
+      },
+      "S": {
+        "absolute": "ϣⲡϩⲙⲟⲧ"
+      }
+    },
+    "etym": "Egy",
+    "senses": [
+      {
+        "grammar": {
+          "pos": "V",
+          "valency": "INTR"
+        },
+        "meanings": {
+          "en": ["give thanks, be thankful"],
+          "nl": ["danken, dankbaar zijn"]
+        }
+      },
+      {
+        "grammar": {
+          "pos": "N",
+          "gender": "M"
+        },
+        "meanings": {
+          "en": ["thanksgiving, thanks, gratitude"],
+          "nl": ["dankzegging, dank, dankbaarheid"]
+        }
+      }
+    ],
+    "greekContext": {
+      "equivalents": ["εὐχαριστεῖν", "εὐχαριστία"]
+    }
+  },
+  {
+    "id": 6378,
+    "relations": [
+      {
+        "type": "DERIVED_FROM",
+        "targetId": 40
+      }
+    ],
+    "headword": "ⲥⲁϩ",
+    "dialects": {
+      "B": {
+        "absolute": "ⲥⲁⳳ"
+      },
+      "F": {
+        "absolute": "ⲥⲁϩ"
+      },
+      "S": {
+        "absolute": "ⲥⲁϩ"
+      }
+    },
+    "inflections": {
+      "plural": {
+        "B": {
+          "default": ["ⲥⲁⳳⲉⲩ"],
+          "variants": {
+            "default": ["ⲥ̀ⳳⲟⲩⲓ̀"]
+          }
+        }
+      }
+    },
+    "etym": "Egy",
+    "greekContext": {
+      "equivalents": ["γραμματεύς", "διδάσκαλος"]
+    },
+    "senses": [
+      {
+        "grammar": {
+          "pos": "N",
+          "gender": "BOTH"
+        },
+        "meanings": {
+          "en": ["scribe, writer, master, teacher"],
+          "nl": ["schrijver, leraar, meester"]
+        }
+      }
+    ]
+  },
+  {
+    "id": 6379,
+    "headword": "ⲕⲣⲙⲧⲥ",
+    "dialects": {
+      "A": {
+        "absolute": "ⲕⲣⲙⲧⲥ"
+      },
+      "B": {
+        "absolute": "ⲭⲣⲉⲙⲧⲥ",
+        "variants": {
+          "absolute": ["ⲭⲉⲙⲥ"]
+        }
+      },
+      "S": {
+        "absolute": "ⲕⲣⲙⲧⲥ"
+      }
+    },
+    "etym": "Egy",
+    "greekContext": {
+      "equivalents": ["σκοτία", "γνόφος"]
+    },
+    "senses": [
+      {
+        "grammar": {
+          "pos": "N",
+          "gender": "F"
+        },
+        "meanings": {
+          "en": ["darkness, dusk, mist, smoke"],
+          "nl": ["duisternis, schemering, nevel, rook"]
+        }
+      }
+    ]
+  },
+  {
+    "id": 6380,
+    "relations": [
+      {
+        "type": "COMPOUND_WITH",
+        "targetId": 46
+      },
+      {
+        "type": "COMPOUND_WITH",
+        "targetId": 19
+      }
+    ],
+    "headword": "ϣⲉⲛϩⲏⲧ",
+    "dialects": {
+      "B": {
+        "absolute": "ϣⲉⲛϩⲏⲧ"
+      },
+      "S": {
+        "pronominal": "ϣⲛϩⲧⲏ="
+      }
+    },
+    "etym": "Egy",
+    "greekContext": {
+      "equivalents": ["σπλαγχνίζεσθαι", "οἰκτιρμός"]
+    },
+    "senses": [
+      {
+        "grammar": {
+          "pos": "V",
+          "valency": "INTR"
+        },
+        "meanings": {
+          "en": ["have compassion, feel pity"],
+          "nl": ["medelijden hebben, zich ontfermen"]
+        }
+      },
+      {
+        "grammar": {
+          "pos": "N",
+          "gender": "M"
+        },
+        "meanings": {
+          "en": ["compassion, mercy, pity"],
+          "nl": ["medelijden, barmhartigheid, ontferming"]
+        }
+      }
+    ]
+  },
+  {
+    "id": 6381,
+    "relations": [
+      {
+        "type": "COMPOUND_WITH",
+        "targetId": 232
+      },
+      {
+        "type": "COMPOUND_WITH",
+        "targetId": 19
+      }
+    ],
+    "headword": "ϣⲉⲛ̀ϩⲏⲧ",
+    "dialects": {
+      "B": {
+        "absolute": "ϣⲉⲛ̀ϩⲏⲧ"
+      }
+    },
+    "etym": "Egy",
+    "senses": [
+      {
+        "grammar": {
+          "pos": "V",
+          "valency": "INTR"
+        },
+        "meanings": {
+          "en": ["grieve, be distressed"],
+          "nl": ["treuren, bedroefd zijn"]
+        }
+      },
+      {
+        "grammar": {
+          "pos": "N",
+          "gender": "M"
+        },
+        "meanings": {
+          "en": ["grief, sorrow, heartache"],
+          "nl": ["verdriet, droefheid, hartzeer"]
+        }
+      }
+    ]
   }
 ]

@@ -13,7 +13,7 @@ const STORAGE_KEY = "coptic_compass_tts_settings";
 
 const DEFAULT_SETTINGS: TtsSettings = {
   mode: "premium",
-  voice: "salma",
+  voice: "nestoras",
 };
 
 let listeners: Array<() => void> = [];

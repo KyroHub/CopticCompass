@@ -1002,7 +1002,7 @@ describe("dictionary dataset guardrails", () => {
       0,
     );
 
-    expect(structuredPluralFormCount).toBe(601);
+    expect(structuredPluralFormCount).toBe(603);
   });
 
   it("keeps number-marked meaning prose in structured sense groups", () => {
