@@ -68,8 +68,13 @@ describe("schema and notification security guardrails", () => {
     );
     expectAll(setup, [
       "using hnsw (embedding vector_cosine_ops)",
+      "coptic_documents_metadata_gin_idx",
+      "coptic_documents_source_name_idx",
+      "coptic_documents_doc_type_idx",
+      "coptic_documents_ingestion_id_idx",
       "order by document.embedding <=> query_embedding asc",
     ]);
+    expect(setup).not.toContain("coptic_documents_content_fts_idx");
   });
 
   it("enforces RLS and privilege boundaries on profiles, submissions, feedback, and audit tables", () => {
@@ -104,6 +109,24 @@ describe("schema and notification security guardrails", () => {
           "i",
         ),
       );
+    }
+
+    expectAll(setup, [
+      "revoke all on function public.is_admin()\n  from public, anon;",
+      "revoke all on function public.handle_new_user()\n  from public, anon, authenticated;",
+    ]);
+    expect(setup).not.toContain(
+      "grant execute on function public.is_admin() to anon",
+    );
+
+    const policyBlocks = setup.match(/create policy[\s\S]*?;/g) ?? [];
+    expect(policyBlocks.length).toBeGreaterThan(50);
+    for (const block of policyBlocks) {
+      const stripped = block.replace(
+        /\(\s*select\s+auth\.(uid|jwt|role)\(\)\s*\)/g,
+        "",
+      );
+      expect(stripped).not.toMatch(/auth\.(uid|jwt|role)\(\)/);
     }
   });
 
@@ -182,6 +205,20 @@ describe("schema and notification security guardrails", () => {
         /SIGNUP_ALERT_WEBHOOK_TOKEN|NOTIFICATION_WORKER_BEARER_TOKEN|SUPABASE_SERVICE_ROLE_KEY|supabase_functions\.http_request/,
       );
     }
+
+    const workerFn = fnBody("invoke_notification_email_worker");
+    expect(workerFn.indexOf("no_eligible_jobs")).toBeGreaterThan(0);
+    expect(workerFn.indexOf("no_eligible_jobs")).toBeLessThan(
+      workerFn.indexOf("from vault.decrypted_secrets"),
+    );
+    expectAll(setup, [
+      "'process-notification-email-recovery'",
+      "'*/30 * * * *'",
+      "'prune-cron-job-run-details'",
+      "'prune-expired-shenute-chat-sessions'",
+      "make_interval(days => 120)",
+      "chat_sessions_updated_at_idx",
+    ]);
   });
 
   it("preserves Edge Function, Resend provider, and read-only token-page boundaries", () => {

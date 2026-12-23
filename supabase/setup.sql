@@ -693,9 +693,21 @@ create index if not exists coptic_documents_embedding_idx
   on public.coptic_documents
   using hnsw (embedding vector_cosine_ops);
 
-create index if not exists coptic_documents_content_fts_idx
+create index if not exists coptic_documents_metadata_gin_idx
   on public.coptic_documents
-  using gin (to_tsvector('english', content));
+  using gin (metadata jsonb_path_ops);
+
+create index if not exists coptic_documents_source_name_idx
+  on public.coptic_documents ((metadata ->> 'sourceName'))
+  where (metadata ->> 'sourceName') is not null;
+
+create index if not exists coptic_documents_doc_type_idx
+  on public.coptic_documents ((metadata ->> 'type'))
+  where (metadata ->> 'type') is not null;
+
+create index if not exists coptic_documents_ingestion_id_idx
+  on public.coptic_documents ((metadata ->> 'ingestionId'))
+  where (metadata ->> 'ingestionId') is not null;
 
 alter table public.coptic_documents enable row level security;
 
@@ -711,8 +723,9 @@ drop policy if exists "Allow service role to manage documents"
 create policy "Allow service role to manage documents"
   on public.coptic_documents
   for all
-  using (auth.role() = 'service_role')
-  with check (auth.role() = 'service_role');
+  to service_role
+  using ((select auth.role()) = 'service_role')
+  with check ((select auth.role()) = 'service_role');
 
 create index if not exists content_releases_delivery_requested_at_idx
   on public.content_releases (delivery_requested_at desc);
@@ -826,7 +839,7 @@ as $$
   select exists (
     select 1
     from public.profiles
-    where id = auth.uid() and role = 'admin'
+    where id = (select auth.uid()) and role = 'admin'
   );
 $$;
 
@@ -1353,7 +1366,33 @@ begin
 end;
 $$;
 
-grant execute on function public.is_admin() to anon, authenticated;
+revoke all on function public.is_admin()
+  from public, anon;
+grant execute on function public.is_admin()
+  to authenticated, service_role;
+
+revoke all on function public.handle_new_user()
+  from public, anon, authenticated;
+grant execute on function public.handle_new_user()
+  to service_role;
+
+do $$
+begin
+  if exists (
+    select 1
+    from pg_roles
+    where rolname = 'supabase_auth_admin'
+  ) then
+    grant execute on function public.handle_new_user()
+      to supabase_auth_admin;
+  end if;
+
+  if to_regprocedure('public.rls_auto_enable()') is not null then
+    execute 'revoke all on function public.rls_auto_enable() from public, anon, authenticated';
+  end if;
+end;
+$$;
+
 revoke all on function public.claim_notification_email_jobs(integer, uuid, integer)
   from public, anon, authenticated;
 grant execute on function public.claim_notification_email_jobs(integer, uuid, integer)
@@ -1853,7 +1892,7 @@ create policy "Users can read their own profile"
 on public.profiles
 for select
 to authenticated
-using (auth.uid() = id);
+using ((select auth.uid()) = id);
 
 create policy "Admins can read all profiles"
 on public.profiles
@@ -1865,14 +1904,14 @@ create policy "Users can update own profile"
 on public.profiles
 for update
 to authenticated
-using (auth.uid() = id)
-with check (auth.uid() = id);
+using ((select auth.uid()) = id)
+with check ((select auth.uid()) = id);
 
 create policy "Users can read their own submissions"
 on public.submissions
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all submissions"
 on public.submissions
@@ -1885,7 +1924,7 @@ on public.submissions
 for insert
 to authenticated
 with check (
-  auth.uid() = user_id
+  (select auth.uid()) = user_id
   and status = 'pending'
   and rating is null
   and feedback_text is null
@@ -1945,8 +1984,8 @@ on public.audience_contacts
 for select
 to authenticated
 using (
-  profile_id = auth.uid()
-  or lower(email) = lower(coalesce(auth.jwt() ->> 'email', ''))
+  profile_id = (select auth.uid())
+  or lower(email) = lower(coalesce((select auth.jwt()) ->> 'email', ''))
 );
 
 create policy "Admins can read all audience contacts"
@@ -2052,20 +2091,20 @@ create policy "Users can read their own lesson progress"
 on public.lesson_progress
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own lesson progress"
 on public.lesson_progress
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can update their own lesson progress"
 on public.lesson_progress
 for update
 to authenticated
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
 
 create policy "Admins can read all lesson progress"
 on public.lesson_progress
@@ -2077,26 +2116,26 @@ create policy "Users can read their own section progress"
 on public.section_progress
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own section progress"
 on public.section_progress
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can update their own section progress"
 on public.section_progress
 for update
 to authenticated
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can delete their own section progress"
 on public.section_progress
 for delete
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all section progress"
 on public.section_progress
@@ -2108,19 +2147,19 @@ create policy "Users can read their own lesson bookmarks"
 on public.lesson_bookmarks
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own lesson bookmarks"
 on public.lesson_bookmarks
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can delete their own lesson bookmarks"
 on public.lesson_bookmarks
 for delete
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all lesson bookmarks"
 on public.lesson_bookmarks
@@ -2132,26 +2171,26 @@ create policy "Users can read their own lesson notes"
 on public.lesson_notes
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own lesson notes"
 on public.lesson_notes
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can update their own lesson notes"
 on public.lesson_notes
 for update
 to authenticated
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can delete their own lesson notes"
 on public.lesson_notes
 for delete
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all lesson notes"
 on public.lesson_notes
@@ -2163,19 +2202,19 @@ create policy "Users can read their own entry favorites"
 on public.entry_favorites
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own entry favorites"
 on public.entry_favorites
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can delete their own entry favorites"
 on public.entry_favorites
 for delete
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all entry favorites"
 on public.entry_favorites
@@ -2187,13 +2226,13 @@ create policy "Users can read their own entry reports"
 on public.entry_reports
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own entry reports"
 on public.entry_reports
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Admins can read all entry reports"
 on public.entry_reports
@@ -2213,7 +2252,7 @@ on public.chat_feedback_events
 for insert
 to authenticated
 with check (
-  auth.uid() = user_id
+  (select auth.uid()) = user_id
   and (not is_admin_feedback or public.is_admin())
 );
 
@@ -2221,7 +2260,7 @@ create policy "Users can read their own chat feedback events"
 on public.chat_feedback_events
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all chat feedback events"
 on public.chat_feedback_events
@@ -2235,7 +2274,7 @@ for select
 to authenticated
 using (
   bucket_id = 'avatars'
-  and (storage.foldername(name))[1] = auth.uid()::text
+  and (storage.foldername(name))[1] = (select auth.uid())::text
 );
 
 create policy "Users can upload their own avatar"
@@ -2244,7 +2283,7 @@ for insert
 to authenticated
 with check (
   bucket_id = 'avatars'
-  and (storage.foldername(name))[1] = auth.uid()::text
+  and (storage.foldername(name))[1] = (select auth.uid())::text
 );
 
 create policy "Users can update their own avatar"
@@ -2253,11 +2292,11 @@ for update
 to authenticated
 using (
   bucket_id = 'avatars'
-  and (storage.foldername(name))[1] = auth.uid()::text
+  and (storage.foldername(name))[1] = (select auth.uid())::text
 )
 with check (
   bucket_id = 'avatars'
-  and (storage.foldername(name))[1] = auth.uid()::text
+  and (storage.foldername(name))[1] = (select auth.uid())::text
 );
 
 create policy "Users can delete their own avatar"
@@ -2266,7 +2305,7 @@ for delete
 to authenticated
 using (
   bucket_id = 'avatars'
-  and (storage.foldername(name))[1] = auth.uid()::text
+  and (storage.foldername(name))[1] = (select auth.uid())::text
 );
 alter table public.audience_contacts
 drop constraint if exists audience_contacts_source_check;
@@ -2890,26 +2929,26 @@ create policy "Users can read their own practice items"
 on public.practice_items
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own practice items"
 on public.practice_items
 for insert
 to authenticated
-with check (auth.uid() = user_id);
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can update their own practice items"
 on public.practice_items
 for update
 to authenticated
-using (auth.uid() = user_id)
-with check (auth.uid() = user_id);
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can delete their own practice items"
 on public.practice_items
 for delete
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Admins can read all practice items"
 on public.practice_items
@@ -2921,19 +2960,19 @@ create policy "Users can read their own practice reviews"
 on public.practice_reviews
 for select
 to authenticated
-using (auth.uid() = user_id);
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own practice reviews"
 on public.practice_reviews
 for insert
 to authenticated
 with check (
-  auth.uid() = user_id
+  (select auth.uid()) = user_id
   and exists (
     select 1
     from public.practice_items as practice_items
     where practice_items.id = practice_item_id
-      and practice_items.user_id = auth.uid()
+      and practice_items.user_id = (select auth.uid())
   )
 );
 
@@ -2966,6 +3005,9 @@ create table if not exists public.chat_messages (
 create index if not exists chat_sessions_user_id_idx
   on public.chat_sessions (user_id);
 
+create index if not exists chat_sessions_updated_at_idx
+  on public.chat_sessions (updated_at);
+
 create index if not exists chat_messages_session_id_idx
   on public.chat_messages (session_id);
 
@@ -2984,68 +3026,85 @@ drop policy if exists "Users can delete messages in their own sessions" on publi
 create policy "Users can view their own chat sessions"
 on public.chat_sessions
 for select
-using (auth.uid() = user_id);
+to authenticated
+using ((select auth.uid()) = user_id);
 
 create policy "Users can insert their own chat sessions"
 on public.chat_sessions
 for insert
-with check (auth.uid() = user_id);
+to authenticated
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can update their own chat sessions"
 on public.chat_sessions
 for update
-using (auth.uid() = user_id);
+to authenticated
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
 
 create policy "Users can delete their own chat sessions"
 on public.chat_sessions
 for delete
-using (auth.uid() = user_id);
+to authenticated
+using ((select auth.uid()) = user_id);
 
 create policy "Users can view messages in their own sessions"
 on public.chat_messages
 for select
+to authenticated
 using (
   exists (
     select 1
     from public.chat_sessions
     where id = chat_messages.session_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
   )
 );
 
 create policy "Users can insert messages into their own sessions"
 on public.chat_messages
 for insert
+to authenticated
 with check (
   exists (
     select 1
     from public.chat_sessions
     where id = chat_messages.session_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
   )
 );
 
 create policy "Users can update messages in their own sessions"
 on public.chat_messages
 for update
+to authenticated
 using (
   exists (
     select 1
     from public.chat_sessions
     where id = chat_messages.session_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
+  )
+)
+with check (
+  exists (
+    select 1
+    from public.chat_sessions
+    where id = chat_messages.session_id
+      and user_id = (select auth.uid())
   )
 );
 
 create policy "Users can delete messages in their own sessions"
 on public.chat_messages
 for delete
+to authenticated
 using (
   exists (
     select 1
     from public.chat_sessions
     where id = chat_messages.session_id
-      and user_id = auth.uid()
+      and user_id = (select auth.uid())
   )
 );
 
@@ -3192,32 +3251,37 @@ using (public.is_admin());
 create policy "Service role manages distill runs"
 on public.distill_runs
 for all
-using (auth.role() = 'service_role')
-with check (auth.role() = 'service_role');
+to service_role
+using ((select auth.role()) = 'service_role')
+with check ((select auth.role()) = 'service_role');
 
 create policy "Service role manages distill examples"
 on public.distill_examples
 for all
-using (auth.role() = 'service_role')
-with check (auth.role() = 'service_role');
+to service_role
+using ((select auth.role()) = 'service_role')
+with check ((select auth.role()) = 'service_role');
 
 create policy "Service role manages distill preferences"
 on public.distill_preferences
 for all
-using (auth.role() = 'service_role')
-with check (auth.role() = 'service_role');
+to service_role
+using ((select auth.role()) = 'service_role')
+with check ((select auth.role()) = 'service_role');
 
 create policy "Service role manages distill eval cases"
 on public.distill_eval_cases
 for all
-using (auth.role() = 'service_role')
-with check (auth.role() = 'service_role');
+to service_role
+using ((select auth.role()) = 'service_role')
+with check ((select auth.role()) = 'service_role');
 
 create policy "Service role manages distill eval results"
 on public.distill_eval_results
 for all
-using (auth.role() = 'service_role')
-with check (auth.role() = 'service_role');
+to service_role
+using ((select auth.role()) = 'service_role')
+with check ((select auth.role()) = 'service_role');
 
 create or replace function public.match_coptic_documents(
   query_embedding vector(768),
@@ -3286,6 +3350,30 @@ declare
 begin
   v_limit := least(greatest(coalesce(p_limit, 5), 1), 25);
 
+  if not exists (
+    select 1
+    from public.notification_email_jobs as job
+    where job.status in ('queued', 'retry_scheduled')
+      and job.attempt_count < job.max_attempts
+      and job.next_attempt_at <= pg_catalog.now()
+  ) and not exists (
+    select 1
+    from public.notification_email_jobs as job
+    where job.status = 'processing'
+      and job.attempt_count < job.max_attempts
+      and coalesce(
+        job.lock_expires_at,
+        job.last_attempt_at + pg_catalog.make_interval(mins => 5),
+        job.created_at + pg_catalog.make_interval(mins => 5)
+      ) <= pg_catalog.now()
+  ) then
+    request_id := null;
+    invoked := false;
+    reason := 'no_eligible_jobs';
+    return next;
+    return;
+  end if;
+
   select nullif(btrim(decrypted_secret), '')
   into v_project_url
   from vault.decrypted_secrets
@@ -3346,7 +3434,7 @@ grant execute on function public.invoke_notification_email_worker(integer)
   to service_role;
 
 comment on function public.invoke_notification_email_worker(integer) is
-  'Invokes process-notification-email through pg_net using named Supabase Vault secrets for scheduled notification queue recovery.';
+  'Short-circuits when no notification_email_jobs are claimable; otherwise invokes process-notification-email through pg_net using named Supabase Vault secrets.';
 
 do $$
 begin
@@ -3360,8 +3448,36 @@ begin
 
   perform cron.schedule(
     'process-notification-email-recovery',
-    '*/5 * * * *',
+    '*/30 * * * *',
     'select public.invoke_notification_email_worker(5);'
+  );
+
+  if exists (
+    select 1
+    from cron.job
+    where jobname = 'prune-cron-job-run-details'
+  ) then
+    perform cron.unschedule('prune-cron-job-run-details');
+  end if;
+
+  perform cron.schedule(
+    'prune-cron-job-run-details',
+    '15 3 * * *',
+    $cron$delete from cron.job_run_details where coalesce(end_time, start_time) < pg_catalog.now() - pg_catalog.make_interval(days => 7);$cron$
+  );
+
+  if exists (
+    select 1
+    from cron.job
+    where jobname = 'prune-expired-shenute-chat-sessions'
+  ) then
+    perform cron.unschedule('prune-expired-shenute-chat-sessions');
+  end if;
+
+  perform cron.schedule(
+    'prune-expired-shenute-chat-sessions',
+    '25 3 * * *',
+    $cron$delete from public.chat_sessions where updated_at < pg_catalog.now() - pg_catalog.make_interval(days => 120);$cron$
   );
 end;
 $$;

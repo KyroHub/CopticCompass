@@ -159,6 +159,7 @@ describe("Shenute history route handlers", () => {
       client_message_id: "msg-user-1",
       created_at: "2026-05-01T10:00:00.000Z",
       id: "db-1",
+      metadata: {},
     });
     expect(deleteChatMessagesByIdsMock).toHaveBeenCalledWith(
       {},
@@ -167,6 +168,108 @@ describe("Shenute history route handlers", () => {
         sessionId: SESSION_ID,
       },
     );
+  });
+
+  it("skips unchanged existing rows during delta sync and omits duplicate single-part metadata", async () => {
+    const { handleShenuteHistoryPost, upsertChatMessagesMock } =
+      await loadHistoryRoute({
+        syncRows: [
+          {
+            client_message_id: "msg-user-1",
+            content: "Explain ⳳⲉⲛ",
+            created_at: "2026-05-01T10:00:00.000Z",
+            id: "db-1",
+            metadata: { parts: [{ text: "Explain ⳳⲉⲛ", type: "text" }] },
+            role: "user",
+          },
+          {
+            client_message_id: "msg-assistant-1",
+            content: "In Bohairic, ⳳⲉⲛ means in.",
+            created_at: "2026-05-01T10:00:02.000Z",
+            id: "db-2",
+            metadata: {},
+            role: "assistant",
+          },
+        ],
+      });
+
+    const response = await handleShenuteHistoryPost(
+      new Request("https://copticcompass.com/api/shenute/history", {
+        body: JSON.stringify({
+          messages: [
+            {
+              content: "Explain ⳳⲉⲛ",
+              id: "msg-user-1",
+              parts: [{ text: "Explain ⳳⲉⲛ", type: "text" }],
+              role: "user",
+            },
+            {
+              content: "In Bohairic, ⳳⲉⲛ means in.",
+              id: "msg-assistant-1",
+              parts: [{ text: "In Bohairic, ⳳⲉⲛ means in.", type: "text" }],
+              role: "assistant",
+            },
+            {
+              content: "Show an example sentence.",
+              id: "msg-user-2",
+              parts: [{ text: "Show an example sentence.", type: "text" }],
+              role: "user",
+            },
+          ],
+          sessionId: SESSION_ID,
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(upsertChatMessagesMock).toHaveBeenCalledTimes(1);
+    expect(upsertChatMessagesMock.mock.calls[0]?.[1]).toEqual([
+      expect.objectContaining({
+        client_message_id: "msg-user-2",
+        content: "Show an example sentence.",
+        metadata: {},
+        role: "user",
+      }),
+    ]);
+  });
+
+  it("skips upsertChatMessages entirely when no message rows changed", async () => {
+    const { handleShenuteHistoryPost, upsertChatMessagesMock } =
+      await loadHistoryRoute({
+        syncRows: [
+          {
+            client_message_id: "msg-user-1",
+            content: "Explain ⳳⲉⲛ",
+            created_at: "2026-05-01T10:00:00.000Z",
+            id: "db-1",
+            metadata: {},
+            role: "user",
+          },
+        ],
+      });
+
+    const response = await handleShenuteHistoryPost(
+      new Request("https://copticcompass.com/api/shenute/history", {
+        body: JSON.stringify({
+          messages: [
+            {
+              content: "Explain ⳳⲉⲛ",
+              id: "msg-user-1",
+              parts: [{ text: "Explain ⳳⲉⲛ", type: "text" }],
+              role: "user",
+            },
+          ],
+          sessionId: SESSION_ID,
+        }),
+        headers: { "Content-Type": "application/json" },
+        method: "POST",
+      }),
+    );
+
+    expect(response.status).toBe(200);
+    expect(upsertChatMessagesMock).not.toHaveBeenCalled();
   });
 
   it("rejects oversized history payloads with 413 before saving", async () => {

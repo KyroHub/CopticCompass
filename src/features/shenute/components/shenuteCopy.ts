@@ -96,6 +96,8 @@ export const SHENUTE_COPY = {
     loadingSession: "Loading session...",
     sessionCount: "sessions",
     sessionDateMissing: "No timestamp",
+    sessionRetentionNotice:
+      "Inactive conversations are automatically deleted after 120 days.",
     sessionUnsavedBadge: "Unsaved",
     providerGemini: "Fast answer",
     providerGeminiDescription:
@@ -242,6 +244,8 @@ export const SHENUTE_COPY = {
     loadingSession: "Sessieweergave laden...",
     sessionCount: "sessies",
     sessionDateMissing: "Geen tijdstempel",
+    sessionRetentionNotice:
+      "Inactieve gesprekken worden na 120 dagen automatisch verwijderd.",
     sessionUnsavedBadge: "Niet opgeslagen",
     providerGemini: "Snel antwoord",
     providerGeminiDescription:

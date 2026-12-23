@@ -2,8 +2,8 @@ import { describe, expect, it, vi } from "vitest";
 
 type RetrievalModuleContext = {
   createServiceRoleClientMock: ReturnType<typeof vi.fn>;
-  fromMock: ReturnType<typeof vi.fn>;
   generateHFEmbeddingsMock: ReturnType<typeof vi.fn>;
+  getDictionarySearchPageMock: ReturnType<typeof vi.fn>;
   rpcMock: ReturnType<typeof vi.fn>;
   searchCopticDocuments: typeof import("./retrieval").searchCopticDocuments;
   searchVocabularyByKeywords: typeof import("./retrieval").searchVocabularyByKeywords;
@@ -29,32 +29,41 @@ async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
     });
   });
 
-  const vocabularyLimitMock = vi.fn().mockResolvedValue({
-    data: [
-      { content: "Vocabulary chunk", metadata: { sourceName: "keyword" } },
-    ],
-    error: null,
-  });
-  const vocabularyInMock = vi.fn().mockReturnValue({
-    limit: vocabularyLimitMock,
-  });
-  const vocabularyOrMock = vi.fn().mockReturnValue({
-    in: vocabularyInMock,
-  });
-  const vocabularySelectMock = vi.fn().mockReturnValue({
-    or: vocabularyOrMock,
-  });
-  const fromMock = vi.fn().mockReturnValue({
-    select: vocabularySelectMock,
-  });
-
   const createServiceRoleClientMock = vi.fn().mockReturnValue({
-    from: fromMock,
     rest: {},
     rpc: rpcMock,
   });
   const generateHFEmbeddingsMock = vi.fn().mockResolvedValue([[0.1, 0.2, 0.3]]);
+  const getDictionarySearchPageMock = vi.fn().mockReturnValue({
+    entries: [
+      {
+        dialects: {
+          B: { absolute: "ⲓⲱⲧ" },
+          S: { absolute: "ⲉⲓⲱⲧ", pronominal: "ⲉⲓⲱⲧ=" },
+        },
+        etym: "Egy",
+        greekContext: { equivalents: ["πατήρ"] },
+        headword: "ⲓⲱⲧ",
+        id: 42,
+        senses: [
+          {
+            grammar: { pos: "N" },
+            meanings: { en: ["father", "parent"] },
+          },
+        ],
+      },
+    ],
+    hasMore: false,
+    limit: 6,
+    nextOffset: null,
+    offset: 0,
+    totalEntries: 1,
+    totalMatches: 1,
+  });
 
+  vi.doMock("@/features/dictionary/lib/dictionary", () => ({
+    getDictionarySearchPage: getDictionarySearchPageMock,
+  }));
   vi.doMock("@/lib/supabase/serviceRole", () => ({
     createServiceRoleClient: createServiceRoleClientMock,
   }));
@@ -75,8 +84,8 @@ async function loadRetrievalModule(): Promise<RetrievalModuleContext> {
 
   return {
     createServiceRoleClientMock,
-    fromMock,
     generateHFEmbeddingsMock,
+    getDictionarySearchPageMock,
     rpcMock,
     searchCopticDocuments: retrievalModule.searchCopticDocuments,
     searchVocabularyByKeywords: retrievalModule.searchVocabularyByKeywords,
@@ -191,42 +200,116 @@ describe("searchCopticDocuments", () => {
 });
 
 describe("searchVocabularyByKeywords", () => {
-  it("keeps Coptic script while stripping punctuation and bounding keyword count", async () => {
-    const { fromMock, searchVocabularyByKeywords } =
-      await loadRetrievalModule();
+  it("queries the local in-memory dictionary without touching Supabase and deduplicates entries", async () => {
+    const {
+      createServiceRoleClientMock,
+      getDictionarySearchPageMock,
+      searchVocabularyByKeywords,
+    } = await loadRetrievalModule();
 
     await expect(
       searchVocabularyByKeywords([
-        "Jesus Christ!!!",
-        "\u2c93\u2c8f\u2ca5??",
+        "father!!!",
+        "ⲓⲱⲧ??",
+        "FATHER",
         "%%%ignored%%%",
       ]),
     ).resolves.toEqual([
       {
-        content: "Vocabulary chunk",
-        metadata: { sourceName: "keyword" },
+        content:
+          "Coptic dictionary entry (#42): ⲓⲱⲧ. Part of speech: N. Dialects: B: ⲓⲱⲧ; S: ⲉⲓⲱⲧ / pron. ⲉⲓⲱⲧ=. English meanings: father, parent. Greek: πατήρ.",
+        metadata: {
+          dialect: "B, S",
+          englishTranslation: "father, parent",
+          entryId: 42,
+          sourceName: "Coptic Compass Dictionary",
+          type: "vocabulary",
+          word: "ⲓⲱⲧ",
+        },
       },
     ]);
 
-    const vocabularyQuery = fromMock.mock.results[0]?.value as {
-      select: ReturnType<typeof vi.fn>;
-    };
-    const selectResult = vocabularyQuery.select.mock.results[0]?.value as {
-      or: ReturnType<typeof vi.fn>;
-    };
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
+    expect(getDictionarySearchPageMock).toHaveBeenCalledTimes(3);
+    expect(getDictionarySearchPageMock).toHaveBeenNthCalledWith(1, {
+      exactMatch: true,
+      limit: 6,
+      query: "father",
+    });
+    expect(getDictionarySearchPageMock).toHaveBeenNthCalledWith(2, {
+      exactMatch: true,
+      limit: 6,
+      query: "ⲓⲱⲧ",
+    });
+    expect(getDictionarySearchPageMock).toHaveBeenNthCalledWith(3, {
+      exactMatch: true,
+      limit: 6,
+      query: "ignored",
+    });
+  });
 
-    expect(selectResult.or).toHaveBeenCalledWith(
-      "content.ilike.%Jesus Christ%,content.ilike.%\u2c93\u2c8f\u2ca5%,content.ilike.%ignored%",
-    );
+  it("falls back to substring lookup for 3+ char keywords when exact match returns empty", async () => {
+    const { getDictionarySearchPageMock, searchVocabularyByKeywords } =
+      await loadRetrievalModule();
+
+    getDictionarySearchPageMock
+      .mockReturnValueOnce({ entries: [] })
+      .mockReturnValueOnce({
+        entries: [
+          {
+            dialects: { B: { absolute: "ⲙⲉⲧⲓⲱⲧ" } },
+            etym: "Egy",
+            headword: "ⲙⲉⲧⲓⲱⲧ",
+            id: 99,
+            senses: [
+              {
+                grammar: { pos: "N" },
+                meanings: { en: ["fatherhood"] },
+              },
+            ],
+          },
+        ],
+      })
+      .mockReturnValueOnce({ entries: [] });
+
+    await expect(searchVocabularyByKeywords(["ⲙⲉⲧ", "in"])).resolves.toEqual([
+      expect.objectContaining({
+        metadata: expect.objectContaining({
+          entryId: 99,
+          word: "ⲙⲉⲧⲓⲱⲧ",
+        }),
+      }),
+    ]);
+
+    expect(getDictionarySearchPageMock).toHaveBeenNthCalledWith(1, {
+      exactMatch: true,
+      limit: 6,
+      query: "ⲙⲉⲧ",
+    });
+    expect(getDictionarySearchPageMock).toHaveBeenNthCalledWith(2, {
+      exactMatch: false,
+      limit: 4,
+      query: "ⲙⲉⲧ",
+    });
+    expect(getDictionarySearchPageMock).toHaveBeenNthCalledWith(3, {
+      exactMatch: true,
+      limit: 6,
+      query: "in",
+    });
+    expect(getDictionarySearchPageMock).toHaveBeenCalledTimes(3);
   });
 
   it("returns early when every keyword sanitizes to empty", async () => {
-    const { fromMock, searchVocabularyByKeywords } =
-      await loadRetrievalModule();
+    const {
+      createServiceRoleClientMock,
+      getDictionarySearchPageMock,
+      searchVocabularyByKeywords,
+    } = await loadRetrievalModule();
 
     await expect(searchVocabularyByKeywords(["!!!", "%%%"])).resolves.toEqual(
       [],
     );
-    expect(fromMock).not.toHaveBeenCalled();
+    expect(getDictionarySearchPageMock).not.toHaveBeenCalled();
+    expect(createServiceRoleClientMock).not.toHaveBeenCalled();
   });
 });

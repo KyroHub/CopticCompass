@@ -1,8 +1,6 @@
 import fs from "fs";
 import path from "path";
 
-import { cache } from "react";
-
 import {
   prepareDictionaryForSearch,
   searchPreparedDictionaryPage,
@@ -29,32 +27,22 @@ const dictionaryLookupIndexCache = new WeakMap<
   DictionaryLookupIndex
 >();
 
-/**
- * Reads the generated dictionary snapshot from the public data bundle and
- * memoizes it for the lifetime of the server process.
- */
-const readDictionary = cache((): LexicalEntry[] => {
-  const filePath = path.join(process.cwd(), "public/data/dictionary.json");
-  if (!fs.existsSync(filePath)) {
-    return [];
-  }
-  return JSON.parse(fs.readFileSync(filePath, "utf8")) as LexicalEntry[];
-});
+type DictionaryProcessSnapshot = {
+  clientEntries: DictionaryClientEntry[];
+  entries: LexicalEntry[];
+  lookupIndex: DictionaryLookupIndex;
+  mtimeMs: number;
+  preparedSearchEntries: ReturnType<typeof prepareDictionaryForSearch>;
+};
 
-/**
- * Returns the cached dictionary snapshot used by server routes and metadata
- * helpers that need dictionary access without a database round trip.
- */
-function getDictionary(): LexicalEntry[] {
-  return readDictionary();
-}
+let cachedDictionarySnapshot: DictionaryProcessSnapshot | null = null;
 
 /**
  * Builds the cached lookup maps used by server-only dictionary consumers so
  * repeated id lookups do not require full-array scans.
  */
-function getDictionaryLookupIndex(
-  dictionary: readonly LexicalEntry[] = getDictionary(),
+function buildDictionaryLookupIndex(
+  dictionary: readonly LexicalEntry[],
 ): DictionaryLookupIndex {
   const cachedIndex = dictionaryLookupIndexCache.get(dictionary);
   if (cachedIndex) {
@@ -74,6 +62,67 @@ function getDictionaryLookupIndex(
 
   dictionaryLookupIndexCache.set(dictionary, lookupIndex);
   return lookupIndex;
+}
+
+/**
+ * Reads the generated dictionary snapshot and derived search indexes from the
+ * public data bundle, memoizing them across requests for the lifetime of the
+ * server process while refreshing automatically if the file mtime changes.
+ */
+function loadDictionarySnapshot(): DictionaryProcessSnapshot | null {
+  const filePath = path.join(process.cwd(), "public/data/dictionary.json");
+  if (!fs.existsSync(filePath)) {
+    cachedDictionarySnapshot = null;
+    return null;
+  }
+
+  const { mtimeMs } = fs.statSync(filePath);
+  if (
+    cachedDictionarySnapshot &&
+    cachedDictionarySnapshot.mtimeMs === mtimeMs
+  ) {
+    return cachedDictionarySnapshot;
+  }
+
+  const entries = JSON.parse(
+    fs.readFileSync(filePath, "utf8"),
+  ) as LexicalEntry[];
+  const lookupIndex = buildDictionaryLookupIndex(entries);
+  const clientEntries = entries.map((entry) =>
+    toDictionaryClientEntry(entry, lookupIndex.byId),
+  );
+  const preparedSearchEntries = prepareDictionaryForSearch(clientEntries);
+
+  cachedDictionarySnapshot = {
+    clientEntries,
+    entries,
+    lookupIndex,
+    mtimeMs,
+    preparedSearchEntries,
+  };
+
+  return cachedDictionarySnapshot;
+}
+
+/**
+ * Returns the cached dictionary snapshot used by server routes and metadata
+ * helpers that need dictionary access without a database round trip.
+ */
+function getDictionary(): LexicalEntry[] {
+  return loadDictionarySnapshot()?.entries ?? [];
+}
+
+function getDictionaryLookupIndex(
+  dictionary?: readonly LexicalEntry[],
+): DictionaryLookupIndex {
+  if (!dictionary) {
+    const snapshot = loadDictionarySnapshot();
+    if (snapshot) {
+      return snapshot.lookupIndex;
+    }
+  }
+
+  return buildDictionaryLookupIndex(dictionary ?? getDictionary());
 }
 
 function toDictionaryEntryReference(
@@ -129,23 +178,12 @@ export function toDictionaryClientEntry(
   return clientEntry;
 }
 
-const readDictionaryClientEntries = cache((): DictionaryClientEntry[] => {
-  const dictionary = getDictionary();
-  const { byId } = getDictionaryLookupIndex(dictionary);
-
-  return dictionary.map((entry) => toDictionaryClientEntry(entry, byId));
-});
-
-const readPreparedDictionarySearchEntries = cache(() => {
-  return prepareDictionaryForSearch(getDictionaryClientEntries());
-});
-
 /**
  * Returns the cached reduced dictionary payload used by client search and
  * analytics drilldowns.
  */
 export function getDictionaryClientEntries(): DictionaryClientEntry[] {
-  return readDictionaryClientEntries();
+  return loadDictionarySnapshot()?.clientEntries ?? [];
 }
 
 /**
@@ -161,9 +199,7 @@ export function listDictionaryEntries(): LexicalEntry[] {
  * static-param generation without requiring callers to keep the full entry
  * objects in memory.
  */
-export function listDictionaryEntryIds(
-  dictionary: readonly LexicalEntry[] = getDictionary(),
-) {
+export function listDictionaryEntryIds(dictionary?: readonly LexicalEntry[]) {
   return getDictionaryLookupIndex(dictionary).entryIds;
 }
 
@@ -174,9 +210,11 @@ export function listDictionaryEntryIds(
 export function getDictionarySearchPage(
   options: DictionarySearchPageOptions,
 ): DictionarySearchPage {
+  const snapshot = loadDictionarySnapshot();
+
   return searchPreparedDictionaryPage({
-    dictionary: getDictionaryClientEntries(),
-    preparedDictionary: readPreparedDictionarySearchEntries(),
+    dictionary: snapshot?.clientEntries ?? [],
+    preparedDictionary: snapshot?.preparedSearchEntries ?? [],
     ...options,
   });
 }
@@ -187,7 +225,7 @@ export function getDictionarySearchPage(
  */
 export function getDictionaryEntryById(
   id: number | string,
-  dictionary: readonly LexicalEntry[] = getDictionary(),
+  dictionary?: readonly LexicalEntry[],
 ) {
   const numericId = typeof id === "string" ? parseInt(id, 10) : id;
   return getDictionaryLookupIndex(dictionary).byId.get(numericId) ?? null;
