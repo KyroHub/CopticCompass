@@ -162,6 +162,7 @@ export function buildPublicOpenApiInfo(context: PublicOpenApiContext) {
       "These APIs are intended for web clients, flashcard tools, mobile apps, research scripts, and app integrations.",
       "Grammar responses are versioned with schema and dataset metadata.",
       "Grammar lesson content is all-rights-reserved; check the rights fields before reuse.",
+      "Coptic Compass Dictionary data is free to use with attribution to Coptic Compass (ed. Kyrillos Wannes; based on ⲣⲉⲙⲛ̀Ⲭⲏⲙⲓ, https://remnqymi.com, March 2026 — Kellia, St. Macarius, and Marcion).",
       "Shenute AI requires an authenticated user session.",
       "OCR proxy behavior depends on the configured OCR_SERVICE_URL upstream.",
     ].join("\n"),

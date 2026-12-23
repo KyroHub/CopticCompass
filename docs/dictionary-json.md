@@ -11,6 +11,11 @@ executable source of truth. The validator is split into adjacent
 meanings, relations, and shared helpers. This document explains the conventions
 behind those rules.
 
+For dataset provenance ([`ⲣⲉⲙⲛ̀Ⲭⲏⲙⲓ`](https://remnqymi.com), March 2026 —
+combining Kellia, St. Macarius, and Marcion; parsed, refined, corrected, and
+expanded by Kyrillos Wannes), reuse permissions, and required attribution to
+Coptic Compass, see [Dictionary License & Provenance](./dictionary-license.md).
+
 ## Contents
 
 - [Editing Rules](#editing-rules)

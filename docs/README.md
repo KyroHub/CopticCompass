@@ -6,19 +6,20 @@ working details.
 
 ## Start Here
 
-| Need                          | Read                                                                  |
-| ----------------------------- | --------------------------------------------------------------------- |
-| Project structure and routing | [Architecture Guide](./architecture.md)                               |
-| Local setup and deployment    | [Environment & Deployment Setup](./environment-setup.md)              |
-| Dictionary data editing       | [Dictionary JSON Guide](./dictionary-json.md)                         |
-| Publication catalog editing   | [Publications Catalog Guide](./publications.md)                       |
-| Practice feature              | [Practice Feature Guide](./practice.md)                               |
-| API, AI, OCR, and RAG flows   | [API, AI, and Data Workflows](./api-and-workflows.md)                 |
-| Dependency updates            | [Dependency Maintenance](./dependency-maintenance.md)                 |
-| Brand, copy, and assets       | [Coptic Compass Brand Book](./coptic-compass-brand-guide.md)          |
-| UI implementation patterns    | [Coptic Compass UI Guide](./ui-guide.md)                              |
-| Dutch UI and content copy     | [Dutch Localization Style Guide](./dutch-localization-style-guide.md) |
-| Shenute distillation datasets | [Shenute Distillation Pipeline](./distillation.md)                    |
+| Need                               | Read                                                                  |
+| ---------------------------------- | --------------------------------------------------------------------- |
+| Project structure and routing      | [Architecture Guide](./architecture.md)                               |
+| Local setup and deployment         | [Environment & Deployment Setup](./environment-setup.md)              |
+| Dictionary data editing            | [Dictionary JSON Guide](./dictionary-json.md)                         |
+| Dictionary license and attribution | [Dictionary License & Provenance](./dictionary-license.md)            |
+| Publication catalog editing        | [Publications Catalog Guide](./publications.md)                       |
+| Practice feature                   | [Practice Feature Guide](./practice.md)                               |
+| API, AI, OCR, and RAG flows        | [API, AI, and Data Workflows](./api-and-workflows.md)                 |
+| Dependency updates                 | [Dependency Maintenance](./dependency-maintenance.md)                 |
+| Brand, copy, and assets            | [Coptic Compass Brand Book](./coptic-compass-brand-guide.md)          |
+| UI implementation patterns         | [Coptic Compass UI Guide](./ui-guide.md)                              |
+| Dutch UI and content copy          | [Dutch Localization Style Guide](./dutch-localization-style-guide.md) |
+| Shenute distillation datasets      | [Shenute Distillation Pipeline](./distillation.md)                    |
 
 ## Editing Guidance
 
@@ -27,8 +28,9 @@ working details.
   `architecture.md`.
 - Put runtime setup, secrets, deploy, and webhook details in
   `environment-setup.md`.
-- Put dictionary field conventions in `dictionary-json.md`; other docs should
-  link there instead of repeating the full contract.
+- Put dictionary field conventions in `dictionary-json.md` and dictionary
+  provenance, licensing, and attribution terms in `dictionary-license.md`; other
+  docs should link there instead of repeating the full contract.
 - Put publication, edition, binding, ISBN, catalog-record, and rights field
   conventions in `publications.md`.
 - Put Practice card generation, FSRS scheduling, decks, and persistence details
