@@ -135,7 +135,7 @@ unexpected query parameters and form fields instead of forwarding them upstream.
 - `UPSTASH_REDIS_REST_TOKEN`
 - `KV_REST_API_URL`
 - `KV_REST_API_TOKEN`
-- `TRUST_CF_CONNECTING_IP` (optional; default `false` so `x-vercel-forwarded-for` takes precedence on Vercel unless origin ingress is firewall-restricted to Cloudflare)
+- `TRUST_CF_CONNECTING_IP` (optional; by default `cf-connecting-ip` is trusted automatically only when `x-vercel-forwarded-for` matches an official Cloudflare proxy CIDR, or set `true`/`false` to force-enable or force-disable)
 
 Use either the Upstash Redis names or the Vercel KV-compatible aliases. In
 production, protected routes fail closed when no shared backend is configured.

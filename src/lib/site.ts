@@ -1,23 +1,32 @@
 import { readProjectJsonFile } from "@/lib/server/projectFiles";
 
+let cachedDictionaryEntryCount: number | null = null;
+
 /**
- * Reads the generated dictionary payload to expose a best-effort entry count
- * for site copy and metadata without failing app startup when the file is
- * unavailable.
+ * Reads the generated dictionary payload lazily to expose a best-effort entry
+ * count for site copy and metadata without parsing `dictionary.json` on routes
+ * that only access `siteConfig.liveUrl`, `siteConfig.brandName`, or `getSiteUrl()`.
  */
 function getDictionaryEntryCount() {
+  if (cachedDictionaryEntryCount !== null) {
+    return cachedDictionaryEntryCount;
+  }
+
   try {
     const dictionary = readProjectJsonFile<unknown[]>(
       "public/data/dictionary.json",
     );
 
-    return Array.isArray(dictionary) ? dictionary.length : 0;
+    cachedDictionaryEntryCount = Array.isArray(dictionary)
+      ? dictionary.length
+      : 0;
   } catch {
-    return 0;
+    cachedDictionaryEntryCount = 0;
   }
+
+  return cachedDictionaryEntryCount;
 }
 
-const dictionaryEntryCount = getDictionaryEntryCount();
 const siteAuthor = {
   name: "Kyrillos Wannes",
   twitter: "@kyrilloswannes",
@@ -26,7 +35,7 @@ const siteAuthor = {
 
 /**
  * Builds the site-level description string and appends the current dictionary
- * entry count when that build-time statistic is available.
+ * entry count when that statistic is available.
  */
 function buildSiteDescription(entryCount: number) {
   const searchableEntries = entryCount
@@ -44,7 +53,9 @@ export const siteConfig = {
   name: "Coptic Compass",
   title: "Coptic Compass | Digital Coptology Platform",
   shortDescription: "A trusted digital Coptology platform.",
-  description: buildSiteDescription(dictionaryEntryCount),
+  get description() {
+    return buildSiteDescription(getDictionaryEntryCount());
+  },
   liveUrl: "https://www.copticcompass.com",
   repoUrl: "https://github.com/KyroHub/CopticCompass",
   cloneUrl: "https://github.com/KyroHub/CopticCompass.git",
@@ -59,7 +70,9 @@ export const siteConfig = {
     "tailwindcss",
     "recharts",
   ],
-  dictionaryEntryCount,
+  get dictionaryEntryCount() {
+    return getDictionaryEntryCount();
+  },
 };
 
 /**

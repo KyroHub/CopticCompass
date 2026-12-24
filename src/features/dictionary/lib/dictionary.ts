@@ -1,6 +1,3 @@
-import fs from "fs";
-import path from "path";
-
 import {
   prepareDictionaryForSearch,
   searchPreparedDictionaryPage,
@@ -14,8 +11,11 @@ import type {
   LexicalEntry,
 } from "@/features/dictionary/types";
 import { assertServerOnly } from "@/lib/server/assertServerOnly.ts";
+import { readProjectJsonFile } from "@/lib/server/projectFiles";
 
 assertServerOnly("src/features/dictionary/lib/dictionary.ts");
+
+const DICTIONARY_JSON_PATH = "public/data/dictionary.json";
 
 type DictionaryLookupIndex = {
   byId: Map<number, LexicalEntry>;
@@ -28,11 +28,10 @@ const dictionaryLookupIndexCache = new WeakMap<
 >();
 
 type DictionaryProcessSnapshot = {
-  clientEntries: DictionaryClientEntry[];
+  clientEntries: DictionaryClientEntry[] | null;
   entries: LexicalEntry[];
   lookupIndex: DictionaryLookupIndex;
-  mtimeMs: number;
-  preparedSearchEntries: ReturnType<typeof prepareDictionaryForSearch>;
+  preparedSearchEntries: ReturnType<typeof prepareDictionaryForSearch> | null;
 };
 
 let cachedDictionarySnapshot: DictionaryProcessSnapshot | null = null;
@@ -65,43 +64,56 @@ function buildDictionaryLookupIndex(
 }
 
 /**
- * Reads the generated dictionary snapshot and derived search indexes from the
- * public data bundle, memoizing them across requests for the lifetime of the
- * server process while refreshing automatically if the file mtime changes.
+ * Reads the generated dictionary snapshot via the shared `projectFiles` JSON
+ * cache (avoiding duplicate 3.9 MB parses alongside `site.ts`) and defers
+ * building reduced client entries and Unicode search indexes until a search or
+ * analytics caller actually requests them.
  */
 function loadDictionarySnapshot(): DictionaryProcessSnapshot | null {
-  const filePath = path.join(process.cwd(), "public/data/dictionary.json");
-  if (!fs.existsSync(filePath)) {
+  const entries = readProjectJsonFile<LexicalEntry[]>(DICTIONARY_JSON_PATH);
+  if (!entries) {
     cachedDictionarySnapshot = null;
     return null;
   }
 
-  const { mtimeMs } = fs.statSync(filePath);
-  if (
-    cachedDictionarySnapshot &&
-    cachedDictionarySnapshot.mtimeMs === mtimeMs
-  ) {
+  if (cachedDictionarySnapshot?.entries === entries) {
     return cachedDictionarySnapshot;
   }
 
-  const entries = JSON.parse(
-    fs.readFileSync(filePath, "utf8"),
-  ) as LexicalEntry[];
   const lookupIndex = buildDictionaryLookupIndex(entries);
-  const clientEntries = entries.map((entry) =>
-    toDictionaryClientEntry(entry, lookupIndex.byId),
-  );
-  const preparedSearchEntries = prepareDictionaryForSearch(clientEntries);
 
   cachedDictionarySnapshot = {
-    clientEntries,
+    clientEntries: null,
     entries,
     lookupIndex,
-    mtimeMs,
-    preparedSearchEntries,
+    preparedSearchEntries: null,
   };
 
   return cachedDictionarySnapshot;
+}
+
+function ensureClientEntries(
+  snapshot: DictionaryProcessSnapshot,
+): DictionaryClientEntry[] {
+  if (!snapshot.clientEntries) {
+    snapshot.clientEntries = snapshot.entries.map((entry) =>
+      toDictionaryClientEntry(entry, snapshot.lookupIndex.byId),
+    );
+  }
+
+  return snapshot.clientEntries;
+}
+
+function ensurePreparedSearchEntries(
+  snapshot: DictionaryProcessSnapshot,
+): ReturnType<typeof prepareDictionaryForSearch> {
+  if (!snapshot.preparedSearchEntries) {
+    snapshot.preparedSearchEntries = prepareDictionaryForSearch(
+      ensureClientEntries(snapshot),
+    );
+  }
+
+  return snapshot.preparedSearchEntries;
 }
 
 /**
@@ -183,7 +195,8 @@ export function toDictionaryClientEntry(
  * analytics drilldowns.
  */
 export function getDictionaryClientEntries(): DictionaryClientEntry[] {
-  return loadDictionarySnapshot()?.clientEntries ?? [];
+  const snapshot = loadDictionarySnapshot();
+  return snapshot ? ensureClientEntries(snapshot) : [];
 }
 
 /**
@@ -213,8 +226,8 @@ export function getDictionarySearchPage(
   const snapshot = loadDictionarySnapshot();
 
   return searchPreparedDictionaryPage({
-    dictionary: snapshot?.clientEntries ?? [],
-    preparedDictionary: snapshot?.preparedSearchEntries ?? [],
+    dictionary: snapshot ? ensureClientEntries(snapshot) : [],
+    preparedDictionary: snapshot ? ensurePreparedSearchEntries(snapshot) : [],
     ...options,
   });
 }

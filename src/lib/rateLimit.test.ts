@@ -45,7 +45,7 @@ describe("getClientRateLimitIdentifier", () => {
     expect(first).toBe(second);
   });
 
-  it("ignores spoofed cf-connecting-ip and x-forwarded-for on Vercel by default", async () => {
+  it("ignores spoofed cf-connecting-ip when x-vercel-forwarded-for is not a Cloudflare proxy IP", async () => {
     const { getClientRateLimitIdentifier } = await import("./rateLimit");
 
     headersMock.mockResolvedValueOnce(
@@ -69,19 +69,31 @@ describe("getClientRateLimitIdentifier", () => {
     expect(firstAttempt).toBe(secondAttempt);
   });
 
-  it("honors cf-connecting-ip only when TRUST_CF_CONNECTING_IP=true is explicitly enabled", async () => {
-    process.env.TRUST_CF_CONNECTING_IP = "true";
-    const { getClientRateLimitIdentifier } = await import("./rateLimit");
+  it("automatically restores cf-connecting-ip when x-vercel-forwarded-for belongs to Cloudflare IPv4 or IPv6 CIDRs", async () => {
+    const { getClientRateLimitIdentifier, isCloudflareProxyIp } =
+      await import("./rateLimit");
+
+    expect(isCloudflareProxyIp("172.71.30.107")).toBe(true);
+    expect(isCloudflareProxyIp("::ffff:104.23.111.28")).toBe(true);
+    expect(isCloudflareProxyIp("2606:4700::6810:1")).toBe(true);
+    expect(isCloudflareProxyIp("198.51.100.42")).toBe(false);
 
     headersMock.mockResolvedValueOnce(
       new Headers({
         "cf-connecting-ip": "203.0.113.77",
-        "x-vercel-forwarded-for": "172.68.10.1",
+        "x-vercel-forwarded-for": "172.71.30.107",
       }),
     );
-    const cloudflareBucket = await getClientRateLimitIdentifier();
+    const cloudflareIpv4Bucket = await getClientRateLimitIdentifier();
 
-    delete process.env.TRUST_CF_CONNECTING_IP;
+    headersMock.mockResolvedValueOnce(
+      new Headers({
+        "cf-connecting-ip": "203.0.113.77",
+        "x-vercel-forwarded-for": "2606:4700::6810:1",
+      }),
+    );
+    const cloudflareIpv6Bucket = await getClientRateLimitIdentifier();
+
     headersMock.mockResolvedValueOnce(
       new Headers({
         "x-vercel-forwarded-for": "203.0.113.77",
@@ -89,6 +101,39 @@ describe("getClientRateLimitIdentifier", () => {
     );
     const directSameIpBucket = await getClientRateLimitIdentifier();
 
-    expect(cloudflareBucket).toBe(directSameIpBucket);
+    expect(cloudflareIpv4Bucket).toBe(directSameIpBucket);
+    expect(cloudflareIpv6Bucket).toBe(directSameIpBucket);
+  });
+
+  it("supports explicit TRUST_CF_CONNECTING_IP=true and TRUST_CF_CONNECTING_IP=false overrides", async () => {
+    const { getClientRateLimitIdentifier } = await import("./rateLimit");
+
+    process.env.TRUST_CF_CONNECTING_IP = "true";
+    headersMock.mockResolvedValueOnce(
+      new Headers({
+        "cf-connecting-ip": "203.0.113.77",
+        "x-real-ip": "198.51.100.10",
+      }),
+    );
+    const forcedTrustedBucket = await getClientRateLimitIdentifier();
+
+    delete process.env.TRUST_CF_CONNECTING_IP;
+    headersMock.mockResolvedValueOnce(
+      new Headers({
+        "x-vercel-forwarded-for": "203.0.113.77",
+      }),
+    );
+    const directBucket = await getClientRateLimitIdentifier();
+    expect(forcedTrustedBucket).toBe(directBucket);
+
+    process.env.TRUST_CF_CONNECTING_IP = "false";
+    headersMock.mockResolvedValueOnce(
+      new Headers({
+        "cf-connecting-ip": "203.0.113.77",
+        "x-vercel-forwarded-for": "172.71.30.107",
+      }),
+    );
+    const forcedDisabledBucket = await getClientRateLimitIdentifier();
+    expect(forcedDisabledBucket).not.toBe(directBucket);
   });
 });

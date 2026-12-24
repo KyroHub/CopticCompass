@@ -20,18 +20,41 @@ function getProjectFilePath(relativePath: string) {
   return path.join(process.cwd(), normalizeProjectPath(relativePath));
 }
 
+type CachedProjectJsonEntry = {
+  mtimeMs: number;
+  value: unknown;
+};
+
+const projectJsonCache = new Map<string, CachedProjectJsonEntry>();
+
 /**
- * Reads and parses a JSON file from the project tree, returning `null` when
- * the file is absent instead of throwing for missing content.
+ * Reads and parses a JSON file from the project tree, memoizing the parsed
+ * snapshot by `(normalizedPath, mtimeMs)` so shared large assets such as
+ * `public/data/dictionary.json` are parsed at most once per server process
+ * while refreshing automatically when a file changes on disk.
  */
 export function readProjectJsonFile<T>(relativePath: string): T | null {
-  const filePath = getProjectFilePath(relativePath);
+  const normalizedPath = normalizeProjectPath(relativePath);
+  const filePath = path.join(process.cwd(), normalizedPath);
 
   if (!fs.existsSync(filePath)) {
+    projectJsonCache.delete(normalizedPath);
     return null;
   }
 
-  return JSON.parse(fs.readFileSync(filePath, "utf8")) as T;
+  const { mtimeMs } = fs.statSync(filePath);
+  const cached = projectJsonCache.get(normalizedPath);
+  if (cached && cached.mtimeMs === mtimeMs) {
+    return cached.value as T;
+  }
+
+  const parsed = JSON.parse(fs.readFileSync(filePath, "utf8")) as T;
+  projectJsonCache.set(normalizedPath, {
+    mtimeMs,
+    value: parsed,
+  });
+
+  return parsed;
 }
 
 /**

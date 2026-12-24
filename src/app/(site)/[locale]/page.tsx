@@ -7,6 +7,8 @@ import { siteConfig } from "@/lib/site";
 
 import type { Metadata } from "next";
 
+export const dynamicParams = false;
+
 function buildHomeDescription(locale: "en" | "nl") {
   if (locale === "nl") {
     return siteConfig.dictionaryEntryCount
