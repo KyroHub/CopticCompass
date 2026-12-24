@@ -1,6 +1,7 @@
 import "server-only";
 
 import { createHash } from "crypto";
+import { BlockList, isIP } from "node:net";
 
 import { Ratelimit } from "@upstash/ratelimit";
 import { Redis } from "@upstash/redis";
@@ -194,29 +195,121 @@ export async function consumeRateLimit({
   };
 }
 
+/**
+ * Official Cloudflare edge proxy CIDR ranges (`GET /client/v4/ips`).
+ * Used to verify that `x-vercel-forwarded-for` genuinely originated from
+ * Cloudflare before trusting `cf-connecting-ip`.
+ */
+const CLOUDFLARE_IPV4_CIDRS = [
+  "173.245.48.0/20",
+  "103.21.244.0/22",
+  "103.22.200.0/22",
+  "103.31.4.0/22",
+  "141.101.64.0/18",
+  "108.162.192.0/18",
+  "190.93.240.0/20",
+  "188.114.96.0/20",
+  "197.234.240.0/22",
+  "198.41.128.0/17",
+  "162.158.0.0/15",
+  "104.16.0.0/13",
+  "104.24.0.0/14",
+  "172.64.0.0/13",
+  "131.0.72.0/22",
+] as const;
+
+const CLOUDFLARE_IPV6_CIDRS = [
+  "2400:cb00::/32",
+  "2606:4700::/32",
+  "2803:f800::/32",
+  "2405:b500::/32",
+  "2405:8100::/32",
+  "2a06:98c0::/29",
+  "2c0f:f248::/32",
+] as const;
+
+const cloudflareProxyBlockList = (() => {
+  const list = new BlockList();
+  for (const cidr of CLOUDFLARE_IPV4_CIDRS) {
+    const [network, prefix] = cidr.split("/");
+    if (network && prefix) {
+      list.addSubnet(network, Number(prefix), "ipv4");
+    }
+  }
+  for (const cidr of CLOUDFLARE_IPV6_CIDRS) {
+    const [network, prefix] = cidr.split("/");
+    if (network && prefix) {
+      list.addSubnet(network, Number(prefix), "ipv6");
+    }
+  }
+  return list;
+})();
+
+function normalizeIpLiteral(rawIp: string): string {
+  const trimmed = rawIp.trim().toLowerCase();
+  if (trimmed.startsWith("::ffff:")) {
+    const candidateIpv4 = trimmed.slice("::ffff:".length);
+    if (isIP(candidateIpv4) === 4) {
+      return candidateIpv4;
+    }
+  }
+
+  return trimmed;
+}
+
+export function isCloudflareProxyIp(rawIp: string): boolean {
+  if (!rawIp) {
+    return false;
+  }
+
+  const normalized = normalizeIpLiteral(rawIp);
+  const family = isIP(normalized);
+  if (family === 4) {
+    return cloudflareProxyBlockList.check(normalized, "ipv4");
+  }
+  if (family === 6) {
+    return cloudflareProxyBlockList.check(normalized, "ipv6");
+  }
+
+  return false;
+}
+
 function extractFirstHeaderIp(headerValue: string | null): string {
   if (!headerValue) {
     return "";
   }
 
-  return headerValue.split(",")[0]?.trim().toLowerCase() ?? "";
+  return normalizeIpLiteral(headerValue.split(",")[0] ?? "");
 }
 
 /**
  * Builds a privacy-preserving identifier for anonymous clients from trusted
- * platform IP headers. `x-vercel-forwarded-for` takes precedence by default so
- * direct requests to Vercel cannot spoof `cf-connecting-ip` to rotate buckets;
- * `cf-connecting-ip` is trusted first only when `TRUST_CF_CONNECTING_IP=true`
- * indicates origin ingress is firewall-restricted to Cloudflare.
+ * platform IP headers. Direct requests to `*.vercel.app` cannot spoof
+ * `cf-connecting-ip` because `cf-connecting-ip` is honored automatically only
+ * when `x-vercel-forwarded-for` (set by Vercel from the TCP peer) belongs to an
+ * official Cloudflare proxy CIDR, or when `TRUST_CF_CONNECTING_IP=true` is
+ * explicitly configured (`TRUST_CF_CONNECTING_IP=false` force-disables it).
  */
 export async function getClientRateLimitIdentifier() {
   const headerList = await headers();
-  const trustCloudflareHeader = process.env.TRUST_CF_CONNECTING_IP === "true";
+  const vercelForwardedIp = extractFirstHeaderIp(
+    headerList.get("x-vercel-forwarded-for"),
+  );
+  const cfConnectingIp = extractFirstHeaderIp(
+    headerList.get("cf-connecting-ip"),
+  );
+  const trustSetting = process.env.TRUST_CF_CONNECTING_IP?.trim().toLowerCase();
+  const shouldTrustCloudflareHeader =
+    trustSetting === "true" ||
+    (trustSetting !== "false" && isCloudflareProxyIp(vercelForwardedIp));
+  const validCfClientIp =
+    shouldTrustCloudflareHeader && isIP(cfConnectingIp) !== 0
+      ? cfConnectingIp
+      : "";
+
   const ip =
-    (trustCloudflareHeader
-      ? extractFirstHeaderIp(headerList.get("cf-connecting-ip"))
-      : "") ||
-    extractFirstHeaderIp(headerList.get("x-vercel-forwarded-for")) ||
+    validCfClientIp ||
+    vercelForwardedIp ||
     extractFirstHeaderIp(headerList.get("x-real-ip")) ||
     extractFirstHeaderIp(headerList.get("x-forwarded-for"));
 

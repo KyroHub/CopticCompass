@@ -23,16 +23,25 @@ import {
   getLocalizedHomePath,
 } from "@/lib/locale";
 import { createPageSocialMetadata, createSocialImage } from "@/lib/metadata";
-import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
+import { requirePublicLocale } from "@/lib/publicLocaleRouting";
 import { siteConfig } from "@/lib/site";
 
 import type { Metadata } from "next";
 
 /**
- * Render dictionary entries on demand so build output stays within deployment
- * limits while entry metadata remains stable and crawlable.
+ * Prerenders dictionary entries on first visit (`generateStaticParams` -> `[]`
+ * with explicit `dynamicParams = true` to override the parent `[locale]`
+ * layout's `dynamicParams = false`) so `next build` stays fast and within
+ * deployment output limits while Vercel ISR and Cloudflare cache each rendered
+ * entry for the lifetime of the deployment (`dictionary.json` only changes on
+ * deploy).
  */
-export const revalidate = 86400;
+export const dynamicParams = true;
+export const revalidate = false;
+
+export function generateStaticParams() {
+  return [];
+}
 
 export async function generateMetadata({
   params,
@@ -40,7 +49,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string; id: string }>;
 }): Promise<Metadata> {
   const resolvedParams = await params;
-  const locale = resolvePublicLocale(resolvedParams.locale);
+  const locale = requirePublicLocale(resolvedParams.locale);
   const entry = getDictionaryEntryById(resolvedParams.id);
 
   if (!entry) {
@@ -96,7 +105,7 @@ export default async function EntryPage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const resolvedParams = await params;
-  const locale = resolvePublicLocale(resolvedParams.locale);
+  const locale = requirePublicLocale(resolvedParams.locale);
   const entry = getDictionaryEntryById(resolvedParams.id);
 
   if (!entry) {
