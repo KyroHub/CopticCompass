@@ -55,6 +55,10 @@ function isValidEmail(value: string) {
   return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value);
 }
 
+function isValidDoi(value: string) {
+  return /^10\.\d{4,9}\/[-._;()/:A-Z0-9]+$/i.test(value);
+}
+
 /**
  * Validates identifiers, edition structure, dimensions, dates, and public URLs
  * for the complete in-repo catalog without inflating the client bundle.
@@ -62,14 +66,69 @@ function isValidEmail(value: string) {
 export function validatePublications(catalog: readonly Publication[]) {
   const errors: string[] = [];
   const publicationIds = new Set<string>();
+  const popularityRanks = new Map<number, string>();
   const imageOwners = new Map<string, string>();
   const isbnOwners = new Map<string, string>();
+  const doiOwners = new Map<string, string>();
 
   for (const publication of catalog) {
     if (publicationIds.has(publication.id)) {
       errors.push(`Duplicate publication id: ${publication.id}`);
     }
     publicationIds.add(publication.id);
+
+    if (
+      !Number.isInteger(publication.popularityRank) ||
+      publication.popularityRank <= 0
+    ) {
+      errors.push(
+        `${publication.id}: popularityRank must be a positive integer`,
+      );
+    } else {
+      const existingRankOwner = popularityRanks.get(publication.popularityRank);
+      if (existingRankOwner) {
+        errors.push(
+          `Duplicate popularityRank ${publication.popularityRank}: ${existingRankOwner} and ${publication.id}`,
+        );
+      } else {
+        popularityRanks.set(publication.popularityRank, publication.id);
+      }
+    }
+
+    if (
+      !publication.description.en.trim() ||
+      !publication.description.nl.trim()
+    ) {
+      errors.push(
+        `${publication.id}: English and Dutch descriptions are required`,
+      );
+    }
+
+    if (
+      publication.availabilityNotice &&
+      (!publication.availabilityNotice.note.en.trim() ||
+        !publication.availabilityNotice.note.nl.trim())
+    ) {
+      errors.push(
+        `${publication.id}: availabilityNotice requires English and Dutch notes`,
+      );
+    }
+
+    if (publication.doi !== undefined) {
+      if (!isValidDoi(publication.doi)) {
+        errors.push(`${publication.id}: invalid DOI ${publication.doi}`);
+      } else {
+        const normalizedDoi = publication.doi.toLowerCase();
+        const existingDoiOwner = doiOwners.get(normalizedDoi);
+        if (existingDoiOwner) {
+          errors.push(
+            `Duplicate DOI ${publication.doi}: ${existingDoiOwner} and ${publication.id}`,
+          );
+        } else {
+          doiOwners.set(normalizedDoi, publication.id);
+        }
+      }
+    }
 
     if (
       publication.publisher?.url &&
@@ -229,9 +288,87 @@ export function validatePublications(catalog: readonly Publication[]) {
       }
     }
 
+    const repositoryPlatforms = new Set<string>();
+    for (const repository of publication.repositories ?? []) {
+      if (repositoryPlatforms.has(repository.platform)) {
+        errors.push(
+          `${publication.id}: duplicate repository platform ${repository.platform}`,
+        );
+      }
+      repositoryPlatforms.add(repository.platform);
+
+      if (!isValidPublicUrl(repository.url)) {
+        errors.push(
+          `${publication.id}/${repository.platform}: invalid repository URL ${repository.url}`,
+        );
+      }
+    }
+
     for (const record of publication.catalogRecords ?? []) {
       if (!isValidPublicUrl(record.url)) {
         errors.push(`${publication.id}: invalid catalog URL ${record.url}`);
+      }
+    }
+
+    const reviewIds = new Set<string>();
+    for (const review of publication.reviews ?? []) {
+      if (reviewIds.has(review.id)) {
+        errors.push(`${publication.id}: duplicate review id ${review.id}`);
+      }
+      reviewIds.add(review.id);
+
+      if (!review.author.trim()) {
+        errors.push(
+          `${publication.id}/${review.id}: review author is required`,
+        );
+      }
+
+      if (!/^[A-Z]{2}$/.test(review.countryCode)) {
+        errors.push(
+          `${publication.id}/${review.id}: invalid review country code ${review.countryCode}`,
+        );
+      }
+
+      if (!review.title.trim()) {
+        errors.push(`${publication.id}/${review.id}: review title is required`);
+      }
+
+      if (
+        !Number.isInteger(review.rating) ||
+        review.rating < 1 ||
+        review.rating > 5
+      ) {
+        errors.push(
+          `${publication.id}/${review.id}: review rating must be an integer between 1 and 5`,
+        );
+      }
+
+      if (!isValidPublicationDate(review.date)) {
+        errors.push(
+          `${publication.id}/${review.id}: invalid review date ${review.date}`,
+        );
+      }
+
+      if (review.blocks.length === 0) {
+        errors.push(
+          `${publication.id}/${review.id}: review must contain at least one content block`,
+        );
+      }
+
+      for (const block of review.blocks) {
+        if (block.type === "paragraph" && !block.text.trim()) {
+          errors.push(
+            `${publication.id}/${review.id}: review paragraph cannot be empty`,
+          );
+        }
+        if (
+          block.type === "list" &&
+          (block.items.length === 0 || block.items.some((item) => !item.trim()))
+        ) {
+          errors.push(
+            `${publication.id}/${review.id}: review list must contain non-empty items`,
+          );
+        }
       }
     }
   }

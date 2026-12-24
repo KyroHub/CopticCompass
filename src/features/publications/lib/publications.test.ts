@@ -7,11 +7,16 @@ import { describe, expect, it } from "vitest";
 import {
   buildPublicationDescription,
   buildPublicationSearchText,
+  formatPublicationCountry,
+  formatPublicationDate,
   getPublicationBindings,
   getPublicationById,
+  getPublicationDoiUrl,
   getPublicationImage,
   getPublicationImages,
   getPublicationPrimaryContributor,
+  getPublicationPrimaryContributorNames,
+  getPublicationPurchaseLinks,
   getPublicationVolumeLabel,
   getPublicationYear,
   publications,
@@ -23,17 +28,78 @@ import { validatePublications } from "@/features/publications/lib/publicationsVa
 describe("publication descriptions", () => {
   it("describes publications in the Coptic Compass catalog with recorded contributor roles", () => {
     const bible = getPublicationById("holy-bible-coptic")!;
+    const monograph = getPublicationById(
+      "coptic-compass-initiative-for-coptic-revival",
+    )!;
     const curriculum = getPublicationById("speak-with-us-coptic-curriculum")!;
+    const lexicon = getPublicationById("bohairisch-nederlands-woordenboek")!;
 
     expect(buildPublicationDescription(bible, "en")).toContain(
-      "through Coptic Compass",
+      "Edited by SSACS, Coptic Compass.",
     );
     expect(getPublicationPrimaryContributor(bible)).toMatchObject({
-      name: "Kyrillos Wannes",
-      role: "compiler",
+      name: "SSACS",
+      role: "editor",
     });
-    expect(getPublicationBindings(bible)).toEqual(["ebook"]);
-    expect(getPublicationYear(bible)).toBe("2023");
+    expect(getPublicationPrimaryContributorNames(bible)).toBe(
+      "SSACS, Coptic Compass",
+    );
+    expect(getPublicationBindings(bible)).toEqual(["paperback"]);
+    expect(getPublicationYear(bible)).toBe("2026");
+    expect(bible.doi).toBe("10.5281/zenodo.24224755");
+    expect(getPublicationDoiUrl(bible.doi!)).toBe(
+      "https://doi.org/10.5281/zenodo.24224755",
+    );
+    expect(
+      getPublicationPurchaseLinks(bible).map(({ link }) => [
+        link.url,
+        link.unavailable,
+      ]),
+    ).toEqual([["https://www.amazon.com/dp/B0HPR3PM7N", true]]);
+    expect(bible.repositories).toEqual([
+      {
+        platform: "academia",
+        url: "https://www.academia.edu/179979438",
+      },
+      {
+        platform: "zenodo",
+        url: "https://doi.org/10.5281/zenodo.24224755",
+      },
+      {
+        platform: "researchgate",
+        url: "https://www.researchgate.net/publication/418991127",
+      },
+    ]);
+    expect(bible.availabilityNotice?.tag).toBe("blocked");
+
+    expect(monograph.status).toBe("published");
+    expect(monograph.freeEbook).toBe(true);
+    expect(buildPublicationSearchText(monograph, "en")).toContain("free ebook");
+    expect(buildPublicationSearchText(monograph, "nl")).toContain(
+      "gratis e-book",
+    );
+    expect(monograph.doi).toBe("10.5281/zenodo.25167682");
+    expect(getPublicationBindings(monograph)).toEqual(["paperback", "ebook"]);
+    expect(
+      getPublicationPurchaseLinks(monograph).map(({ link }) => link.url),
+    ).toEqual(["https://www.amazon.com/dp/B0HX9298HC"]);
+    expect(monograph.repositories).toEqual([
+      {
+        platform: "academia",
+        url: "https://www.academia.edu/184549024",
+      },
+      {
+        platform: "zenodo",
+        url: "https://doi.org/10.5281/zenodo.25167682",
+      },
+      {
+        platform: "researchgate",
+        url: "https://www.researchgate.net/publication/419738661",
+      },
+    ]);
+
+    expect(lexicon.status).toBe("forthcoming");
+    expect(curriculum.status).toBe("forthcoming");
     expect(buildPublicationDescription(curriculum, "en")).toContain(
       "Translated by Kyrillos Wannes.",
     );
@@ -46,11 +112,12 @@ describe("publication descriptions", () => {
   it("rejects unsafe URLs, invalid ISBN checksums, and impossible dates", () => {
     const invalidPublication: Publication = {
       id: "invalid-publication",
+      popularityRank: 0,
       title: "Invalid publication",
       lang: "EN",
-      type: "book",
       status: "forthcoming",
-      summary: { en: "Invalid test record", nl: "Ongeldig testrecord" },
+      doi: "https://doi.org/not-a-bare-doi",
+      description: { en: "Invalid test record", nl: "" },
       publisher: {
         name: "Unsafe publisher",
         url: "javascript:alert(1)",
@@ -81,6 +148,16 @@ describe("publication descriptions", () => {
           url: "ftp://example.com/catalog",
         },
       ],
+      repositories: [
+        {
+          platform: "academia",
+          url: "http://academia.edu/insecure",
+        },
+        {
+          platform: "academia",
+          url: "https://www.academia.edu/duplicate",
+        },
+      ],
       rights: {
         copyrightYear: 2026,
         holder: "Test holder",
@@ -93,13 +170,42 @@ describe("publication descriptions", () => {
 
     expect(validatePublications([invalidPublication])).toEqual(
       expect.arrayContaining([
+        expect.stringContaining("popularityRank must be a positive integer"),
+        expect.stringContaining("English and Dutch descriptions are required"),
+        expect.stringContaining("invalid DOI"),
         expect.stringContaining("invalid publisher URL"),
         expect.stringContaining("invalid permissions URL"),
         expect.stringContaining("invalid permissions email"),
         expect.stringContaining("invalid publication date"),
         expect.stringContaining("invalid ISBN-13"),
         expect.stringContaining("invalid URL http://example.com/book"),
+        expect.stringContaining("invalid repository URL"),
+        expect.stringContaining("duplicate repository platform academia"),
         expect.stringContaining("invalid catalog URL"),
+      ]),
+    );
+  });
+
+  it("rejects duplicate DOIs and popularity ranks across publications", () => {
+    const first: Publication = {
+      id: "doi-first",
+      popularityRank: 1,
+      title: "First DOI work",
+      lang: "EN",
+      status: "forthcoming",
+      doi: "10.5281/zenodo.25167682",
+      description: { en: "First", nl: "Eerste" },
+    };
+    const second: Publication = {
+      ...first,
+      id: "doi-second",
+      title: "Second DOI work",
+    };
+
+    expect(validatePublications([first, second])).toEqual(
+      expect.arrayContaining([
+        "Duplicate popularityRank 1: doi-first and doi-second",
+        "Duplicate DOI 10.5281/zenodo.25167682: doi-first and doi-second",
       ]),
     );
   });
@@ -121,30 +227,106 @@ describe("publication descriptions", () => {
     }
   });
 
-  it("represents the grammar bindings as distinct edition formats", () => {
+  it("represents paperback and hardcover bindings across multi-format volumes", () => {
+    const expectedStatuses = {
+      "basisgrammatica-bohairisch-koptisch": "forthcoming",
+      "complex-verb-constructions-coptic": "published",
+      "parallel-paradigms-coptic": "published",
+      "tales-and-legends-reader": "forthcoming",
+    } as const;
+
+    for (const [id, expectedStatus] of Object.entries(expectedStatuses)) {
+      const work = getPublicationById(id)!;
+      expect(work.status, id).toBe(expectedStatus);
+      expect(getPublicationBindings(work), id).toEqual([
+        "paperback",
+        "hardcover",
+      ]);
+      expect(
+        getPublicationImages(work).map((image) => image.role),
+        id,
+      ).toEqual(["front-cover", "back-cover", "mockup-3d"]);
+    }
+
+    const cvcc = getPublicationById("complex-verb-constructions-coptic")!;
+    expect(
+      getPublicationPurchaseLinks(cvcc).map(({ binding, link }) => [
+        binding,
+        link.url,
+      ]),
+    ).toEqual([
+      ["paperback", "https://www.amazon.com/dp/B0HP24MGHM"],
+      ["hardcover", "https://www.amazon.com/dp/B0HP5JCKLP"],
+    ]);
+    expect(cvcc.repositories).toEqual([
+      {
+        platform: "academia",
+        url: "https://www.academia.edu/183148762",
+      },
+      {
+        platform: "zenodo",
+        url: "https://doi.org/10.5281/zenodo.24942013",
+      },
+      {
+        platform: "researchgate",
+        url: "https://www.researchgate.net/publication/418990391",
+      },
+    ]);
+
+    const pp = getPublicationById("parallel-paradigms-coptic")!;
+    expect(pp.editions?.[0]?.publicationDate).toBe("2026-07");
+    expect(
+      pp.reviews?.map((review) => [review.author, review.countryCode]),
+    ).toEqual([
+      ["Mark Soliman", "US"],
+      ["Daniel Girgis", "US"],
+      ["Sameh Younan", "AU"],
+    ]);
+    expect(formatPublicationCountry("US", "en")).toBe("United States");
+    expect(formatPublicationCountry("US", "nl")).toBe("Verenigde Staten");
+    expect(formatPublicationCountry("AU", "en")).toBe("Australia");
+    expect(formatPublicationCountry("AU", "nl")).toBe("Australië");
+    expect(formatPublicationDate("2026-12-20", "en")).toBe("20 December 2026");
+    expect(formatPublicationDate("2026-12-20", "nl")).toBe("20 december 2026");
+    expect(
+      getPublicationPurchaseLinks(pp).map(({ binding, link }) => [
+        binding,
+        link.url,
+      ]),
+    ).toEqual([
+      ["paperback", "https://www.amazon.com/dp/B0H882L1T2"],
+      ["hardcover", "https://www.amazon.com/dp/B0HGBSNDPS"],
+    ]);
+    expect(pp.repositories).toEqual([
+      {
+        platform: "academia",
+        url: "https://www.academia.edu/172769265",
+      },
+      {
+        platform: "zenodo",
+        url: "https://doi.org/10.5281/zenodo.24220084",
+      },
+      {
+        platform: "researchgate",
+        url: "https://www.researchgate.net/publication/418991228",
+      },
+    ]);
+
     const publication = getPublicationById(
       "basisgrammatica-bohairisch-koptisch",
-    );
-
-    expect(publication?.status).toBe("published");
-    expect(getPublicationBindings(publication!)).toEqual([
-      "paperback",
-      "hardcover",
-    ]);
-    expect(
-      getPublicationImages(publication!).map((image) => image.role),
-    ).toEqual(["front-cover", "back-cover", "mockup-3d"]);
-    expect(getPublicationImage(publication!, "front-cover")?.src).toBe(
+    )!;
+    expect(getPublicationYear(publication)).toBe("2027");
+    expect(getPublicationImage(publication, "front-cover")?.src).toBe(
       "/publications/basisgrammatica-bohairisch-koptisch/front-cover.webp",
     );
     expect(
-      getPublicationImage(publication!, "mockup-3d", "paperback")?.src,
+      getPublicationImage(publication, "mockup-3d", "paperback")?.src,
     ).toBe(
       "/publications/basisgrammatica-bohairisch-koptisch/mockup-paperback.webp",
     );
   });
 
-  it("indexes contributors, ISBNs, publishers, and catalog identifiers", () => {
+  it("indexes contributors, ISBNs, DOIs, publishers, and catalog identifiers", () => {
     const publication = getPublicationById(
       "basisgrammatica-bohairisch-koptisch",
     );
@@ -152,30 +334,44 @@ describe("publication descriptions", () => {
 
     expect(searchText).toContain("jacques van der vliet");
     expect(searchText).toContain("9798397143721");
+    expect(searchText).toContain("10.5281/zenodo.25485387");
     expect(searchText).toContain("coptic compass");
     expect(searchText).toContain("syracuse/22087911");
   });
 
-  it("sorts published works first and alphabetizes titles within each status", () => {
+  it("sorts by explicit popularity rank by default and supports A-Z title sort", () => {
+    expect(
+      sortPublicationsForCatalog(publications, "en").map((item) => item.id),
+    ).toEqual([
+      "parallel-paradigms-coptic",
+      "complex-verb-constructions-coptic",
+      "coptic-compass-initiative-for-coptic-revival",
+      "holy-bible-coptic",
+      "tales-and-legends-reader",
+      "basisgrammatica-bohairisch-koptisch",
+      "bohairisch-nederlands-woordenboek",
+      "speak-with-us-coptic-curriculum",
+    ]);
+
     const sample = (
       [
-        ["forthcoming-a", "Alpha Reader", "forthcoming"],
-        ["published-z", "Zeta Grammar", "published"],
-        ["published-b", "Beta Lexicon", "published"],
+        ["forthcoming-a", "Alpha Reader", "forthcoming", 3],
+        ["published-z", "Zeta Grammar", "published", 2],
+        ["published-b", "Beta Lexicon", "published", 1],
       ] as const
     ).map(
-      ([id, title, status]): Publication => ({
+      ([id, title, status, popularityRank]): Publication => ({
+        description: { en: title, nl: title },
         id,
         lang: "EN",
+        popularityRank,
         status,
-        summary: { en: title, nl: title },
         title,
-        type: "book",
       }),
     );
 
     expect(
-      sortPublicationsForCatalog(sample, "en").map((item) => item.id),
+      sortPublicationsForCatalog(sample, "en", "title").map((item) => item.id),
     ).toEqual(["published-b", "published-z", "forthcoming-a"]);
   });
 
@@ -186,5 +382,62 @@ describe("publication descriptions", () => {
     expect(getPublicationVolumeLabel(grammar!, "nl")).toBe("Deel I");
     expect(getPublicationVolumeLabel(grammar!, "en")).toBe("Vol. I");
     expect(getPublicationVolumeLabel(reader!, "nl")).toBe("Deel I");
+  });
+
+  it("validates curated reader reviews on publications", () => {
+    const sample: Publication = {
+      id: "reviewed-work",
+      popularityRank: 1,
+      title: "Reviewed Work",
+      lang: "EN",
+      status: "published",
+      description: { en: "Description", nl: "Beschrijving" },
+      images: [
+        {
+          id: "front",
+          role: "front-cover",
+          src: "/publications/reviewed-work/front-cover.webp",
+          alt: { en: "Front", nl: "Voor" },
+          width: 100,
+          height: 150,
+        },
+      ],
+      reviews: [
+        {
+          id: "dup",
+          author: "",
+          countryCode: "usa",
+          rating: 5,
+          title: "",
+          date: "2026-02-30",
+          lang: "en",
+          blocks: [],
+        },
+        {
+          id: "dup",
+          author: "Reader",
+          countryCode: "US",
+          rating: 5,
+          title: "Valid title",
+          date: "2026-11-17",
+          lang: "en",
+          blocks: [{ type: "list", items: [""] }],
+        },
+      ],
+    };
+
+    expect(validatePublications([sample])).toEqual(
+      expect.arrayContaining([
+        expect.stringContaining("duplicate review id dup"),
+        expect.stringContaining("review author is required"),
+        expect.stringContaining("invalid review country code usa"),
+        expect.stringContaining("review title is required"),
+        expect.stringContaining("invalid review date 2026-02-30"),
+        expect.stringContaining(
+          "review must contain at least one content block",
+        ),
+        expect.stringContaining("review list must contain non-empty items"),
+      ]),
+    );
   });
 });

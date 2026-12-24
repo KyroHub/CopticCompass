@@ -184,8 +184,8 @@ export default function HomePageClient() {
         pageShellAccents.topRightCopticWashInset,
       ]}
     >
-      <section className="grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(300px,0.85fr)] lg:gap-12 lg:py-14">
-        <div className="order-2 lg:order-1">
+      <section className="grid items-center gap-8 py-6 sm:py-10 lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)] lg:gap-0 lg:py-14">
+        <div className="order-2 lg:order-1 lg:pr-12">
           <PageHeader
             align="left"
             className="[&_h1]:text-5xl [&_p]:text-base [&_p]:leading-7 sm:[&_h1]:text-6xl sm:[&_p]:text-lg md:[&_h1]:text-7xl md:[&_p]:text-xl"
@@ -254,7 +254,7 @@ export default function HomePageClient() {
 
       <section
         id="mission"
-        className="scroll-mt-28 overflow-hidden rounded-lg border border-ink/10 bg-ink text-paper shadow-panel dark:border-line dark:bg-surface/90 dark:text-ink lg:grid lg:grid-cols-[1.15fr_0.85fr]"
+        className="scroll-mt-28 overflow-hidden rounded-lg border border-ink/10 bg-ink text-paper shadow-panel dark:border-line dark:bg-surface/90 dark:text-ink lg:grid lg:grid-cols-[minmax(0,1.15fr)_minmax(0,0.85fr)]"
       >
         <div className="p-6 sm:p-8 md:p-10 lg:p-12">
           <p className="text-xs font-semibold uppercase tracking-widest text-gold">

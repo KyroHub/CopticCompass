@@ -1,7 +1,7 @@
 import {
   buildPublicationTitle,
-  getPublicationFormatLabel,
   getPublicationPrimaryContributor,
+  getPublicationPrimaryContributorNames,
   getPublicationYear,
   type Publication,
 } from "@/features/publications/lib/publications";
@@ -57,37 +57,38 @@ export function buildPublicationOpenGraphPreview(
   locale: Language,
 ): PublicationOpenGraphPreview {
   const contributor = getPublicationPrimaryContributor(publication);
+  const contributorNames = getPublicationPrimaryContributorNames(publication);
   const year = getPublicationYear(publication);
   const metadataLabel = [
     publication.lang,
-    getPublicationFormatLabel(publication, locale),
+    locale === "nl" ? "Boek" : "Book",
     year,
   ]
     .filter(Boolean)
     .join(" · ");
   let creatorPrefix = "";
 
-  if (contributor) {
+  if (contributor && contributorNames) {
     if (contributor.role === "translator") {
       creatorPrefix =
         locale === "nl"
-          ? `Vertaald door ${contributor.name}.`
-          : `Translated by ${contributor.name}.`;
+          ? `Vertaald door ${contributorNames}.`
+          : `Translated by ${contributorNames}.`;
     } else if (contributor.role === "compiler") {
       creatorPrefix =
         locale === "nl"
-          ? `Redactie en samenstelling door ${contributor.name}.`
-          : `Edited and compiled by ${contributor.name}.`;
+          ? `Redactie en samenstelling door ${contributorNames}.`
+          : `Edited and compiled by ${contributorNames}.`;
     } else if (contributor.role === "editor") {
       creatorPrefix =
         locale === "nl"
-          ? `Redactie door ${contributor.name}.`
-          : `Edited by ${contributor.name}.`;
+          ? `Redactie door ${contributorNames}.`
+          : `Edited by ${contributorNames}.`;
     } else {
       creatorPrefix =
         locale === "nl"
-          ? `Door ${contributor.name}.`
-          : `By ${contributor.name}.`;
+          ? `Door ${contributorNames}.`
+          : `By ${contributorNames}.`;
     }
   }
 
@@ -97,7 +98,7 @@ export function buildPublicationOpenGraphPreview(
     languageLabel: metadataLabel,
     statusLabel: getPublicationStatusLabel(publication, locale),
     subtitle: publication.subtitle,
-    summary: [creatorPrefix, publication.summary[locale]]
+    summary: [creatorPrefix, publication.description[locale]]
       .filter(Boolean)
       .join(" "),
     title: buildPublicationTitle(publication),

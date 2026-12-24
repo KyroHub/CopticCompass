@@ -27,10 +27,11 @@ import {
   formatPublicationDimensions,
   getLocalizedPublicationText,
   getPublicationContributorsByRole,
+  getPublicationDoiUrl,
   getPublicationImages,
   getPublicationPath,
   getPublicationPurchaseLinks,
-  getPublicationSchemaType,
+  getPublicationReviewPlainText,
   type Publication,
   type PublicationBinding,
   type PublicationContributor,
@@ -264,7 +265,9 @@ function getOfferStructuredData(link: PublicationLink) {
   return {
     "@type": "Offer",
     url: link.url,
-    availability: "https://schema.org/InStock",
+    availability: link.unavailable
+      ? "https://schema.org/OutOfStock"
+      : "https://schema.org/InStock",
     ...(link.market ? { areaServed: link.market } : {}),
     ...(link.retailer
       ? {
@@ -282,10 +285,6 @@ function getPublicationWorkExamples(
   locale: Language,
   publicationUrl: string,
 ) {
-  if (publication.type !== "book") {
-    return [];
-  }
-
   const publisher = getPublisherStructuredData(publication, locale);
 
   return (publication.editions ?? []).flatMap((edition) =>
@@ -352,7 +351,6 @@ function getPublicationStructuredData(
 ): JsonLd {
   const publicationUrl = getPublicationAbsoluteUrl(publication, locale);
   const copy = getStructuredDataCopy(locale);
-  const isBook = publication.type === "book";
   const authors = getPublicationContributorsByRole(publication, "author");
   const editors = getPublicationContributorsByRole(publication, "editor");
   const illustrators = getPublicationContributorsByRole(
@@ -371,8 +369,17 @@ function getPublicationStructuredData(
     publicationUrl,
   );
   const purchaseLinks = getPublicationPurchaseLinks(publication);
+  const reviews = publication.reviews ?? [];
   const images = getPublicationImages(publication).map((image) =>
     absoluteUrl(image.src),
+  );
+  const doiUrl = publication.doi ? getPublicationDoiUrl(publication.doi) : null;
+  const sameAs = Array.from(
+    new Set([
+      ...(doiUrl ? [doiUrl] : []),
+      ...(publication.repositories ?? []).map((repository) => repository.url),
+      ...(publication.catalogRecords ?? []).map((record) => record.url),
+    ]),
   );
   const isbns = Array.from(
     new Set(
@@ -385,15 +392,15 @@ function getPublicationStructuredData(
   );
   let isbnStructuredData: JsonLd = {};
 
-  if (isBook && isbns.length === 1) {
+  if (isbns.length === 1) {
     isbnStructuredData = { isbn: isbns[0] };
-  } else if (isBook && isbns.length > 1) {
+  } else if (isbns.length > 1) {
     isbnStructuredData = { isbn: isbns };
   }
 
   return {
     "@context": "https://schema.org",
-    "@type": getPublicationSchemaType(publication),
+    "@type": "Book",
     "@id": `${publicationUrl}#work`,
     url: publicationUrl,
     name: publication.title,
@@ -438,11 +445,12 @@ function getPublicationStructuredData(
         }
       : {}),
     inLanguage: languageCode(publication.lang),
+    ...(publication.freeEbook ? { isAccessibleForFree: true } : {}),
     ...(publisher ? { publisher } : {}),
     ...(firstEdition?.publicationDate
       ? { datePublished: firstEdition.publicationDate }
       : {}),
-    ...(isBook && firstEdition
+    ...(firstEdition
       ? {
           bookEdition: getLocalizedPublicationText(
             firstEdition.statement,
@@ -458,11 +466,21 @@ function getPublicationStructuredData(
           offers: purchaseLinks.map(({ link }) => getOfferStructuredData(link)),
         }
       : {}),
+    ...(publication.doi && doiUrl
+      ? {
+          identifier: {
+            "@type": "PropertyValue",
+            propertyID: "DOI",
+            value: publication.doi,
+            url: doiUrl,
+          },
+        }
+      : {}),
     ...(publication.rights
       ? {
           copyrightYear: publication.rights.copyrightYear,
           copyrightHolder: {
-            "@type": "Person",
+            "@type": publication.rights.holderType ?? "Person",
             name: publication.rights.holder,
           },
           ...(publication.rights.notice
@@ -477,9 +495,43 @@ function getPublicationStructuredData(
         }
       : {}),
     ...(images.length > 0 ? { image: images } : {}),
-    ...(publication.catalogRecords?.length
+    ...(reviews.length > 0
       ? {
-          sameAs: publication.catalogRecords.map((record) => record.url),
+          aggregateRating: {
+            "@type": "AggregateRating",
+            ratingValue: Number(
+              (
+                reviews.reduce((total, review) => total + review.rating, 0) /
+                reviews.length
+              ).toFixed(2),
+            ),
+            bestRating: 5,
+            worstRating: 1,
+            reviewCount: reviews.length,
+          },
+          review: reviews.map((review) => ({
+            "@type": "Review",
+            "@id": `${publicationUrl}#review-${review.id}`,
+            author: {
+              "@type": "Person",
+              name: review.author,
+            },
+            datePublished: review.date,
+            inLanguage: review.lang,
+            name: review.title,
+            reviewBody: getPublicationReviewPlainText(review),
+            reviewRating: {
+              "@type": "Rating",
+              ratingValue: review.rating,
+              bestRating: 5,
+              worstRating: 1,
+            },
+          })),
+        }
+      : {}),
+    ...(sameAs.length > 0
+      ? {
+          sameAs,
         }
       : {}),
     ...(publication.status === "forthcoming"

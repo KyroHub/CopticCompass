@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("publication catalog searches rich bibliographic metadata", async ({
+test("publication catalog defaults to Most Popular order and searches rich metadata", async ({
   page,
 }) => {
   await page.goto("/nl/publications");
@@ -8,13 +8,24 @@ test("publication catalog searches rich bibliographic metadata", async ({
   await expect(
     page.getByRole("heading", { level: 1, name: "Publicaties" }),
   ).toBeVisible();
-  const harmonizedTitles = [
-    "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
+
+  const orderedHeadings = await page.locator("main h2").allTextContents();
+  expect(orderedHeadings.slice(0, 6)).toEqual([
     "Parallel Paradigms of Bohairic and Sahidic Coptic",
-    "The Holy Bible in Coptic",
+    "Complex Verb Constructions in Coptic",
+    "Coptic Compass: An Initiative for Coptic Revival",
+    "The Holy Bible in Bohairic Coptic",
+    "Coptic Tales and Legends",
+    "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
+  ]);
+
+  const firstRowTitles = [
+    "Parallel Paradigms of Bohairic and Sahidic Coptic",
+    "Complex Verb Constructions in Coptic",
+    "Coptic Compass: An Initiative for Coptic Revival",
   ];
   const titleTopPositions = await Promise.all(
-    harmonizedTitles.map((title) =>
+    firstRowTitles.map((title) =>
       page
         .getByRole("heading", { level: 2, name: title })
         .evaluate((element) => Math.round(element.getBoundingClientRect().top)),
@@ -25,19 +36,32 @@ test("publication catalog searches rich bibliographic metadata", async ({
   const grammarTile = page.getByRole("link", {
     name: /Inleiding tot het Bohairisch Koptisch: Basisgrammatica/,
   });
-  await expect(grammarTile.getByText("Deel I", { exact: true })).toBeVisible();
+  await expect(grammarTile).toContainText("Te verschijnen");
+  await expect(grammarTile).toContainText("Deel I · 2027");
   await expect(grammarTile.getByText("Boek", { exact: true })).toHaveCount(0);
 
-  const bibleTile = page.getByRole("link", {
-    name: /The Holy Bible in Coptic/,
+  const ppTile = page.getByRole("link", {
+    name: /Parallel Paradigms of Bohairic and Sahidic Coptic/,
   });
-  await expect(bibleTile).toContainText(
-    "Redacteur / samensteller · Kyrillos Wannes",
+  await expect(ppTile.getByText("Gepubliceerd", { exact: true })).toHaveCount(
+    0,
   );
-  await expect(bibleTile).toContainText("2023 · E-book");
+
+  const bibleTile = page.getByRole("link", {
+    name: /The Holy Bible in Bohairic Coptic/,
+  });
+  await expect(bibleTile).toContainText("Geblokkeerd");
+  await expect(bibleTile).toContainText("Redacteur · SSACS, Coptic Compass");
+  await expect(bibleTile).toContainText("2026 · Paperback");
+
+  const monographTile = page.getByRole("link", {
+    name: /Coptic Compass: An Initiative for Coptic Revival/,
+  });
+  await expect(monographTile).toContainText("Gratis e-book");
+  await expect(monographTile).toContainText("2026 · Paperback · E-book");
 
   const search = page.getByRole("searchbox", {
-    name: "Titel, auteur, ISBN, uitgever",
+    name: "Titel, auteur, ISBN, DOI",
   });
   await search.fill("9798397143721");
   await expect(
@@ -49,6 +73,13 @@ test("publication catalog searches rich bibliographic metadata", async ({
     page.getByRole("link", { name: /Parallel Paradigms/ }),
   ).toHaveCount(0);
 
+  await search.fill("10.5281/zenodo.25167682");
+  await expect(
+    page.getByRole("link", {
+      name: /Coptic Compass: An Initiative for Coptic Revival/,
+    }),
+  ).toBeVisible();
+
   await search.fill("Jacques van der Vliet");
   await expect(
     page.getByRole("link", {
@@ -57,7 +88,7 @@ test("publication catalog searches rich bibliographic metadata", async ({
   ).toBeVisible();
 });
 
-test("grammar publication exposes editions, credits, catalog data, and rights", async ({
+test("grammar publication exposes unified colophon specifications, credits, catalog data, and rights", async ({
   page,
 }) => {
   await page.goto("/nl/publications/basisgrammatica-bohairisch-koptisch");
@@ -82,69 +113,111 @@ test("grammar publication exposes editions, credits, catalog data, and rights", 
       name: /Achterkant van Inleiding tot het Bohairisch Koptisch/,
     }),
   ).toBeVisible();
-  await gallery.getByRole("button", { name: "3D-mock-up" }).click();
+  await gallery.getByRole("button", { name: "3D" }).click();
   await expect(
     gallery.getByRole("img", {
       name: /Driedimensionale paperbackmock-up/,
     }),
   ).toBeVisible();
-  const summaryFacts = page.locator("main dl").filter({ hasText: "Status" });
+
   await expect(
-    summaryFacts.getByText("Gepubliceerd", { exact: true }),
+    page.getByText("Te verschijnen", { exact: true }).first(),
   ).toBeVisible();
-  await expect(
-    page.getByRole("heading", { name: "Beschikbare uitvoeringen" }),
-  ).toBeVisible();
+  const detailsDisclosure = page
+    .locator("details")
+    .filter({ hasText: "Publicatiegegevens" });
+  await expect(detailsDisclosure).not.toHaveAttribute("open", "");
+  await expect(detailsDisclosure.locator("summary")).toContainText(
+    "Eerste editie · 2027 · Paperback, Hardcover",
+  );
+  await detailsDisclosure.locator("summary").click();
+  await expect(detailsDisclosure).toHaveAttribute("open", "");
   await expect(page.getByText("9798397143721", { exact: true })).toBeVisible();
   await expect(page.getByText("9798863142357", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Koop Paperback — Amazon.nl" }),
-  ).toHaveCount(2);
+    page.getByRole("link", { name: "Paperback — Amazon.nl" }),
+  ).toHaveCount(1);
   await expect(
-    page.getByRole("link", { name: "Bekijk catalogusrecord" }),
+    page.getByRole("link", { name: /Koninklijke Bibliotheek van België/ }),
   ).toHaveAttribute(
     "href",
     "https://opac.kbr.be/LIBRARY/doc/SYRACUSE/22087911",
   );
   await expect(page.getByText("Jacques van der Vliet")).toBeVisible();
   await expect(page.getByText("Mina Anton")).toBeVisible();
-
-  const rights = page.locator("details").filter({
-    hasText: "© 2026 Kyrillos Wannes",
-  });
-  await rights.locator("summary").click();
   await expect(
-    page.getByText("Niets uit deze uitgave mag", { exact: false }),
+    page.getByText("© 2026 Kyrillos Wannes · Alle rechten voorbehouden"),
   ).toBeVisible();
   await expect(
     page.getByRole("link", { name: "Neem contact op met de uitgever" }),
   ).toHaveAttribute("href", "/nl/contact");
 });
 
-test("Parallel Paradigms is rendered as a published paperback book", async ({
+test("Parallel Paradigms and Complex Verb Constructions render paperback, hardcover, and repository links", async ({
   page,
 }) => {
   await page.goto("/en/publications/parallel-paradigms-coptic");
 
-  const summaryFacts = page.locator("main dl").filter({ hasText: "Status" });
+  const ppDetails = page
+    .locator("details")
+    .filter({ hasText: "Publication details" });
+  await expect(ppDetails.locator("summary")).toContainText(
+    "First edition · July 2026 · Paperback, Hardcover",
+  );
+  await ppDetails.locator("summary").click();
+  await expect(page.getByText("9798184913094", { exact: true })).toBeVisible();
+  await expect(page.getByText("9798194045839", { exact: true })).toBeVisible();
   await expect(
-    summaryFacts.getByText("Published", { exact: true }),
-  ).toBeVisible();
-  await expect(summaryFacts.getByText("Book", { exact: true })).toBeVisible();
+    page.getByRole("link", { name: "Paperback — Amazon.com" }),
+  ).toHaveAttribute("href", "https://www.amazon.com/dp/B0H882L1T2");
+  await expect(
+    page.getByRole("link", { name: "Hardcover — Amazon.com" }),
+  ).toHaveAttribute("href", "https://www.amazon.com/dp/B0HGBSNDPS");
+  await expect(
+    page.getByRole("link", { name: "Academia.edu", exact: true }),
+  ).toHaveAttribute("href", "https://www.academia.edu/172769265");
+  await expect(
+    page.getByRole("link", { name: "Zenodo", exact: true }),
+  ).toHaveAttribute("href", "https://doi.org/10.5281/zenodo.24220084");
+  await expect(
+    page.getByRole("link", { name: "ResearchGate", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://www.researchgate.net/publication/418991228",
+  );
+
+  await page.goto("/en/publications/complex-verb-constructions-coptic");
+
+  await expect(page.getByText("Published", { exact: true })).toHaveCount(0);
+  await expect(page.getByText("Book", { exact: true })).toHaveCount(0);
   await expect(page.getByText("Research Article", { exact: true })).toHaveCount(
     0,
   );
-  await expect(page.getByText("9798184913094", { exact: true })).toBeVisible();
+  await page
+    .locator("details")
+    .filter({ hasText: "Publication details" })
+    .locator("summary")
+    .click();
+  await expect(page.getByText("9798857492116", { exact: true })).toBeVisible();
+  await expect(page.getByText("9798162327233", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Buy Paperback — Amazon.com" }),
-  ).toHaveCount(2);
-  const rights = page.locator("details").filter({
-    hasText: "© 2026 Kyrillos Wannes",
-  });
-  await rights.locator("summary").click();
+    page.getByRole("link", { name: "Paperback — Amazon.com" }),
+  ).toHaveCount(1);
   await expect(
-    page.getByRole("link", { name: "Contact the publisher" }),
-  ).toHaveAttribute("href", "/en/contact");
+    page.getByRole("link", { name: "Hardcover — Amazon.com" }),
+  ).toHaveCount(1);
+  await expect(
+    page.getByRole("link", { name: "Academia.edu", exact: true }),
+  ).toHaveAttribute("href", "https://www.academia.edu/183148762");
+  await expect(
+    page.getByRole("link", { name: "Zenodo", exact: true }),
+  ).toHaveAttribute("href", "https://doi.org/10.5281/zenodo.24942013");
+  await expect(
+    page.getByRole("link", { name: "ResearchGate", exact: true }),
+  ).toHaveAttribute(
+    "href",
+    "https://www.researchgate.net/publication/418990391",
+  );
 });
 
 test("rich publication details do not introduce mobile horizontal overflow", async ({
@@ -153,9 +226,20 @@ test("rich publication details do not introduce mobile horizontal overflow", asy
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/nl/publications/basisgrammatica-bohairisch-koptisch");
 
-  await expect(
-    page.getByRole("heading", { name: "Beschikbare uitvoeringen" }),
-  ).toBeVisible();
+  const detailsSummary = page
+    .locator("details")
+    .filter({ hasText: "Publicatiegegevens" })
+    .locator("summary");
+  await expect(detailsSummary).toBeVisible();
+  expect(
+    await page.evaluate(
+      () =>
+        document.documentElement.scrollWidth <=
+        document.documentElement.clientWidth,
+    ),
+  ).toBe(true);
+
+  await detailsSummary.click();
   expect(
     await page.evaluate(
       () =>
