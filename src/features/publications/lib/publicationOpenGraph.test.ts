@@ -29,10 +29,8 @@ describe("publication Open Graph helpers", () => {
     expect(preview.eyebrow).toBe("Publications");
     expect(preview.footerLabel).toBe("Coptic Compass • Publications");
     expect(preview.statusLabel).toBe("Available now");
-    expect(preview.languageLabel).toBe("COP · Book · 2023");
-    expect(preview.summary).toContain(
-      "Edited and compiled by Kyrillos Wannes.",
-    );
+    expect(preview.languageLabel).toBe("COP · Book · 2026");
+    expect(preview.summary).toContain("Edited by SSACS, Coptic Compass.");
     expect(preview.title.length).toBeGreaterThan(0);
   });
 });

@@ -12,14 +12,19 @@ binding-specific formats per edition.
 Work-level fields describe the intellectual publication:
 
 - `title`, `subtitle`, and `lang`
-- `type`: `book`, `scholarly-article`, or `creative-work`
+- `popularityRank`: unique positive integer controlling the default **Most popular** catalog order
 - `status`: `published` or `forthcoming`
-- localized `summary`
+- optional `freeEbook: true` when open scholarly repository links host the complete digital edition rather than preview excerpts
+- localized `description`
+- optional bare `doi` identifier (for example `10.5281/zenodo.25167682`)
+- optional `availabilityNotice` (`tag: "blocked"` plus localized explanatory `note`) when a third-party retail listing is suspended while digital/scholarly editions remain available
+- optional `reviews` array of curated reader reviews (reviewer name, ISO country code, rating, date, and structured paragraphs/bullet lists without third-party tracking links)
 - contributors and their bibliographic roles
 - publisher, series, catalog records, and rights information
 
-Store volume identifiers in `series.volumeNumber`. Catalog badges localize this
-field as `Vol.` or `Deel`; do not infer volume metadata from subtitle wording.
+Store volume identifiers in `series.volumeNumber`. Catalog metadata lines
+localize this field as `Vol.` or `Deel`; do not infer volume metadata from
+subtitle wording.
 
 Do not use `status` to represent a manuscript or proof state. A retail edition
 that is publicly available is `published`; draft or concept labels belong to an
@@ -105,6 +110,10 @@ not repeat the contributor's name or role.
 
 - Put binding-specific retail links on the relevant format.
 - Use work-level links only when the destination is not tied to a known format.
+- Store scholarly repository profiles (`academia`, `zenodo`, `researchgate`) in
+  `repositories` using canonical HTTPS URLs.
+- Store canonical bare DOI strings on `doi`; the UI and structured-data builders
+  derive `https://doi.org/<doi>` automatically.
 - Put library and registration records in `catalogRecords`.
 - Do not treat retailer pages as bibliographic catalog records.
 - Use HTTPS for public publisher, retailer, and catalog URLs.
@@ -116,7 +125,8 @@ records as bibliographic identity references.
 
 ## Rights
 
-`rights` contains a concise copyright year and holder plus an optional official
+`rights` contains a concise copyright year and holder (plus optional
+`holderType`: `"Person"` or `"Organization"`) alongside an optional official
 rights statement and permissions contact. Rights statements may remain in the
 publication's source language; the localization helper falls back to that
 language when no translated legal text exists.
@@ -126,7 +136,7 @@ has been deliberately approved.
 
 ## Adding or Updating a Publication
 
-1. Confirm the work type, language, and public status.
+1. Confirm the work language and public status.
 2. Record contributors with precise roles.
 3. Add the publisher and series/volume metadata when known.
 4. Create an edition for each distinct edition statement.
@@ -140,8 +150,9 @@ has been deliberately approved.
 11. Check the English and Dutch catalog and detail pages at desktop and mobile
     widths.
 
-`validatePublications()` checks duplicate ids and ISBNs, ISBN-13 checksums,
-calendar-valid publication dates, positive dimensions, safe asset paths, and
-HTTPS public URLs. The catalog tests also verify that every declared image
-exists and that its intrinsic dimensions match the metadata. Keep these checks
-passing before merging publication data changes.
+`validatePublications()` checks duplicate ids, popularity ranks, ISBNs, and DOIs,
+positive integer popularity ranks, ISBN-13 checksums, DOI syntax, non-empty
+localized descriptions, calendar-valid publication dates, positive dimensions,
+safe asset paths, and HTTPS public URLs. The catalog tests also verify that
+every declared image exists and that its intrinsic dimensions match the
+metadata. Keep these checks passing before merging publication data changes.

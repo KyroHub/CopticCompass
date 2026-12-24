@@ -51,9 +51,9 @@ export function PublicationImageGallery({
       rounded="lg"
       shadow="soft"
       variant="elevated"
-      className="relative overflow-hidden p-4 sm:p-5"
+      className="relative self-start overflow-hidden p-4 lg:sticky lg:top-24"
     >
-      <div className="relative aspect-square overflow-hidden rounded-lg border border-line/80 bg-paper">
+      <div className="relative aspect-[4/4.6] overflow-hidden rounded-lg border border-line/80 bg-paper">
         {selectedImage ? (
           <Image
             key={selectedImage.id}
@@ -64,10 +64,13 @@ export function PublicationImageGallery({
               publication.lang,
             )}
             fill
-            sizes="(min-width: 1024px) 352px, calc(100vw - 6rem)"
+            sizes="(min-width: 1024px) 336px, calc(100vw - 6rem)"
             className={cx(
               "object-contain object-center",
-              selectedImage.role === "front-cover" ? "p-2" : "p-0",
+              selectedImage.role === "front-cover" ||
+                selectedImage.role === "back-cover"
+                ? "p-3.5"
+                : "p-2",
             )}
             priority
           />
@@ -88,8 +91,8 @@ export function PublicationImageGallery({
       {images.length > 1 ? (
         <div
           className={cx(
-            "mt-4 grid gap-2",
-            usesCompactControls ? "grid-cols-3" : "sm:grid-cols-2",
+            "mt-3 grid gap-2",
+            usesCompactControls ? "grid-cols-3" : "grid-cols-2",
           )}
           role="group"
           aria-label={galleryLabel}
@@ -105,28 +108,13 @@ export function PublicationImageGallery({
                 aria-pressed={isSelected}
                 onClick={() => setSelectedImageId(image.id)}
                 className={cx(
-                  "flex min-w-0 rounded-lg border p-2 text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45",
-                  usesCompactControls
-                    ? "flex-col items-center justify-center gap-1.5 text-center"
-                    : "items-center gap-2 text-left",
+                  "flex min-w-0 cursor-pointer items-center justify-center gap-1.5 rounded-md border px-2.5 py-2 text-center text-xs font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45",
                   isSelected
-                    ? "border-accent/55 bg-accent-soft/60 text-ink"
+                    ? "border-accent/55 bg-accent-soft/65 text-ink"
                     : "border-line bg-surface text-muted hover:border-accent/35 hover:text-ink",
                 )}
               >
-                <span className="relative h-10 w-10 shrink-0 overflow-hidden rounded-md border border-line/70 bg-paper">
-                  <Image
-                    src={image.src}
-                    alt=""
-                    fill
-                    loading="eager"
-                    sizes="40px"
-                    className="object-contain object-center"
-                  />
-                </span>
-                <span className="min-w-0 whitespace-nowrap leading-5">
-                  {label}
-                </span>
+                <span className="truncate leading-4">{label}</span>
               </button>
             );
           })}

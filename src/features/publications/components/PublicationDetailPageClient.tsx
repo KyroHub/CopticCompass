@@ -1,39 +1,36 @@
 "use client";
 
-import { ArrowLeft, ArrowRight, ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, BookOpen } from "lucide-react";
+import Image from "next/image";
 import Link from "next/link";
+import { SiAcademia, SiResearchgate } from "react-icons/si";
 
 import { Badge } from "@/components/Badge";
 import { BreadcrumbTrail } from "@/components/BreadcrumbTrail";
 import { buttonClassName } from "@/components/Button";
 import { useLanguage } from "@/components/LanguageProvider";
-import { PageHeader } from "@/components/PageHeader";
 import { PageShell, pageShellAccents } from "@/components/PageShell";
 import { SurfacePanel } from "@/components/SurfacePanel";
 import { RelatedGrammarLessonsPanel } from "@/features/grammar/components/RelatedGrammarLessonsPanel";
 import type { GrammarLessonReference } from "@/features/grammar/lib/grammarContentGraph";
 import { PublicationImageGallery } from "@/features/publications/components/PublicationImageGallery";
+import { PublicationSpecificationsPanel } from "@/features/publications/components/PublicationMetadataSections";
+import { PublicationReviewsSection } from "@/features/publications/components/PublicationReviewsSection";
 import {
-  PublicationBibliographicPanel,
-  PublicationCatalogRecords,
-  PublicationContributorsPanel,
-  PublicationEditionsPanel,
-  PublicationRightsDisclosure,
-} from "@/features/publications/components/PublicationMetadataSections";
-import {
-  formatPublicationDate,
   getLocalizedPublicationText,
   getPublicationBindingLabel,
-  getPublicationBindings,
   getPublicationContributorRoleLabel,
-  getPublicationContributorsByRole,
-  getPublicationFormatLabel,
+  getPublicationImage,
   getPublicationPath,
   getPublicationPrimaryContributor,
+  getPublicationPrimaryContributorNames,
   getPublicationPurchaseLinks,
+  getPublicationRepositoryLabel,
   getPublicationYear,
   type Publication,
+  type PublicationRepositoryPlatform,
 } from "@/features/publications/lib/publications";
+import { cx } from "@/lib/classes";
 import { getLocalizedHomePath, getPublicationsPath } from "@/lib/locale";
 
 type PublicationDetailPageClientProps = {
@@ -42,34 +39,59 @@ type PublicationDetailPageClientProps = {
   relatedPublications: readonly Publication[];
 };
 
+function RepositoryPlatformIcon({
+  className,
+  platform,
+}: {
+  className?: string;
+  platform: PublicationRepositoryPlatform;
+}) {
+  if (platform === "academia") {
+    return <SiAcademia className={className} aria-hidden="true" />;
+  }
+
+  if (platform === "researchgate") {
+    return <SiResearchgate className={className} aria-hidden="true" />;
+  }
+
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="currentColor"
+      className={className}
+      aria-hidden="true"
+    >
+      <path d="M4 3h16a1.5 1.5 0 0 1 1.16 2.45L7.63 18H20a1.5 1.5 0 0 1 0 3H4a1.5 1.5 0 0 1-1.16-2.45L16.37 6H4a1.5 1.5 0 0 1 0-3Z" />
+    </svg>
+  );
+}
+
 export default function PublicationDetailPageClient({
   grammarLessons,
   publication,
   relatedPublications,
 }: PublicationDetailPageClientProps) {
   const { language, t } = useLanguage();
-  const statusLabel =
-    publication.status === "published"
-      ? t("publications.status.published")
-      : t("publications.status.forthcoming");
-  const formatLabel = getPublicationFormatLabel(publication, language);
+  const isForthcoming = publication.status === "forthcoming";
+  const isBlocked = publication.availabilityNotice?.tag === "blocked";
+  const hasFreeEbook = Boolean(publication.freeEbook);
+  const hasStatusBadges = isForthcoming || isBlocked || hasFreeEbook;
   const primaryContributor = getPublicationPrimaryContributor(publication);
-  const primaryContributors = primaryContributor
-    ? getPublicationContributorsByRole(publication, primaryContributor.role)
-    : [];
-  const firstEdition = publication.editions?.[0];
+  const primaryContributorNames =
+    getPublicationPrimaryContributorNames(publication);
   const purchaseLinks = getPublicationPurchaseLinks(publication);
-  const primaryAttribution = primaryContributor
-    ? {
-        label: getPublicationContributorRoleLabel(
-          primaryContributor.role,
-          language,
-        ),
-        names: primaryContributors
-          .map((contributor) => contributor.name)
-          .join(", "),
-      }
-    : null;
+  const repositories = publication.repositories ?? [];
+  const hasExternalLinks = purchaseLinks.length > 0 || repositories.length > 0;
+  const primaryAttribution =
+    primaryContributor && primaryContributorNames
+      ? {
+          label: getPublicationContributorRoleLabel(
+            primaryContributor.role,
+            language,
+          ),
+          names: primaryContributorNames,
+        }
+      : null;
 
   return (
     <PageShell
@@ -81,32 +103,18 @@ export default function PublicationDetailPageClient({
         pageShellAccents.topRightCopticWashInset,
       ]}
     >
-      <div className="space-y-4">
-        <BreadcrumbTrail
-          items={[
-            { label: t("nav.home"), href: getLocalizedHomePath(language) },
-            {
-              label: t("nav.publications"),
-              href: getPublicationsPath(language),
-            },
-            { label: publication.title },
-          ]}
-        />
+      <BreadcrumbTrail
+        items={[
+          { label: t("nav.home"), href: getLocalizedHomePath(language) },
+          {
+            label: t("nav.publications"),
+            href: getPublicationsPath(language),
+          },
+          { label: publication.title },
+        ]}
+      />
 
-        <Link
-          href={getPublicationsPath(language)}
-          className={buttonClassName({
-            className: "inline-flex gap-2",
-            size: "md",
-            variant: "secondary",
-          })}
-        >
-          <ArrowLeft className="h-4 w-4" />
-          {t("publications.back")}
-        </Link>
-      </div>
-
-      <div className="grid gap-8 lg:grid-cols-[minmax(18rem,22rem)_minmax(0,1fr)]">
+      <div className="grid gap-8 lg:grid-cols-[minmax(17rem,21rem)_minmax(0,1fr)] lg:items-start">
         <PublicationImageGallery
           key={publication.id}
           language={language}
@@ -114,38 +122,41 @@ export default function PublicationDetailPageClient({
           publication={publication}
         />
 
-        <div className="space-y-6">
+        <div className="min-w-0 space-y-6">
           <div className="space-y-4">
-            <div className="flex flex-wrap gap-2">
-              <Badge
-                tone={publication.status === "published" ? "accent" : "neutral"}
-                size="sm"
-              >
-                {statusLabel}
-              </Badge>
-              <Badge
-                tone={publication.lang === "COP" ? "coptic" : "surface"}
-                size="sm"
-              >
-                {publication.lang}
-              </Badge>
-              <Badge tone="surface" size="sm">
-                {formatLabel}
-              </Badge>
-            </div>
+            {hasStatusBadges ? (
+              <div className="flex flex-wrap items-center gap-2">
+                {isForthcoming ? (
+                  <Badge tone="neutral" size="sm">
+                    {t("publications.status.forthcoming")}
+                  </Badge>
+                ) : null}
 
-            <PageHeader
-              align="left"
-              title={publication.title}
-              tone="brand"
-              size="compact"
-            />
+                {!isForthcoming && isBlocked ? (
+                  <Badge tone="danger" size="sm">
+                    {t("publications.status.blocked")}
+                  </Badge>
+                ) : null}
 
-            {publication.subtitle ? (
-              <p className="text-lg font-semibold tracking-[0.01em] text-muted">
-                {publication.subtitle}
-              </p>
+                {hasFreeEbook ? (
+                  <Badge tone="coptic" size="sm">
+                    {t("publications.tag.freeEbook")}
+                  </Badge>
+                ) : null}
+              </div>
             ) : null}
+
+            <div className="space-y-2">
+              <h1 className="text-3xl font-extrabold tracking-tight text-ink md:text-4xl">
+                {publication.title}
+              </h1>
+
+              {publication.subtitle ? (
+                <p className="text-lg font-medium leading-relaxed text-muted">
+                  {publication.subtitle}
+                </p>
+              ) : null}
+            </div>
 
             {primaryAttribution ? (
               <p className="text-base font-semibold text-ink">
@@ -155,134 +166,124 @@ export default function PublicationDetailPageClient({
               </p>
             ) : null}
 
-            {firstEdition ? (
-              <p className="flex flex-wrap gap-x-2 gap-y-1 text-sm font-medium text-muted">
-                <span>
-                  {getLocalizedPublicationText(
-                    firstEdition.statement,
-                    language,
-                    publication.lang,
-                  )}
-                </span>
-                {firstEdition.publicationDate ? (
-                  <>
-                    <span aria-hidden="true">·</span>
-                    <span>
-                      {formatPublicationDate(
-                        firstEdition.publicationDate,
-                        language,
-                      )}
-                    </span>
-                  </>
-                ) : null}
-              </p>
-            ) : null}
-
-            <p className="max-w-3xl text-lg leading-8 text-muted">
-              {publication.summary[language]}
+            <p className="max-w-3xl text-base leading-8 text-ink/85 md:text-lg">
+              {publication.description[language]}
             </p>
           </div>
 
-          <SurfacePanel rounded="lg" shadow="soft" className="p-6">
-            <dl className="grid gap-5 sm:grid-cols-3">
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-widest text-muted">
-                  {t("publications.status")}
-                </dt>
-                <dd className="mt-2 text-base font-semibold text-ink">
-                  {statusLabel}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-widest text-muted">
-                  {t("publications.language")}
-                </dt>
-                <dd className="mt-2 text-base font-semibold text-ink">
-                  {publication.lang}
-                </dd>
-              </div>
-              <div>
-                <dt className="text-xs font-semibold uppercase tracking-widest text-muted">
-                  {t("publications.format")}
-                </dt>
-                <dd className="mt-2 text-base font-semibold text-ink">
-                  {formatLabel}
-                </dd>
-              </div>
-            </dl>
-          </SurfacePanel>
+          {hasExternalLinks ? (
+            <div className="space-y-3 pt-1">
+              {purchaseLinks.length > 0 ? (
+                <div
+                  className={cx(
+                    "grid gap-2.5 sm:flex sm:flex-wrap sm:gap-3",
+                    purchaseLinks.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                  )}
+                >
+                  {purchaseLinks.map(({ binding, link }) => {
+                    const bindingLabel = binding
+                      ? getPublicationBindingLabel(binding, language)
+                      : null;
+                    const label =
+                      bindingLabel ?? t("publications.externalLink");
 
-          {purchaseLinks.length > 0 ? (
-            <div className="flex flex-wrap gap-3">
-              {purchaseLinks.map(({ binding, link }) => {
-                const bindingLabel = binding
-                  ? getPublicationBindingLabel(binding, language)
-                  : null;
-                const label = bindingLabel
-                  ? `${t("publications.buy")} ${bindingLabel}`
-                  : t("publications.externalLink");
-
-                return (
-                  <a
-                    key={link.url}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    aria-label={`${label}${link.retailer ? ` — ${link.retailer}` : ""}`}
-                    className={buttonClassName({
-                      className: "inline-flex items-center gap-2 px-6",
-                      size: "lg",
-                      variant: "primary",
-                    })}
-                  >
-                    <span>
-                      {label}
-                      {link.retailer ? (
-                        <span className="block text-[11px] font-medium opacity-75">
-                          {link.retailer}
+                    return (
+                      <a
+                        key={link.url}
+                        href={link.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={`${label}${link.retailer ? ` — ${link.retailer}` : ""}`}
+                        className={buttonClassName({
+                          className:
+                            "inline-flex w-full items-center justify-between gap-2 px-3.5 sm:w-auto sm:justify-center sm:gap-2.5 sm:px-5",
+                          size: "md",
+                          variant: link.unavailable ? "secondary" : "primary",
+                        })}
+                      >
+                        <span className="text-left">
+                          {label}
+                          {link.retailer ? (
+                            <span className="block text-[11px] font-medium opacity-75">
+                              {link.retailer}
+                            </span>
+                          ) : null}
                         </span>
-                      ) : null}
-                    </span>
-                    <ArrowUpRight className="h-4 w-4" aria-hidden="true" />
-                  </a>
-                );
-              })}
+                        <ArrowUpRight
+                          className="h-4 w-4 shrink-0"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    );
+                  })}
+                </div>
+              ) : null}
+
+              {repositories.length > 0 ? (
+                <div
+                  className={cx(
+                    "grid gap-2 sm:flex sm:flex-wrap sm:gap-2.5",
+                    repositories.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                  )}
+                >
+                  {repositories.map((repository) => {
+                    const platformLabel = getPublicationRepositoryLabel(
+                      repository.platform,
+                    );
+
+                    return (
+                      <a
+                        key={repository.platform}
+                        href={repository.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        aria-label={platformLabel}
+                        className={buttonClassName({
+                          className: cx(
+                            "inline-flex w-full items-center justify-center gap-2 px-3.5 sm:w-auto sm:px-4",
+                            repositories.length % 2 === 1 &&
+                              "last:col-span-2 sm:last:col-span-1",
+                          ),
+                          size: "sm",
+                          variant: "secondary",
+                        })}
+                      >
+                        <RepositoryPlatformIcon
+                          platform={repository.platform}
+                          className="h-4 w-4 shrink-0"
+                        />
+                        <span>{platformLabel}</span>
+                        <ArrowUpRight
+                          className="h-3.5 w-3.5 shrink-0 opacity-70"
+                          aria-hidden="true"
+                        />
+                      </a>
+                    );
+                  })}
+                </div>
+              ) : null}
+              {publication.availabilityNotice ? (
+                <p className="max-w-3xl rounded-lg border border-danger/20 bg-danger/[0.04] px-4 py-3 text-sm leading-6 text-ink/85 dark:border-danger/25 dark:bg-danger/[0.08]">
+                  {publication.availabilityNotice.note[language]}
+                </p>
+              ) : null}
             </div>
-          ) : (
-            <SurfacePanel rounded="lg" variant="subtle" className="p-5">
-              <p className="text-sm leading-7 text-muted">
-                {t("publications.noExternalLink")}
-              </p>
-            </SurfacePanel>
-          )}
+          ) : null}
+          {!hasExternalLinks && publication.status === "published" ? (
+            <p className="text-sm text-muted">
+              {t("publications.noExternalLink")}
+            </p>
+          ) : null}
         </div>
       </div>
 
-      <PublicationBibliographicPanel
+      <PublicationReviewsSection
         language={language}
-        publication={publication}
+        reviews={publication.reviews}
         t={t}
       />
 
-      <PublicationEditionsPanel
-        language={language}
-        publication={publication}
-        t={t}
-      />
-
-      <PublicationContributorsPanel
-        language={language}
-        publication={publication}
-        t={t}
-      />
-
-      <PublicationCatalogRecords
-        language={language}
-        publication={publication}
-        t={t}
-      />
-
-      <PublicationRightsDisclosure
+      <PublicationSpecificationsPanel
         language={language}
         publication={publication}
         t={t}
@@ -304,99 +305,107 @@ export default function PublicationDetailPageClient({
       />
 
       {relatedPublications.length > 0 ? (
-        <section className="space-y-5">
-          <div className="space-y-2">
-            <h2 className="text-2xl font-bold tracking-tight text-ink">
+        <section className="space-y-4">
+          <div className="space-y-1">
+            <h2 className="text-xl font-bold tracking-tight text-ink">
               {t("publications.related")}
             </h2>
-            <p className="text-muted">{t("publications.relatedDesc")}</p>
+            <p className="text-sm text-muted">
+              {t("publications.relatedDesc")}
+            </p>
           </div>
 
           <div className="grid gap-4 md:grid-cols-3">
             {relatedPublications.map((relatedPublication) => {
-              const contributor =
-                getPublicationPrimaryContributor(relatedPublication);
-              const metadata = [
-                getPublicationYear(relatedPublication),
-                ...getPublicationBindings(relatedPublication).map((binding) =>
-                  getPublicationBindingLabel(binding, language),
-                ),
-              ]
-                .filter(Boolean)
-                .join(" · ");
+              const coverImage = getPublicationImage(
+                relatedPublication,
+                "front-cover",
+              );
+              const contributorNames =
+                getPublicationPrimaryContributorNames(relatedPublication);
+              const year = getPublicationYear(relatedPublication);
 
               return (
                 <Link
                   key={relatedPublication.id}
                   href={getPublicationPath(relatedPublication.id, language)}
+                  prefetch={false}
                   className="group"
                 >
                   <SurfacePanel
                     rounded="lg"
-                    className="flex h-full flex-col justify-between p-5 transition-colors hover:border-accent/35"
+                    interactive
+                    className="flex h-full items-start gap-4 p-4"
                   >
-                    <div className="space-y-3">
-                      <div className="flex flex-wrap gap-2">
-                        <Badge tone="surface" size="xs">
-                          {getPublicationFormatLabel(
-                            relatedPublication,
+                    <div className="relative h-24 w-[4.25rem] shrink-0 overflow-hidden rounded-md border border-line/80 bg-paper">
+                      {coverImage ? (
+                        <Image
+                          src={coverImage.src}
+                          alt={getLocalizedPublicationText(
+                            coverImage.alt,
                             language,
+                            relatedPublication.lang,
                           )}
-                        </Badge>
-                        <Badge
-                          tone={
-                            relatedPublication.status === "published"
-                              ? "accent"
-                              : "neutral"
-                          }
-                          size="xs"
-                        >
-                          {relatedPublication.status === "published"
-                            ? t("publications.status.published")
-                            : t("publications.status.forthcoming")}
-                        </Badge>
-                        <Badge
-                          tone={
-                            relatedPublication.lang === "COP"
-                              ? "coptic"
-                              : "surface"
-                          }
-                          size="xs"
-                        >
-                          {relatedPublication.lang}
-                        </Badge>
-                      </div>
-
-                      <div>
-                        <h3 className="text-lg font-semibold text-ink">
-                          {relatedPublication.title}
-                        </h3>
-                        {relatedPublication.subtitle ? (
-                          <p className="mt-1 text-sm text-muted">
-                            {relatedPublication.subtitle}
-                          </p>
-                        ) : null}
-                        {contributor ? (
-                          <p className="mt-2 text-sm font-medium text-muted">
-                            {contributor.name}
-                          </p>
-                        ) : null}
-                        {metadata ? (
-                          <p className="mt-1 text-xs font-medium uppercase tracking-[0.08em] text-muted">
-                            {metadata}
-                          </p>
-                        ) : null}
-                      </div>
-
-                      <p className="text-sm leading-7 text-muted">
-                        {relatedPublication.summary[language]}
-                      </p>
+                          fill
+                          sizes="68px"
+                          className="object-contain object-center p-1"
+                        />
+                      ) : (
+                        <div className="flex h-full w-full items-center justify-center bg-elevated">
+                          <BookOpen
+                            className="h-5 w-5 text-muted/65"
+                            aria-hidden="true"
+                          />
+                        </div>
+                      )}
                     </div>
 
-                    <span className="mt-5 inline-flex items-center gap-2 text-sm font-semibold text-accent-strong transition-colors group-hover:text-ink dark:text-accent dark:group-hover:text-accent-strong">
-                      {t("publications.viewDetails")}
-                      <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-0.5" />
-                    </span>
+                    <div className="min-w-0 flex-1 space-y-1.5">
+                      {relatedPublication.status === "forthcoming" ? (
+                        <div>
+                          <Badge tone="neutral" size="xs">
+                            {t("publications.status.forthcoming")}
+                          </Badge>
+                        </div>
+                      ) : null}
+
+                      {relatedPublication.status !== "forthcoming" &&
+                      relatedPublication.availabilityNotice?.tag ===
+                        "blocked" ? (
+                        <div>
+                          <Badge tone="danger" size="xs">
+                            {t("publications.status.blocked")}
+                          </Badge>
+                        </div>
+                      ) : null}
+
+                      {relatedPublication.status !== "forthcoming" &&
+                      relatedPublication.availabilityNotice?.tag !==
+                        "blocked" &&
+                      relatedPublication.freeEbook ? (
+                        <div>
+                          <Badge tone="coptic" size="xs">
+                            {t("publications.tag.freeEbook")}
+                          </Badge>
+                        </div>
+                      ) : null}
+
+                      <h3 className="line-clamp-2 text-sm font-bold leading-snug text-ink transition-colors group-hover:text-accent-strong dark:group-hover:text-accent">
+                        {relatedPublication.title}
+                      </h3>
+
+                      {contributorNames ? (
+                        <p className="line-clamp-1 text-xs font-medium text-muted">
+                          {contributorNames}
+                        </p>
+                      ) : null}
+
+                      {year ? (
+                        <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
+                          {year}
+                        </p>
+                      ) : null}
+                    </div>
                   </SurfacePanel>
                 </Link>
               );

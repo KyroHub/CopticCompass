@@ -3,11 +3,15 @@ import localFont from "next/font/local";
 
 /**
  * Registers Manrope as the primary Latin/UI brand typeface.
+ * `adjustFontFallback: false` prevents Next.js from inserting a `local("Arial")`
+ * fallback face ahead of `--font-coptic`, which would otherwise intercept the
+ * seven Demotic-derived Coptic letters in `U+03E2–U+03EF` (`ϣ, ϥ, ϧ, ϩ, ϫ, ϭ, ϯ`).
  */
 const manrope = Manrope({
   subsets: ["latin"],
   variable: "--font-ui",
   display: "swap",
+  adjustFontFallback: false,
 });
 
 /**

@@ -1,12 +1,6 @@
 "use client";
 
-import {
-  ArrowRight,
-  ArrowUpRight,
-  Search,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
 import { useMemo, useState, type ReactNode } from "react";
@@ -22,13 +16,13 @@ import { surfacePanelClassName } from "@/components/SurfacePanel";
 import {
   buildPublicationSearchText,
   getLocalizedPublicationText,
-  getPrimaryPublicationPurchaseLink,
   getPublicationBindingLabel,
   getPublicationBindings,
   getPublicationContributorRoleLabel,
   getPublicationImage,
   getPublicationPath,
   getPublicationPrimaryContributor,
+  getPublicationPrimaryContributorNames,
   getPublicationVolumeLabel,
   getPublicationYear,
   publications,
@@ -37,8 +31,10 @@ import {
 import type {
   LanguageBadge,
   Publication,
+  PublicationSortOrder,
   PublicationStatus,
 } from "@/features/publications/lib/publications";
+import { cx } from "@/lib/classes";
 import { getLocalizedHomePath } from "@/lib/locale";
 import type { Language } from "@/types/i18n";
 
@@ -56,6 +52,7 @@ const statusFilterOptions: PublicationStatusFilter[] = [
   "published",
   "forthcoming",
 ];
+const sortOrderOptions: PublicationSortOrder[] = ["popular", "title"];
 
 function PublicationsSearchBar({
   clearLabel,
@@ -88,7 +85,10 @@ function PublicationsSearchBar({
           placeholder={placeholder}
           aria-label={placeholder}
           enterKeyHint="search"
-          className="w-full rounded-lg bg-transparent p-4 pl-12 pr-[8.5rem] text-base text-ink transition-all placeholder:text-muted/65 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:p-5 sm:pl-14 sm:pr-[9rem] sm:text-lg"
+          className={cx(
+            "w-full rounded-lg bg-transparent p-4 pl-12 text-base text-ink transition-all placeholder:text-sm placeholder:text-muted/65 focus:outline-none focus:ring-2 focus:ring-accent/30 sm:p-5 sm:pl-14 sm:text-lg sm:placeholder:text-lg",
+            query ? "pr-24 sm:pr-28" : "pr-14 sm:pr-16",
+          )}
         />
 
         <div className="absolute right-2 top-1/2 flex -translate-y-1/2 items-center gap-1 sm:right-3">
@@ -112,37 +112,53 @@ function PublicationsSearchBar({
   );
 }
 
+type TileCoverBadge = {
+  className: string;
+  label: string;
+  tone: "coptic" | "danger" | "neutral";
+};
+
 function TileInner({
   pub,
-  comingSoonLabel,
   contributorLabel,
   contributorName,
-  externalAvailableLabel,
-  hasPurchaseLink,
+  coverBadge,
   language,
   metadataLine,
   priority = false,
-  statusLabel,
   viewDetailsLabel,
 }: {
   pub: Publication;
-  comingSoonLabel: string;
   contributorLabel?: string;
   contributorName?: string;
-  externalAvailableLabel: string;
-  hasPurchaseLink: boolean;
+  coverBadge?: TileCoverBadge;
   language: Language;
   metadataLine?: string;
   priority?: boolean;
-  statusLabel: string;
   viewDetailsLabel: string;
 }) {
   const coverImage = getPublicationImage(pub, "front-cover");
-  const volumeBadge = getPublicationVolumeLabel(pub, language);
 
   return (
     <>
-      <div className="relative mb-5 aspect-[3/4.2] w-full overflow-hidden rounded-lg border border-line/80 bg-paper shadow-sm">
+      <div
+        className={cx(
+          "relative mb-4 w-full overflow-hidden rounded-lg border border-line/80 bg-paper shadow-sm",
+          coverImage ? "aspect-[3/4.2]" : "aspect-[16/10] sm:aspect-[3/4.2]",
+        )}
+      >
+        {coverBadge ? (
+          <div className="pointer-events-none absolute left-2.5 top-2.5 z-10">
+            <Badge
+              tone={coverBadge.tone}
+              size="xs"
+              className={coverBadge.className}
+            >
+              {coverBadge.label}
+            </Badge>
+          </div>
+        ) : null}
+
         {coverImage ? (
           <Image
             src={coverImage.src}
@@ -158,43 +174,21 @@ function TileInner({
           />
         ) : (
           <div className="absolute inset-0 flex items-center justify-center bg-elevated p-6">
-            <div className="max-w-48 text-center">
-              <Badge tone="surface" size="sm" caps>
-                {comingSoonLabel}
-              </Badge>
-              <p className="mt-4 text-sm font-semibold leading-6 text-muted">
-                {pub.title}
-              </p>
-            </div>
+            <p className="max-w-48 text-center text-sm font-semibold leading-6 text-muted">
+              {pub.title}
+            </p>
           </div>
         )}
       </div>
 
-      <div className="mb-4 flex min-h-6 content-start flex-wrap gap-2">
-        <Badge
-          tone={pub.status === "published" ? "accent" : "neutral"}
-          size="xs"
-        >
-          {statusLabel}
-        </Badge>
-        <Badge tone={pub.lang === "COP" ? "coptic" : "surface"} size="xs">
-          {pub.lang}
-        </Badge>
-        {volumeBadge ? (
-          <Badge tone="surface" size="xs">
-            {volumeBadge}
-          </Badge>
-        ) : null}
-      </div>
-
       <div className="flex flex-1 flex-col">
-        <div className="min-h-[4.75rem]">
+        <div className="sm:min-h-[4.75rem]">
           <h2 className="z-10 line-clamp-3 text-lg font-bold leading-snug text-ink">
             {pub.title}
           </h2>
         </div>
 
-        <div className="min-h-8">
+        <div className="mt-2 sm:mt-0 sm:min-h-8">
           {contributorName ? (
             <p className="z-10 line-clamp-2 text-sm font-medium leading-4 text-ink">
               {contributorLabel ? (
@@ -205,20 +199,13 @@ function TileInner({
           ) : null}
         </div>
 
-        <div className="min-h-4">
+        <div className="mt-1.5 sm:mt-0 sm:min-h-4">
           {metadataLine ? (
             <p className="z-10 text-xs font-medium uppercase leading-4 tracking-[0.08em] text-muted">
               {metadataLine}
             </p>
           ) : null}
         </div>
-
-        {hasPurchaseLink && pub.status === "published" ? (
-          <p className="z-10 mt-2 flex items-center text-sm font-medium leading-5 text-muted">
-            {externalAvailableLabel}
-            <ArrowUpRight className="ml-1 h-4 w-4 translate-x-[-10px] opacity-0 transition-all duration-300 group-hover:translate-x-0 group-hover:opacity-100" />
-          </p>
-        ) : null}
 
         <p className="z-10 mt-auto flex items-center pt-5 text-sm font-semibold text-accent-strong dark:text-accent">
           {viewDetailsLabel}
@@ -231,14 +218,10 @@ function TileInner({
 
 function PublicationTile({
   pub,
-  comingSoonLabel,
-  externalAvailableLabel,
   priority = false,
   viewDetailsLabel,
 }: {
   pub: Publication;
-  comingSoonLabel: string;
-  externalAvailableLabel: string;
   priority?: boolean;
   viewDetailsLabel: string;
 }) {
@@ -249,16 +232,34 @@ function PublicationTile({
     className:
       "group relative flex flex-col justify-between overflow-hidden p-5 md:p-6",
   });
-  const statusLabel =
-    pub.status === "published"
-      ? t("publications.status.published")
-      : t("publications.status.forthcoming");
+  let coverBadge: TileCoverBadge | undefined;
+  if (pub.status === "forthcoming") {
+    coverBadge = {
+      className: "bg-surface/90 shadow-xs backdrop-blur-sm",
+      label: t("publications.status.forthcoming"),
+      tone: "neutral",
+    };
+  } else if (pub.availabilityNotice?.tag === "blocked") {
+    coverBadge = {
+      className: "border-danger/30 bg-surface/95 shadow-xs backdrop-blur-sm",
+      label: t("publications.status.blocked"),
+      tone: "danger",
+    };
+  } else if (pub.freeEbook) {
+    coverBadge = {
+      className: "border-coptic/30 bg-surface/95 shadow-xs backdrop-blur-sm",
+      label: t("publications.tag.freeEbook"),
+      tone: "coptic",
+    };
+  }
   const primaryContributor = getPublicationPrimaryContributor(pub);
+  const primaryContributorNames = getPublicationPrimaryContributorNames(pub);
+  const volumeLabel = getPublicationVolumeLabel(pub, language);
   const publicationYear = getPublicationYear(pub);
   const bindingLabels = getPublicationBindings(pub).map((binding) =>
     getPublicationBindingLabel(binding, language),
   );
-  const metadataLine = [publicationYear, ...bindingLabels]
+  const metadataLine = [volumeLabel, publicationYear, ...bindingLabels]
     .filter(Boolean)
     .join(" · ");
 
@@ -271,7 +272,6 @@ function PublicationTile({
     >
       <TileInner
         pub={pub}
-        comingSoonLabel={comingSoonLabel}
         contributorLabel={
           primaryContributor
             ? getPublicationContributorRoleLabel(
@@ -280,13 +280,11 @@ function PublicationTile({
               )
             : undefined
         }
-        contributorName={primaryContributor?.name}
-        externalAvailableLabel={externalAvailableLabel}
-        hasPurchaseLink={Boolean(getPrimaryPublicationPurchaseLink(pub))}
+        contributorName={primaryContributorNames ?? undefined}
+        coverBadge={coverBadge}
         language={language}
         metadataLine={metadataLine || undefined}
         priority={priority}
-        statusLabel={statusLabel}
         viewDetailsLabel={viewDetailsLabel}
       />
     </Link>
@@ -296,6 +294,8 @@ function PublicationTile({
 export default function PublicationsPageClient() {
   const { language, t } = useLanguage();
   const [query, setQuery] = useState("");
+  const [selectedSort, setSelectedSort] =
+    useState<PublicationSortOrder>("popular");
   const [selectedLanguage, setSelectedLanguage] =
     useState<PublicationLanguageFilter>("ALL");
   const [selectedStatus, setSelectedStatus] =
@@ -303,9 +303,14 @@ export default function PublicationsPageClient() {
   const [isControlsOpen, setIsControlsOpen] = useState(false);
   const normalizedQuery = query.trim().toLocaleLowerCase();
   const activeFilterCount = [
+    selectedSort !== "popular",
     selectedLanguage !== "ALL",
     selectedStatus !== "ALL",
   ].filter(Boolean).length;
+  const sortOptions = sortOrderOptions.map((sortOption) => ({
+    label: t(`publications.sort.${sortOption}`),
+    value: sortOption,
+  }));
   const statusOptions = statusFilterOptions.map((status) => ({
     label:
       status === "ALL"
@@ -350,8 +355,9 @@ export default function PublicationsPageClient() {
           return searchableText.includes(normalizedQuery);
         }),
         language,
+        selectedSort,
       ),
-    [language, normalizedQuery, selectedLanguage, selectedStatus],
+    [language, normalizedQuery, selectedLanguage, selectedSort, selectedStatus],
   );
   return (
     <PageShell
@@ -418,6 +424,7 @@ export default function PublicationsPageClient() {
                     <button
                       type="button"
                       onClick={() => {
+                        setSelectedSort("popular");
                         setSelectedLanguage("ALL");
                         setSelectedStatus("ALL");
                       }}
@@ -434,7 +441,26 @@ export default function PublicationsPageClient() {
                 </div>
 
                 <div className="flex flex-col gap-0">
-                  <div className="grid gap-3 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center py-4">
+                  <div className="grid gap-3 py-4 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
+                    <h3 className="flex h-11 items-center text-xs font-semibold uppercase tracking-widest text-muted">
+                      {t("publications.sort")}
+                    </h3>
+                    <SegmentedControl
+                      className="w-full min-w-0"
+                      controlClassName="mt-0"
+                      label={t("publications.sort")}
+                      labelClassName="sr-only"
+                      layout="wrap"
+                      onChange={(value) =>
+                        setSelectedSort(value as PublicationSortOrder)
+                      }
+                      options={sortOptions}
+                      tone="neutral"
+                      value={selectedSort}
+                      variant="flush"
+                    />
+                  </div>
+                  <div className="grid gap-3 border-t border-line py-4 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
                     <h3 className="flex h-11 items-center text-xs font-semibold uppercase tracking-widest text-muted">
                       {t("publications.status")}
                     </h3>
@@ -483,8 +509,6 @@ export default function PublicationsPageClient() {
             <PublicationTile
               key={pub.id}
               pub={pub}
-              comingSoonLabel={t("home.comingSoon")}
-              externalAvailableLabel={t("publications.externalAvailable")}
               priority={i === 0}
               viewDetailsLabel={t("publications.viewDetails")}
             />

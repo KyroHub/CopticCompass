@@ -2,10 +2,9 @@ import React from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 
-import {
-  ShenuteDualScriptMarkdown,
-  splitDualScriptText,
-} from "./ShenuteDualScriptMarkdown";
+import { splitDualScriptText } from "@/lib/dualScriptText";
+
+import { ShenuteDualScriptMarkdown } from "./ShenuteDualScriptMarkdown";
 
 describe("ShenuteDualScriptMarkdown", () => {
   it("keeps pure English and Dutch prose un-wrapped so Manrope leads", () => {

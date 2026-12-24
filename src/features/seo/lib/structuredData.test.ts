@@ -2,10 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { LexicalEntry } from "@/features/dictionary/types";
 import { getFaqAnswerPlainText, listFaqItems } from "@/features/faq/lib/faq";
-import {
-  getPublicationById,
-  type Publication,
-} from "@/features/publications/lib/publications";
+import { getPublicationById } from "@/features/publications/lib/publications";
 
 import {
   createDefinedTermStructuredData,
@@ -112,7 +109,7 @@ describe("structured dictionary data", () => {
 });
 
 describe("structured publication data", () => {
-  it("describes the Coptic Bible as a 2023 e-book with its compiler", () => {
+  it("describes the Bohairic Coptic Bible with its co-editors, ISBN, and DOI", () => {
     const publication = getPublicationById("holy-bible-coptic");
 
     expect(publication).not.toBeNull();
@@ -121,25 +118,75 @@ describe("structured publication data", () => {
 
     expect(data).toMatchObject({
       "@type": "Book",
-      datePublished: "2023",
-      contributor: [
+      datePublished: "2026",
+      isbn: "9798166351128",
+      identifier: {
+        "@type": "PropertyValue",
+        propertyID: "DOI",
+        value: "10.5281/zenodo.24224755",
+        url: "https://doi.org/10.5281/zenodo.24224755",
+      },
+      sameAs: [
+        "https://doi.org/10.5281/zenodo.24224755",
+        "https://www.academia.edu/179979438",
+        "https://www.researchgate.net/publication/418991127",
+      ],
+      editor: [
         {
-          "@type": "Role",
-          roleName: "Editor / compiler",
-          contributor: {
-            "@type": "Person",
-            name: "Kyrillos Wannes",
-          },
+          "@type": "Organization",
+          name: "SSACS",
         },
+        {
+          "@type": "Organization",
+          name: "Coptic Compass",
+        },
+      ],
+      offers: [
+        expect.objectContaining({
+          "@type": "Offer",
+          availability: "https://schema.org/OutOfStock",
+          url: "https://www.amazon.com/dp/B0HPR3PM7N",
+        }),
       ],
       workExample: [
         expect.objectContaining({
-          bookFormat: "https://schema.org/EBook",
-          datePublished: "2023",
+          bookFormat: "https://schema.org/Paperback",
+          datePublished: "2026",
+          isbn: "9798166351128",
         }),
       ],
     });
     expect(data).not.toHaveProperty("creativeWorkStatus");
+  });
+
+  it("emits organization copyright holder metadata for the Coptic Compass monograph", () => {
+    const publication = getPublicationById(
+      "coptic-compass-initiative-for-coptic-revival",
+    );
+
+    expect(publication).not.toBeNull();
+
+    const data = createPublicationStructuredData(publication!, "en");
+
+    expect(data).toMatchObject({
+      "@type": "Book",
+      isbn: "9798186649748",
+      identifier: {
+        "@type": "PropertyValue",
+        propertyID: "DOI",
+        value: "10.5281/zenodo.25167682",
+        url: "https://doi.org/10.5281/zenodo.25167682",
+      },
+      copyrightHolder: {
+        "@type": "Organization",
+        name: "Coptic Compass",
+      },
+      sameAs: [
+        "https://doi.org/10.5281/zenodo.25167682",
+        "https://www.academia.edu/184549024",
+        "https://www.researchgate.net/publication/419738661",
+      ],
+    });
   });
 
   it("emits edition-aware book data for the grammar publication", () => {
@@ -155,13 +202,17 @@ describe("structured publication data", () => {
       "@type": "Book",
       author: [{ "@type": "Person", name: "Kyrillos Wannes" }],
       bookEdition: "Eerste editie",
-      datePublished: "2026-07",
+      creativeWorkStatus: "In voorbereiding",
+      datePublished: "2027",
       isbn: ["9798397143721", "9798863142357"],
       publisher: {
         "@type": "Organization",
         name: "Coptic Compass",
       },
-      sameAs: ["https://opac.kbr.be/LIBRARY/doc/SYRACUSE/22087911"],
+      sameAs: [
+        "https://doi.org/10.5281/zenodo.25485387",
+        "https://opac.kbr.be/LIBRARY/doc/SYRACUSE/22087911",
+      ],
       image: [
         "https://www.copticcompass.com/publications/basisgrammatica-bohairisch-koptisch/front-cover.webp",
         "https://www.copticcompass.com/publications/basisgrammatica-bohairisch-koptisch/back-cover.webp",
@@ -194,29 +245,64 @@ describe("structured publication data", () => {
     );
   });
 
-  it("does not emit book-only edition fields for scholarly articles", () => {
-    const source = getPublicationById("complex-verb-constructions-coptic");
-    expect(source).not.toBeNull();
-
-    const article: Publication = {
-      ...source!,
-      editions: [
-        {
-          id: "digital-edition",
-          statement: { en: "Digital edition", nl: "Digitale editie" },
-          publicationDate: "2026-08",
-          formats: [{ id: "digital", binding: "digital" }],
-        },
-      ],
-    };
-    const data = createPublicationStructuredData(article, "en");
+  it("omits aggregateRating and review fields when a book has no reviews", () => {
+    const unreviewedBook = getPublicationById(
+      "complex-verb-constructions-coptic",
+    )!;
+    const data = createPublicationStructuredData(unreviewedBook, "en");
 
     expect(data).toMatchObject({
-      "@type": "ScholarlyArticle",
-      datePublished: "2026-08",
+      "@type": "Book",
+      datePublished: "2026-10",
     });
-    expect(data).not.toHaveProperty("bookEdition");
-    expect(data).not.toHaveProperty("workExample");
-    expect(data).not.toHaveProperty("isbn");
+    expect(data).not.toHaveProperty("isAccessibleForFree");
+    expect(data).not.toHaveProperty("aggregateRating");
+    expect(data).not.toHaveProperty("review");
+
+    const monograph = getPublicationById(
+      "coptic-compass-initiative-for-coptic-revival",
+    )!;
+    expect(createPublicationStructuredData(monograph, "en")).toMatchObject({
+      "@type": "Book",
+      isAccessibleForFree: true,
+    });
+  });
+
+  it("emits aggregateRating and review records when reader reviews are present", () => {
+    const pp = getPublicationById("parallel-paradigms-coptic")!;
+    const data = createPublicationStructuredData(pp, "en");
+
+    expect(data).toMatchObject({
+      "@type": "Book",
+      aggregateRating: {
+        "@type": "AggregateRating",
+        bestRating: 5,
+        ratingValue: 5,
+        reviewCount: 3,
+        worstRating: 1,
+      },
+    });
+    expect(data.review).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          "@type": "Review",
+          author: { "@type": "Person", name: "Mark Soliman" },
+          datePublished: "2026-12-20",
+          name: "ⲟⲩϫⲱⲙ ⲉⲛⲉⲥⲱϥ!",
+        }),
+        expect.objectContaining({
+          "@type": "Review",
+          author: { "@type": "Person", name: "Daniel Girgis" },
+          datePublished: "2026-11-17",
+          name: "For a Revival of Coptic!",
+        }),
+        expect.objectContaining({
+          "@type": "Review",
+          author: { "@type": "Person", name: "Sameh Younan" },
+          datePublished: "2026-11-17",
+          name: "At the forefront of the revolution",
+        }),
+      ]),
+    );
   });
 });

@@ -31,8 +31,8 @@ export function listContentReleaseCandidates(): ContentReleaseCandidate[] {
       id: `publication:${publication.id}`,
       itemId: publication.id,
       itemType: "publication" as const,
-      summaryEn: publication.summary.en,
-      summaryNl: publication.summary.nl,
+      summaryEn: publication.description.en,
+      summaryNl: publication.description.nl,
       title: buildPublicationTitle(publication),
       url: getPublicationPath(publication.id),
     }));
