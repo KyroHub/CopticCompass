@@ -5,15 +5,24 @@ import sharp from "sharp";
 import { describe, expect, it } from "vitest";
 
 import {
+  buildPublicationCitation,
+  buildPublicationShareLinks,
+  buildPublicationSharePayload,
+} from "@/features/publications/lib/publicationCitation";
+import {
   buildPublicationDescription,
   buildPublicationSearchText,
+  buildPublicationTitle,
   formatPublicationCountry,
   formatPublicationDate,
   getPublicationBindings,
   getPublicationById,
   getPublicationDoiUrl,
+  getPublicationHeroSecondaryCredits,
   getPublicationImage,
   getPublicationImages,
+  getPublicationLanguageLabel,
+  getPublicationPrimaryAttribution,
   getPublicationPrimaryContributor,
   getPublicationPrimaryContributorNames,
   getPublicationPurchaseLinks,
@@ -23,6 +32,12 @@ import {
   sortPublicationsForCatalog,
   type Publication,
 } from "@/features/publications/lib/publications";
+import {
+  computePublicationsFacetCounts,
+  filterAndSortPublications,
+  parsePublicationsUrlSearchParams,
+  serializePublicationsUrlSearchParams,
+} from "@/features/publications/lib/publicationsCatalogState";
 import { validatePublications } from "@/features/publications/lib/publicationsValidation";
 
 describe("publication descriptions", () => {
@@ -74,6 +89,11 @@ describe("publication descriptions", () => {
 
     expect(monograph.status).toBe("published");
     expect(monograph.freeEbook).toBe(true);
+    expect(getPublicationImages(monograph).map((image) => image.role)).toEqual([
+      "front-cover",
+      "back-cover",
+      "mockup-3d",
+    ]);
     expect(buildPublicationSearchText(monograph, "en")).toContain("free ebook");
     expect(buildPublicationSearchText(monograph, "nl")).toContain(
       "gratis e-book",
@@ -382,6 +402,119 @@ describe("publication descriptions", () => {
     expect(getPublicationVolumeLabel(grammar!, "nl")).toBe("Deel I");
     expect(getPublicationVolumeLabel(grammar!, "en")).toBe("Vol. I");
     expect(getPublicationVolumeLabel(reader!, "nl")).toBe("Deel I");
+    expect(buildPublicationTitle(grammar!, "nl")).toBe(
+      "Inleiding tot het Bohairisch Koptisch — Basisgrammatica · Deel I",
+    );
+    expect(buildPublicationTitle(reader!, "en")).toBe(
+      "Coptic Tales and Legends — A Parallel Bohairic–English Reader · Vol. I",
+    );
+    expect(getPublicationPurchaseLinks(grammar!)).toEqual([]);
+  });
+
+  it("merges multi-role primary attribution and surfaces notable human secondary credits", () => {
+    const reader = getPublicationById("tales-and-legends-reader")!;
+    expect(getPublicationPrimaryAttribution(reader, "en")).toMatchObject({
+      label: "Editor & translator",
+      names: "Kyrillos Wannes",
+      roles: ["editor", "translator"],
+    });
+    expect(getPublicationPrimaryAttribution(reader, "nl")).toMatchObject({
+      label: "Redacteur & vertaler",
+      names: "Kyrillos Wannes",
+    });
+    expect(getPublicationHeroSecondaryCredits(reader, "en")).toEqual([]);
+
+    const grammar = getPublicationById("basisgrammatica-bohairisch-koptisch")!;
+    expect(
+      getPublicationHeroSecondaryCredits(grammar, "nl").map((item) => [
+        item.roleLabel,
+        item.name,
+        item.description,
+      ]),
+    ).toEqual([
+      ["Redacteur", "Jacques van der Vliet", ""],
+      ["Illustrator", "Mina Anton", ""],
+      ["Voorwoord", "Apa Arseny", "Bisschop van Nederland en Vlaanderen"],
+    ]);
+
+    expect(getPublicationLanguageLabel("COP", "nl")).toBe("Koptisch");
+    expect(getPublicationLanguageLabel("NL", "en")).toBe("Dutch");
+  });
+
+  it("parses, serializes, and counts catalog URL filter state cleanly", () => {
+    const parsed = parsePublicationsUrlSearchParams(
+      "?q=zenodo&lang=EN&status=published&sort=title",
+    );
+    expect(parsed).toEqual({
+      query: "zenodo",
+      selectedLanguage: "EN",
+      selectedSort: "title",
+      selectedStatus: "published",
+    });
+    expect(serializePublicationsUrlSearchParams("", parsed)).toBe(
+      "q=zenodo&lang=EN&status=published&sort=title",
+    );
+    expect(
+      serializePublicationsUrlSearchParams("?q=old&lang=NL", {
+        query: "",
+        selectedLanguage: "ALL",
+        selectedSort: "popular",
+        selectedStatus: "ALL",
+      }),
+    ).toBe("");
+
+    const counts = computePublicationsFacetCounts(
+      publications,
+      { query: "", selectedLanguage: "ALL", selectedStatus: "ALL" },
+      "en",
+    );
+    expect(counts.statusCounts).toEqual({
+      ALL: 8,
+      forthcoming: 4,
+      published: 4,
+    });
+    expect(counts.languageCounts).toEqual({
+      ALL: 8,
+      COP: 1,
+      EN: 5,
+      NL: 2,
+    });
+    expect(
+      filterAndSortPublications(
+        publications,
+        {
+          query: "",
+          selectedLanguage: "NL",
+          selectedSort: "popular",
+          selectedStatus: "ALL",
+        },
+        "nl",
+      ).map((item) => item.id),
+    ).toEqual([
+      "basisgrammatica-bohairisch-koptisch",
+      "bohairisch-nederlands-woordenboek",
+    ]);
+  });
+
+  it("generates APA, Chicago, and BibTeX citations plus share links", () => {
+    const pp = getPublicationById("parallel-paradigms-coptic")!;
+    expect(buildPublicationCitation(pp, "apa", "en")).toContain(
+      "Wannes, K. (2026). Parallel Paradigms of Bohairic and Sahidic Coptic. Coptic Compass. https://doi.org/10.5281/zenodo.24220084",
+    );
+    expect(buildPublicationCitation(pp, "chicago", "en")).toContain(
+      "Wannes, Kyrillos. Parallel Paradigms of Bohairic and Sahidic Coptic. Antwerp, Belgium: Coptic Compass, 2026.",
+    );
+    expect(buildPublicationCitation(pp, "bibtex", "en")).toContain(
+      "@book{wannes2026parallel,",
+    );
+
+    const payload = buildPublicationSharePayload(pp, "en");
+    expect(payload.url).toBe(
+      "https://www.copticcompass.com/en/publications/parallel-paradigms-coptic",
+    );
+    expect(buildPublicationShareLinks(payload).x).toContain(
+      encodeURIComponent(payload.url),
+    );
   });
 
   it("validates curated reader reviews on publications", () => {

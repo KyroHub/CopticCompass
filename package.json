@@ -89,6 +89,7 @@
     "remark-gfm": "^4.0.1",
     "resend": "^6.12.4",
     "server-only": "0.0.1",
+    "sharp": "^0.35.6",
     "swagger-ui-dist": "^5.32.4",
     "ts-fsrs": "^5.4.1"
   },
@@ -106,7 +107,6 @@
     "knip": "^5.88.1",
     "lint-staged": "^16.4.0",
     "prettier": "^3.8.4",
-    "sharp": "^0.35.6",
     "tailwindcss": "4.2.4",
     "typescript": "^5",
     "vite": "^8.4.2",

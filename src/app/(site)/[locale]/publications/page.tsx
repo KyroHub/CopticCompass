@@ -8,9 +8,11 @@ import {
 import { getTranslation } from "@/lib/i18n";
 import { getLocalizedHomePath, getPublicationsPath } from "@/lib/locale";
 import { createLocalizedPageMetadata } from "@/lib/metadata";
-import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
+import { requirePublicLocale } from "@/lib/publicLocaleRouting";
 
 import type { Metadata } from "next";
+
+export const dynamicParams = false;
 
 function buildPublicationsDescription(locale: "en" | "nl") {
   return locale === "nl"
@@ -24,7 +26,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const resolvedLocale = resolvePublicLocale(locale);
+  const resolvedLocale = requirePublicLocale(locale);
 
   return createLocalizedPageMetadata({
     title:
@@ -47,7 +49,7 @@ export default async function PublicationsPage({
   params: Promise<{ locale: string }>;
 }) {
   const { locale } = await params;
-  const resolvedLocale = resolvePublicLocale(locale);
+  const resolvedLocale = requirePublicLocale(locale);
 
   return (
     <>

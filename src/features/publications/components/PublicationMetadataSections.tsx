@@ -1,5 +1,8 @@
-import { ArrowUpRight, ChevronDown } from "lucide-react";
+"use client";
+
+import { ArrowUpRight, Check, ChevronDown, Copy } from "lucide-react";
 import Link from "next/link";
+import { useEffect, useState, type ReactNode } from "react";
 
 import { SurfacePanel } from "@/components/SurfacePanel";
 import {
@@ -9,15 +12,18 @@ import {
   getPublicationBindingLabel,
   getPublicationBindings,
   getPublicationDoiUrl,
-  getPublicationPrimaryContributor,
+  getPublicationLanguageLabel,
+  getPublicationPlaceLabel,
+  getPublicationPrimaryAttribution,
+  getPublicationVolumeLabel,
   type Publication,
   type PublicationContributorRole,
 } from "@/features/publications/lib/publications";
+import { cx } from "@/lib/classes";
 import type { TranslationKey } from "@/lib/i18n";
 import { getLocalizedPath } from "@/lib/locale";
+import { useMediaQuery } from "@/lib/useMediaQuery";
 import type { Language } from "@/types/i18n";
-
-import type { ReactNode } from "react";
 
 type Translate = (key: TranslationKey) => string;
 
@@ -48,6 +54,54 @@ type GroupedContributorCredit = {
   roleLabel: string;
 };
 
+function CopyValueButton({
+  copiedLabel,
+  label,
+  value,
+}: {
+  copiedLabel: string;
+  label: string;
+  value: string;
+}) {
+  const [copied, setCopied] = useState(false);
+
+  useEffect(() => {
+    if (!copied) {
+      return;
+    }
+    const timer = window.setTimeout(() => setCopied(false), 1800);
+    return () => window.clearTimeout(timer);
+  }, [copied]);
+
+  return (
+    <button
+      type="button"
+      aria-label={copied ? copiedLabel : label}
+      title={copied ? copiedLabel : label}
+      onClick={async () => {
+        try {
+          await navigator.clipboard.writeText(value);
+          setCopied(true);
+        } catch {
+          // Clipboard permission unavailable
+        }
+      }}
+      className={cx(
+        "inline-flex h-6 w-6 shrink-0 cursor-pointer items-center justify-center rounded border transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35",
+        copied
+          ? "border-coptic/35 bg-coptic-soft text-coptic"
+          : "border-line bg-surface text-muted hover:border-accent/40 hover:text-ink",
+      )}
+    >
+      {copied ? (
+        <Check className="h-3 w-3" aria-hidden="true" />
+      ) : (
+        <Copy className="h-3 w-3" aria-hidden="true" />
+      )}
+    </button>
+  );
+}
+
 function MetadataItem({ label, value }: { label: string; value: ReactNode }) {
   return (
     <div className="min-w-0">
@@ -74,9 +128,22 @@ function buildSupportingCredits(
   language: Language,
   t: Translate,
 ): GroupedContributorCredit[] {
-  const primaryRole = getPublicationPrimaryContributor(publication)?.role;
+  const primaryAttribution = getPublicationPrimaryAttribution(
+    publication,
+    language,
+  );
+  const primaryNames = new Set(
+    primaryAttribution
+      ? primaryAttribution.names.split(", ").map((name) => name.trim())
+      : [],
+  );
+  const primaryRoles = new Set(primaryAttribution?.roles ?? []);
+
   const secondaryContributors = (publication.contributors ?? []).filter(
-    (contributor) => contributor.role !== primaryRole,
+    (contributor) =>
+      !(
+        primaryNames.has(contributor.name) && primaryRoles.has(contributor.role)
+      ),
   );
   const grouped = new Map<
     string,
@@ -124,11 +191,33 @@ function buildSupportingCredits(
   }));
 }
 
+function isExternalThirdPartyPublisherUrl(url: string | undefined) {
+  if (!url) {
+    return false;
+  }
+
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return (
+      hostname !== "copticcompass.com" &&
+      !hostname.endsWith(".copticcompass.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function PublicationSpecificationsPanel({
   language,
   publication,
   t,
 }: PublicationMetadataProps) {
+  const isDesktopViewport = useMediaQuery("(min-width: 1024px)");
+  const [userOpenOverride, setUserOpenOverride] = useState<boolean | null>(
+    null,
+  );
+  const isOpen = userOpenOverride ?? isDesktopViewport;
+
   const firstEdition = publication.editions?.[0];
   const formatsWithSpecs = (publication.editions ?? []).flatMap((edition) =>
     edition.formats.filter((format) =>
@@ -139,6 +228,7 @@ export function PublicationSpecificationsPanel({
   const fields: Array<{ key: string; label: string; value: ReactNode }> = [];
 
   let editionSummary = "";
+  let placeLabel = "";
   if (firstEdition) {
     const statement = getLocalizedPublicationText(
       firstEdition.statement,
@@ -149,6 +239,13 @@ export function PublicationSpecificationsPanel({
       ? formatPublicationDate(firstEdition.publicationDate, language)
       : "";
     editionSummary = [statement, formattedDate].filter(Boolean).join(" · ");
+    if (firstEdition.publicationPlace) {
+      placeLabel = getPublicationPlaceLabel(
+        firstEdition.publicationPlace,
+        language,
+        publication.lang,
+      );
+    }
   }
 
   const bindingDigest = getPublicationBindings(publication)
@@ -159,22 +256,34 @@ export function PublicationSpecificationsPanel({
     .join(" · ");
 
   if (publication.publisher) {
+    const showExternalPublisherLink = isExternalThirdPartyPublisherUrl(
+      publication.publisher.url,
+    );
     fields.push({
       key: "publisher",
       label: t("publications.publisher"),
-      value: publication.publisher.url ? (
-        <a
-          href={publication.publisher.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-accent-strong hover:underline dark:text-accent"
-        >
-          {publication.publisher.name}
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
-      ) : (
-        publication.publisher.name
-      ),
+      value:
+        showExternalPublisherLink && publication.publisher.url ? (
+          <a
+            href={publication.publisher.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-accent-strong hover:underline dark:text-accent"
+          >
+            {publication.publisher.name}
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        ) : (
+          publication.publisher.name
+        ),
+    });
+  }
+
+  if (placeLabel) {
+    fields.push({
+      key: "publication-place",
+      label: t("publications.publicationPlace"),
+      value: placeLabel,
     });
   }
 
@@ -186,21 +295,43 @@ export function PublicationSpecificationsPanel({
     });
   }
 
+  const volumeLabel = getPublicationVolumeLabel(publication, language);
+  if (volumeLabel) {
+    fields.push({
+      key: "volume",
+      label: t("publications.volume"),
+      value: volumeLabel,
+    });
+  }
+
+  fields.push({
+    key: "language",
+    label: t("publications.language"),
+    value: getPublicationLanguageLabel(publication.lang, language),
+  });
+
   if (publication.doi) {
     const doiUrl = getPublicationDoiUrl(publication.doi);
     fields.push({
       key: "doi",
       label: t("publications.doi"),
       value: (
-        <a
-          href={doiUrl}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 break-all font-mono text-sm text-accent-strong hover:underline dark:text-accent"
-        >
-          {publication.doi}
-          <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-        </a>
+        <span className="inline-flex flex-wrap items-center gap-2">
+          <a
+            href={doiUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 break-all font-mono text-sm text-accent-strong hover:underline dark:text-accent"
+          >
+            <span>{publication.doi}</span>
+            <ArrowUpRight className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          </a>
+          <CopyValueButton
+            copiedLabel={t("publications.copied")}
+            label={t("publications.copyDoi")}
+            value={publication.doi}
+          />
+        </span>
       ),
     });
   }
@@ -253,6 +384,9 @@ export function PublicationSpecificationsPanel({
   }
 
   const rights = publication.rights;
+  const officialRightsNotice = rights?.notice
+    ? getLocalizedPublicationText(rights.notice, language, publication.lang)
+    : "";
   const contact = rights?.permissionsContact;
   const rawContactUrl = contact?.url;
   const isInternalContactUrl = Boolean(rawContactUrl?.startsWith("/"));
@@ -261,6 +395,8 @@ export function PublicationSpecificationsPanel({
     contactHref = isInternalContactUrl
       ? getLocalizedPath(language, rawContactUrl)
       : rawContactUrl;
+  } else if (contact?.email) {
+    contactHref = `mailto:${contact.email}`;
   }
 
   if (formatsWithSpecs.length === 0 && fields.length === 0 && !rights) {
@@ -270,12 +406,19 @@ export function PublicationSpecificationsPanel({
   return (
     <SurfacePanel
       as="details"
+      {...({ open: isOpen } as Record<string, unknown>)}
       rounded="lg"
       shadow="soft"
       variant="elevated"
       className="group overflow-hidden"
     >
-      <summary className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-6 py-4 transition-colors hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/30 [&::-webkit-details-marker]:hidden md:px-8 md:py-5">
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          setUserOpenOverride(!isOpen);
+        }}
+        className="flex cursor-pointer list-none flex-wrap items-center justify-between gap-x-4 gap-y-1.5 px-6 py-4 transition-colors hover:bg-surface/60 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/30 [&::-webkit-details-marker]:hidden md:px-8 md:py-5"
+      >
         <h2 className="text-xs font-semibold uppercase tracking-[0.18em] text-muted transition-colors group-hover:text-ink">
           {t("publications.detailsHeading")}
         </h2>
@@ -312,8 +455,15 @@ export function PublicationSpecificationsPanel({
                       <dt className="text-[11px] font-semibold uppercase tracking-widest text-muted">
                         {t("publications.isbn")}
                       </dt>
-                      <dd className="mt-1 font-mono text-sm font-semibold text-ink">
-                        {format.isbn13}
+                      <dd className="mt-1 flex items-center gap-2">
+                        <span className="font-mono text-sm font-semibold tabular-nums text-ink">
+                          {format.isbn13}
+                        </span>
+                        <CopyValueButton
+                          copiedLabel={t("publications.copied")}
+                          label={t("publications.copyIsbn")}
+                          value={format.isbn13}
+                        />
                       </dd>
                     </div>
                   ) : null}
@@ -350,29 +500,40 @@ export function PublicationSpecificationsPanel({
       </div>
 
       {rights ? (
-        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2 border-t border-line bg-surface/50 px-6 py-3.5 text-xs text-muted md:px-8">
-          <span>
-            © {rights.copyrightYear} {rights.holder} ·{" "}
-            {t("publications.allRightsReserved")}
-          </span>{" "}
-          {contactHref && isInternalContactUrl ? (
-            <Link
-              href={contactHref}
-              prefetch={false}
-              className="font-medium text-accent-strong hover:underline dark:text-accent"
-            >
-              {t("publications.contactPublisher")}
-            </Link>
-          ) : null}
-          {contactHref && !isInternalContactUrl ? (
-            <a
-              href={contactHref}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="font-medium text-accent-strong hover:underline dark:text-accent"
-            >
-              {t("publications.contactPublisher")}
-            </a>
+        <div className="space-y-1.5 border-t border-line bg-surface/50 px-6 py-3.5 text-xs text-muted md:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+            <span>
+              © {rights.copyrightYear} {rights.holder} ·{" "}
+              {t("publications.allRightsReserved")}
+            </span>{" "}
+            {contactHref && isInternalContactUrl ? (
+              <Link
+                href={contactHref}
+                prefetch={false}
+                className="font-medium text-accent-strong hover:underline dark:text-accent"
+              >
+                {t("publications.contactPublisher")}
+              </Link>
+            ) : null}
+            {contactHref && !isInternalContactUrl ? (
+              <a
+                href={contactHref}
+                target={
+                  contactHref.startsWith("mailto:") ? undefined : "_blank"
+                }
+                rel={
+                  contactHref.startsWith("mailto:")
+                    ? undefined
+                    : "noopener noreferrer"
+                }
+                className="font-medium text-accent-strong hover:underline dark:text-accent"
+              >
+                {t("publications.contactPublisher")}
+              </a>
+            ) : null}
+          </div>
+          {officialRightsNotice ? (
+            <p className="leading-5 text-muted/90">{officialRightsNotice}</p>
           ) : null}
         </div>
       ) : null}

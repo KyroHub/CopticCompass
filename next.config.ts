@@ -18,6 +18,18 @@ const nextConfig: NextConfig = {
   experimental: {
     globalNotFound: true,
   },
+  images: {
+    localPatterns: [
+      {
+        pathname: "/publications/**",
+        search: "?v=3",
+      },
+      {
+        pathname: "/**",
+        search: "",
+      },
+    ],
+  },
   async headers() {
     return [
       {
@@ -74,9 +86,10 @@ const nextConfig: NextConfig = {
     ];
   },
   outputFileTracingIncludes: {
+    "/api/og": ["public/publications/**/front-cover.webp"],
     "/(.*)": ["public/data/**/*"],
   },
-  serverExternalPackages: ["mammoth"],
+  serverExternalPackages: ["mammoth", "sharp"],
 };
 
 export default nextConfig;

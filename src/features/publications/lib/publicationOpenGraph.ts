@@ -1,7 +1,6 @@
 import {
-  buildPublicationTitle,
-  getPublicationPrimaryContributor,
-  getPublicationPrimaryContributorNames,
+  getPublicationPrimaryAttribution,
+  getPublicationVolumeLabel,
   getPublicationYear,
   type Publication,
 } from "@/features/publications/lib/publications";
@@ -11,53 +10,116 @@ import {
 } from "@/features/seo/lib/openGraph";
 import type { Language } from "@/types/i18n";
 
+type PublicationOpenGraphStatusTone =
+  | "coptic"
+  | "danger"
+  | "neutral"
+  | "primary";
+
+export type PublicationOpenGraphCoverAsset = {
+  dataUrl: string;
+  height: number;
+  width: number;
+};
+
 type PublicationOpenGraphPreview = {
+  attribution?: string;
+  cover?: PublicationOpenGraphCoverAsset | null;
   eyebrow: string;
   footerLabel: string;
   languageLabel: string;
   statusLabel: string;
+  statusTone: PublicationOpenGraphStatusTone;
   subtitle?: string;
   summary: string;
   title: string;
+  volumeLabel?: string;
 };
 
-/**
- * Returns the localized availability label shown on publication preview cards.
- */
-function getPublicationStatusLabel(publication: Publication, locale: Language) {
-  if (locale === "nl") {
-    return publication.status === "published" ? "Nu beschikbaar" : "Binnenkort";
+const PUBLICATION_OG_CACHE_VERSION = "3";
+
+function truncateAtWordBoundary(value: string, maxLength: number) {
+  const normalized = value.replace(/\s+/g, " ").trim();
+  if (normalized.length <= maxLength) {
+    return normalized;
   }
 
-  return publication.status === "published" ? "Available now" : "Forthcoming";
+  const sliced = normalized.slice(0, maxLength - 1);
+  const lastSpace = sliced.lastIndexOf(" ");
+  const cut = lastSpace > maxLength * 0.6 ? sliced.slice(0, lastSpace) : sliced;
+  return `${cut.replace(/[,:;.\s]+$/, "")}…`;
 }
 
 /**
- * Builds the `/api/og` image URL for one publication preview card.
+ * Resolves the localized availability badge label and visual tone for a
+ * publication Open Graph card.
+ */
+function getPublicationStatusBadge(
+  publication: Publication,
+  locale: Language,
+): {
+  label: string;
+  tone: PublicationOpenGraphStatusTone;
+} {
+  if (publication.status === "forthcoming") {
+    return {
+      label: locale === "nl" ? "Te verschijnen" : "Forthcoming",
+      tone: "neutral",
+    };
+  }
+
+  if (publication.availabilityNotice?.tag === "blocked") {
+    return {
+      label: locale === "nl" ? "Geblokkeerd" : "Blocked",
+      tone: "danger",
+    };
+  }
+
+  if (publication.freeEbook) {
+    return {
+      label: locale === "nl" ? "Gratis e-book" : "Free ebook",
+      tone: "coptic",
+    };
+  }
+
+  return {
+    label: locale === "nl" ? "Nu beschikbaar" : "Available now",
+    tone: "primary",
+  };
+}
+
+/**
+ * Builds the versioned `/api/og` image URL for one publication preview card.
  */
 export function buildPublicationOpenGraphImageUrl(
   publicationId: string,
   language: Language,
   baseUrl?: string,
 ) {
-  return buildOpenGraphImageUrl({
+  const url = buildOpenGraphImageUrl({
     baseUrl,
     id: publicationId,
     locale: language,
     type: "publication",
   });
+  return `${url}&v=${PUBLICATION_OG_CACHE_VERSION}`;
 }
 
 /**
- * Builds the publication Open Graph preview payload with localized status and
- * summary metadata.
+ * Builds the publication Open Graph preview payload with clean separated title
+ * and subtitle fields, merged primary attribution, and clamped summary copy
+ * sized to fit inside the 1200 x 630 canvas without vertical clipping.
  */
 export function buildPublicationOpenGraphPreview(
   publication: Publication,
   locale: Language,
+  cover?: PublicationOpenGraphCoverAsset | null,
 ): PublicationOpenGraphPreview {
-  const contributor = getPublicationPrimaryContributor(publication);
-  const contributorNames = getPublicationPrimaryContributorNames(publication);
+  const primaryAttribution = getPublicationPrimaryAttribution(
+    publication,
+    locale,
+  );
+  const volumeLabel = getPublicationVolumeLabel(publication, locale);
   const year = getPublicationYear(publication);
   const metadataLabel = [
     publication.lang,
@@ -66,41 +128,27 @@ export function buildPublicationOpenGraphPreview(
   ]
     .filter(Boolean)
     .join(" · ");
-  let creatorPrefix = "";
 
-  if (contributor && contributorNames) {
-    if (contributor.role === "translator") {
-      creatorPrefix =
-        locale === "nl"
-          ? `Vertaald door ${contributorNames}.`
-          : `Translated by ${contributorNames}.`;
-    } else if (contributor.role === "compiler") {
-      creatorPrefix =
-        locale === "nl"
-          ? `Redactie en samenstelling door ${contributorNames}.`
-          : `Edited and compiled by ${contributorNames}.`;
-    } else if (contributor.role === "editor") {
-      creatorPrefix =
-        locale === "nl"
-          ? `Redactie door ${contributorNames}.`
-          : `Edited by ${contributorNames}.`;
-    } else {
-      creatorPrefix =
-        locale === "nl"
-          ? `Door ${contributorNames}.`
-          : `By ${contributorNames}.`;
-    }
-  }
+  const attribution = primaryAttribution
+    ? `${primaryAttribution.label} · ${primaryAttribution.names}`
+    : undefined;
+  const statusBadge = getPublicationStatusBadge(publication, locale);
+  const summaryMaxChars = publication.subtitle ? 132 : 168;
 
   return {
+    attribution,
+    cover: cover ?? null,
     eyebrow: locale === "nl" ? "Publicaties" : "Publications",
     footerLabel: getOpenGraphSectionFooter("publications", locale),
     languageLabel: metadataLabel,
-    statusLabel: getPublicationStatusLabel(publication, locale),
+    statusLabel: statusBadge.label,
+    statusTone: statusBadge.tone,
     subtitle: publication.subtitle,
-    summary: [creatorPrefix, publication.description[locale]]
-      .filter(Boolean)
-      .join(" "),
-    title: buildPublicationTitle(publication),
+    summary: truncateAtWordBoundary(
+      publication.description[locale],
+      summaryMaxChars,
+    ),
+    title: publication.title,
+    volumeLabel: volumeLabel ?? undefined,
   };
 }

@@ -29,13 +29,16 @@ export function createSocialImage(url: string, alt: string): SocialImage {
   };
 }
 
-function getSocialImages() {
+function getSocialImages(locale?: Language) {
   return [
     createSocialImage(
       buildOpenGraphImageUrl({
+        ...(locale ? { locale } : {}),
         type: "site",
       }),
-      "Coptic Compass digital Coptology platform social preview",
+      locale === "nl"
+        ? "Coptic Compass digitaal Koptologieplatform sociale voorvertoning"
+        : "Coptic Compass digital Coptology platform social preview",
     ),
   ];
 }
@@ -52,7 +55,7 @@ export function createPageSocialMetadata({
   description,
   path,
   locale,
-  images = getSocialImages(),
+  images,
 }: {
   title: string;
   description: string;
@@ -60,18 +63,24 @@ export function createPageSocialMetadata({
   locale?: Language;
   images?: SocialImage[];
 }) {
+  const resolvedImages = images ?? getSocialImages(locale);
+
   return {
     openGraph: {
+      type: "website" as const,
+      siteName: siteConfig.brandName,
       title: buildPageTitle(title),
       description,
       url: `${siteConfig.liveUrl}${path}`,
       ...(locale ? { locale: getOpenGraphLocale(locale) } : {}),
-      images,
+      images: resolvedImages,
     },
     twitter: {
+      card: "summary_large_image" as const,
+      creator: siteConfig.author.twitter,
       title: buildPageTitle(title),
       description,
-      images: getTwitterImages(images),
+      images: getTwitterImages(resolvedImages),
     },
   };
 }
@@ -105,14 +114,14 @@ export function createRootLayoutMetadata(locale: Language): Metadata {
       siteName: siteConfig.brandName,
       locale: getOpenGraphLocale(locale),
       url: `${siteConfig.liveUrl}${getLocalizedPath(locale)}`,
-      images: getSocialImages(),
+      images: getSocialImages(locale),
     },
     twitter: {
       card: "summary_large_image",
       title: siteConfig.title,
       description: siteConfig.description,
       creator: siteConfig.author.twitter,
-      images: getSocialImages().map((image) => image.url),
+      images: getSocialImages(locale).map((image) => image.url),
     },
   };
 }
