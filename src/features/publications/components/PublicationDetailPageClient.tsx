@@ -472,7 +472,14 @@ export default function PublicationDetailPageClient({
               );
               const contributorNames =
                 getPublicationPrimaryContributorNames(relatedPublication);
+              const relatedVolumeLabel = getPublicationVolumeLabel(
+                relatedPublication,
+                language,
+              );
               const year = getPublicationYear(relatedPublication);
+              const relatedMetadata = [relatedVolumeLabel, year]
+                .filter(Boolean)
+                .join(" · ");
 
               return (
                 <Link
@@ -509,7 +516,7 @@ export default function PublicationDetailPageClient({
                       )}
                     </div>
 
-                    <div className="min-w-0 flex-1 space-y-1.5">
+                    <div className="min-w-0 flex-1 space-y-1">
                       {relatedPublication.status === "forthcoming" ? (
                         <div>
                           <Badge tone="neutral" size="xs">
@@ -545,15 +552,23 @@ export default function PublicationDetailPageClient({
                         />
                       </h3>
 
-                      {contributorNames ? (
+                      {relatedPublication.subtitle ? (
                         <p className="line-clamp-1 text-xs font-medium text-muted">
+                          <PublicationDualScriptText
+                            text={relatedPublication.subtitle}
+                          />
+                        </p>
+                      ) : null}
+
+                      {contributorNames ? (
+                        <p className="line-clamp-1 text-xs font-medium text-ink/80">
                           {contributorNames}
                         </p>
                       ) : null}
 
-                      {year ? (
+                      {relatedMetadata ? (
                         <p className="text-[11px] font-medium uppercase tracking-[0.08em] text-muted">
-                          {year}
+                          {relatedMetadata}
                         </p>
                       ) : null}
                     </div>

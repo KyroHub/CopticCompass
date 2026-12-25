@@ -86,9 +86,10 @@ const nextConfig: NextConfig = {
     ];
   },
   outputFileTracingIncludes: {
+    "/api/og": ["public/publications/**/front-cover.webp"],
     "/(.*)": ["public/data/**/*"],
   },
-  serverExternalPackages: ["mammoth"],
+  serverExternalPackages: ["mammoth", "sharp"],
 };
 
 export default nextConfig;

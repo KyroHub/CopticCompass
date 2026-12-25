@@ -191,6 +191,22 @@ function buildSupportingCredits(
   }));
 }
 
+function isExternalThirdPartyPublisherUrl(url: string | undefined) {
+  if (!url) {
+    return false;
+  }
+
+  try {
+    const hostname = new URL(url).hostname.toLowerCase();
+    return (
+      hostname !== "copticcompass.com" &&
+      !hostname.endsWith(".copticcompass.com")
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function PublicationSpecificationsPanel({
   language,
   publication,
@@ -240,22 +256,26 @@ export function PublicationSpecificationsPanel({
     .join(" · ");
 
   if (publication.publisher) {
+    const showExternalPublisherLink = isExternalThirdPartyPublisherUrl(
+      publication.publisher.url,
+    );
     fields.push({
       key: "publisher",
       label: t("publications.publisher"),
-      value: publication.publisher.url ? (
-        <a
-          href={publication.publisher.url}
-          target="_blank"
-          rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-accent-strong hover:underline dark:text-accent"
-        >
-          {publication.publisher.name}
-          <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
-        </a>
-      ) : (
-        publication.publisher.name
-      ),
+      value:
+        showExternalPublisherLink && publication.publisher.url ? (
+          <a
+            href={publication.publisher.url}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 text-accent-strong hover:underline dark:text-accent"
+          >
+            {publication.publisher.name}
+            <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
+          </a>
+        ) : (
+          publication.publisher.name
+        ),
     });
   }
 

@@ -13,16 +13,16 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   expect(orderedHeadings.slice(0, 6)).toEqual([
     "Parallel Paradigms of Bohairic and Sahidic Coptic",
     "Complex Verb Constructions in Coptic",
-    "Coptic Compass: An Initiative for Coptic Revival",
+    "Coptic Compass",
     "The Holy Bible in Bohairic Coptic",
     "Coptic Tales and Legends",
-    "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
+    "Inleiding tot het Bohairisch Koptisch",
   ]);
 
   const firstRowTitles = [
     "Parallel Paradigms of Bohairic and Sahidic Coptic",
     "Complex Verb Constructions in Coptic",
-    "Coptic Compass: An Initiative for Coptic Revival",
+    "Coptic Compass",
   ];
   const titleTopPositions = await Promise.all(
     firstRowTitles.map((title) =>
@@ -34,8 +34,9 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   expect(new Set(titleTopPositions).size).toBe(1);
 
   const grammarTile = page.getByRole("link", {
-    name: /Inleiding tot het Bohairisch Koptisch: Basisgrammatica/,
+    name: /Inleiding tot het Bohairisch Koptisch/,
   });
+  await expect(grammarTile).toContainText("Basisgrammatica");
   await expect(grammarTile).toContainText("Te verschijnen");
   await expect(grammarTile).toContainText("Deel I · 2027");
   await expect(grammarTile.getByText("Boek", { exact: true })).toHaveCount(0);
@@ -43,6 +44,9 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   const lexiconTile = page.getByRole("link", {
     name: /Bohairisch–Nederlands Woordenboek/,
   });
+  await expect(lexiconTile).toContainText(
+    "Een Beknopt Lexicon van het Koptisch",
+  );
   await expect(
     lexiconTile.getByRole("img", {
       name: /Voorlopig voorplat van Bohairisch–Nederlands Woordenboek/,
@@ -64,7 +68,7 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   await expect(bibleTile).toContainText("2026 · Paperback");
 
   const monographTile = page.getByRole("link", {
-    name: /Coptic Compass: An Initiative for Coptic Revival/,
+    name: /An Initiative for Coptic Revival/,
   });
   await expect(monographTile).toContainText("Gratis e-book");
   await expect(monographTile).toContainText("2026 · Paperback · E-book");
@@ -76,7 +80,7 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   await expect(page).toHaveURL(/q=9798397143721/);
   await expect(
     page.getByRole("link", {
-      name: /Inleiding tot het Bohairisch Koptisch: Basisgrammatica/,
+      name: /Inleiding tot het Bohairisch Koptisch/,
     }),
   ).toBeVisible();
   await expect(
@@ -86,14 +90,14 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   await search.fill("10.5281/zenodo.25167682");
   await expect(
     page.getByRole("link", {
-      name: /Coptic Compass: An Initiative for Coptic Revival/,
+      name: /An Initiative for Coptic Revival/,
     }),
   ).toBeVisible();
 
   await search.fill("Jacques van der Vliet");
   await expect(
     page.getByRole("link", {
-      name: /Inleiding tot het Bohairisch Koptisch: Basisgrammatica/,
+      name: /Inleiding tot het Bohairisch Koptisch/,
     }),
   ).toBeVisible();
 });
@@ -106,8 +110,11 @@ test("grammar publication exposes lightbox gallery, unified colophon specificati
   await expect(
     page.getByRole("heading", {
       level: 1,
-      name: "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
+      name: "Inleiding tot het Bohairisch Koptisch",
     }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Basisgrammatica", { exact: true }),
   ).toBeVisible();
   const gallery = page.getByRole("region", {
     name: "Publicatieafbeeldingen",
@@ -252,6 +259,17 @@ test("Parallel Paradigms, Complex Verb Constructions, and Initiative booklet fra
   );
   await expect(
     page.getByText("Full open-access digital edition", { exact: true }),
+  ).toBeVisible();
+  const monographGallery = page.getByRole("region", {
+    name: "Publication images",
+  });
+  await monographGallery
+    .getByRole("button", { name: "3D", exact: true })
+    .click();
+  await expect(
+    monographGallery.getByRole("img", {
+      name: "Three-dimensional paperback mockup of Coptic Compass: An Initiative for Coptic Revival",
+    }),
   ).toBeVisible();
 });
 

@@ -12,6 +12,7 @@ import {
 import {
   buildPublicationDescription,
   buildPublicationSearchText,
+  buildPublicationTitle,
   formatPublicationCountry,
   formatPublicationDate,
   getPublicationBindings,
@@ -88,6 +89,11 @@ describe("publication descriptions", () => {
 
     expect(monograph.status).toBe("published");
     expect(monograph.freeEbook).toBe(true);
+    expect(getPublicationImages(monograph).map((image) => image.role)).toEqual([
+      "front-cover",
+      "back-cover",
+      "mockup-3d",
+    ]);
     expect(buildPublicationSearchText(monograph, "en")).toContain("free ebook");
     expect(buildPublicationSearchText(monograph, "nl")).toContain(
       "gratis e-book",
@@ -396,6 +402,12 @@ describe("publication descriptions", () => {
     expect(getPublicationVolumeLabel(grammar!, "nl")).toBe("Deel I");
     expect(getPublicationVolumeLabel(grammar!, "en")).toBe("Vol. I");
     expect(getPublicationVolumeLabel(reader!, "nl")).toBe("Deel I");
+    expect(buildPublicationTitle(grammar!, "nl")).toBe(
+      "Inleiding tot het Bohairisch Koptisch — Basisgrammatica · Deel I",
+    );
+    expect(buildPublicationTitle(reader!, "en")).toBe(
+      "Coptic Tales and Legends — A Parallel Bohairic–English Reader · Vol. I",
+    );
     expect(getPublicationPurchaseLinks(grammar!)).toEqual([]);
   });
 

@@ -2,6 +2,7 @@ import { readFile } from "node:fs/promises";
 import { join } from "node:path";
 
 import { ImageResponse } from "next/og";
+import sharp from "sharp";
 
 import { getPartOfSpeechLabel } from "@/features/dictionary/config";
 import { getDictionaryEntryById } from "@/features/dictionary/lib/dictionary";
@@ -12,10 +13,15 @@ import {
   listPublishedGrammarLessons,
 } from "@/features/grammar/lib/grammarDataset";
 import { buildLessonOpenGraphPreview } from "@/features/grammar/lib/lessonOpenGraph";
-import { buildPublicationOpenGraphPreview } from "@/features/publications/lib/publicationOpenGraph";
+import {
+  buildPublicationOpenGraphPreview,
+  type PublicationOpenGraphCoverAsset,
+} from "@/features/publications/lib/publicationOpenGraph";
 import {
   getPublicationById,
+  getPublicationImage,
   publications,
+  type Publication,
 } from "@/features/publications/lib/publications";
 import {
   getOpenGraphBrandLabel,
@@ -35,6 +41,55 @@ import { siteConfig } from "@/lib/site";
 const antinoouFontPromise = readFile(
   join(process.cwd(), "src/fonts/AntinoouFont-1.0.6/antinoou-webfont.woff"),
 );
+
+const publicationCoverCache = new Map<
+  string,
+  Promise<PublicationOpenGraphCoverAsset | null>
+>();
+
+function loadPublicationCoverAsset(
+  publication: Publication,
+): Promise<PublicationOpenGraphCoverAsset | null> {
+  const coverImage = getPublicationImage(publication, "front-cover");
+  if (!coverImage) {
+    return Promise.resolve(null);
+  }
+
+  const cached = publicationCoverCache.get(coverImage.src);
+  if (cached) {
+    return cached;
+  }
+
+  const pending = (async () => {
+    try {
+      const filePath = join(
+        process.cwd(),
+        "public",
+        coverImage.src.replace(/^\/+/, ""),
+      );
+      const { data, info } = await sharp(filePath)
+        .resize({
+          width: 296,
+          height: 424,
+          fit: "inside",
+          withoutEnlargement: true,
+        })
+        .png()
+        .toBuffer({ resolveWithObject: true });
+
+      return {
+        dataUrl: `data:image/png;base64,${data.toString("base64")}`,
+        height: info.height,
+        width: info.width,
+      };
+    } catch {
+      return null;
+    }
+  })();
+
+  publicationCoverCache.set(coverImage.src, pending);
+  return pending;
+}
 
 /**
  * Renders the generic site card used for the homepage and for unresolved Open
@@ -138,7 +193,7 @@ function renderLessonCard(slug: string, locale: string) {
  * Renders a publication card and falls back to the generic site card when the
  * publication id is unknown.
  */
-function renderPublicationCard(id: string, locale: string) {
+async function renderPublicationCard(id: string, locale: string) {
   const language = isPublicLocale(locale) ? locale : "en";
   const publication = getPublicationById(id);
 
@@ -146,7 +201,12 @@ function renderPublicationCard(id: string, locale: string) {
     return renderGenericCard(locale);
   }
 
-  const preview = buildPublicationOpenGraphPreview(publication, language);
+  const cover = await loadPublicationCoverAsset(publication);
+  const preview = buildPublicationOpenGraphPreview(
+    publication,
+    language,
+    cover,
+  );
   return renderPublicationOpenGraphCard(preview);
 }
 
@@ -161,14 +221,16 @@ export async function GET(request: Request) {
   const slug = searchParams.get("slug");
   const locale = searchParams.get("locale") ?? "en";
   const antinoouFont = await antinoouFontPromise;
-  let imageContent = renderGenericCard(locale);
+  let imageContent;
 
   if (type === "entry" && id) {
     imageContent = renderEntryCard(id, locale);
   } else if (type === "lesson" && slug) {
     imageContent = renderLessonCard(slug, locale);
   } else if (type === "publication" && id) {
-    imageContent = renderPublicationCard(id, locale);
+    imageContent = await renderPublicationCard(id, locale);
+  } else {
+    imageContent = renderGenericCard(locale);
   }
 
   return new ImageResponse(imageContent, {

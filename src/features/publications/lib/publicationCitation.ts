@@ -263,7 +263,7 @@ export function buildPublicationSharePayload(
   publication: Publication,
   locale: Language,
 ): PublicationSharePayload {
-  const title = buildPublicationTitle(publication);
+  const title = buildPublicationTitle(publication, locale);
   const url = getCanonicalPublicationUrl(publication, locale);
   const text = `${title}\n${buildPublicationDescription(publication, locale)}`;
 

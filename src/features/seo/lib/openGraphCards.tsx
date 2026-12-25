@@ -1,3 +1,4 @@
+import { splitDualScriptText } from "@/lib/dualScriptText";
 import { siteConfig } from "@/lib/site";
 
 import type { ReactNode } from "react";
@@ -44,13 +45,21 @@ type LessonCardOptions = {
 };
 
 type PublicationCardOptions = {
+  attribution?: string;
+  cover?: {
+    dataUrl: string;
+    height: number;
+    width: number;
+  } | null;
   eyebrow: string;
   footerLabel: string;
   languageLabel: string;
   statusLabel: string;
+  statusTone?: "coptic" | "danger" | "neutral" | "primary";
   subtitle?: string;
   summary: string;
   title: string;
+  volumeLabel?: string;
 };
 
 type SiteCardOptions = {
@@ -768,109 +777,315 @@ export function renderLessonOpenGraphCard({
   );
 }
 
+function renderDualScriptOpenGraphRuns(text: string) {
+  const segments = splitDualScriptText(text);
+  if (segments.length <= 1 && !segments[0]?.isCoptic) {
+    return text;
+  }
+
+  return (
+    <span
+      style={{
+        display: "flex",
+        flexWrap: "wrap",
+        alignItems: "baseline",
+      }}
+    >
+      {segments.map((segment, index) => (
+        <span
+          key={`og-run-${index}`}
+          style={{
+            fontFamily: segment.isCoptic
+              ? "Antinoou"
+              : "Arial, Helvetica, sans-serif",
+            whiteSpace: "pre-wrap",
+          }}
+        >
+          {segment.text}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function getPublicationStatusPillColors(
+  tone: "coptic" | "danger" | "neutral" | "primary" = "primary",
+) {
+  if (tone === "coptic") {
+    return {
+      background: "rgba(0, 131, 41, 0.13)",
+      border: "1px solid rgba(0, 131, 41, 0.28)",
+      color: "#006b21",
+    };
+  }
+  if (tone === "danger") {
+    return {
+      background: "rgba(180, 35, 24, 0.11)",
+      border: "1px solid rgba(180, 35, 24, 0.28)",
+      color: "#9f1f15",
+    };
+  }
+  if (tone === "neutral") {
+    return {
+      background: "rgba(30, 29, 29, 0.07)",
+      border: "1px solid rgba(30, 29, 29, 0.14)",
+      color: "#4f493f",
+    };
+  }
+  return {
+    background: "rgba(235, 193, 125, 0.22)",
+    border: "1px solid rgba(137, 89, 24, 0.24)",
+    color: "#895918",
+  };
+}
+
 /**
- * Renders the publication Open Graph card with status, language, subtitle, and
- * summary metadata.
+ * Renders the publication Open Graph card with status, language, subtitle,
+ * attribution, summary metadata, and an optional framed front cover preview.
  */
 export function renderPublicationOpenGraphCard({
+  attribution,
+  cover,
   eyebrow,
   footerLabel,
   languageLabel,
   statusLabel,
+  statusTone = "primary",
   subtitle,
   summary,
   title,
+  volumeLabel,
 }: PublicationCardOptions) {
+  const statusColors = getPublicationStatusPillColors(statusTone);
+  let titleFontSize = 48;
+  if (title.length > 54) {
+    titleFontSize = 38;
+  } else if (title.length > 38) {
+    titleFontSize = 44;
+  }
+
   return (
     <OpenGraphCardFrame themeName="publication">
       <div
         style={{
           display: "flex",
-          flexDirection: "column",
-          gap: 22,
-          maxWidth: 920,
+          flexDirection: "row",
+          justifyContent: "space-between",
+          alignItems: "stretch",
+          gap: 44,
+          width: "100%",
+          height: "100%",
         }}
       >
-        <div
-          style={{
-            display: "flex",
-            gap: 16,
-            alignItems: "center",
-          }}
-        >
-          <OpenGraphPill label={eyebrow} themeName="publication" />
-          <OpenGraphPill
-            label={statusLabel}
-            themeName="publication"
-            tone="secondary"
-          />
-        </div>
         <div
           style={{
             display: "flex",
             flexDirection: "column",
-            gap: 14,
+            justifyContent: "space-between",
+            flex: 1,
+            minWidth: 0,
+            maxWidth: cover ? 690 : 980,
+            height: "100%",
           }}
         >
           <div
             style={{
               display: "flex",
-              fontSize: 60,
-              lineHeight: 1.05,
-              fontWeight: 700,
-              letterSpacing: 0,
-              color: CARD_THEMES.publication.textPrimary,
+              flexDirection: "column",
+              gap: 16,
             }}
           >
-            {title}
-          </div>
-          {subtitle ? (
             <div
               style={{
                 display: "flex",
-                fontSize: 28,
-                lineHeight: 1.3,
-                color: CARD_THEMES.publication.textBody,
+                gap: 12,
+                alignItems: "center",
+                flexWrap: "wrap",
               }}
             >
-              {subtitle}
+              <div
+                style={{
+                  display: "flex",
+                  padding: "8px 16px",
+                  borderRadius: 8,
+                  background: CARD_THEMES.publication.primaryPillBackground,
+                  fontSize: 20,
+                  fontWeight: 700,
+                  letterSpacing: 1.3,
+                  textTransform: "uppercase",
+                  color: CARD_THEMES.publication.primaryPillText,
+                }}
+              >
+                {eyebrow}
+              </div>
+              <div
+                style={{
+                  display: "flex",
+                  padding: "8px 16px",
+                  borderRadius: 8,
+                  background: statusColors.background,
+                  border: statusColors.border,
+                  fontSize: 20,
+                  fontWeight: 700,
+                  color: statusColors.color,
+                }}
+              >
+                {statusLabel}
+              </div>
+              {volumeLabel ? (
+                <div
+                  style={{
+                    display: "flex",
+                    padding: "8px 16px",
+                    borderRadius: 8,
+                    background: "rgba(235, 193, 125, 0.24)",
+                    border: "1px solid rgba(137, 89, 24, 0.28)",
+                    fontSize: 20,
+                    fontWeight: 700,
+                    color: "#7a4d12",
+                  }}
+                >
+                  {volumeLabel}
+                </div>
+              ) : null}
             </div>
-          ) : null}
+
+            <div
+              style={{
+                display: "flex",
+                flexDirection: "column",
+                gap: 10,
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  fontSize: titleFontSize,
+                  lineHeight: 1.07,
+                  fontWeight: 700,
+                  letterSpacing: -0.4,
+                  color: CARD_THEMES.publication.textPrimary,
+                }}
+              >
+                {renderDualScriptOpenGraphRuns(title)}
+              </div>
+
+              {subtitle ? (
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: 23,
+                    lineHeight: 1.25,
+                    fontWeight: 600,
+                    color: CARD_THEMES.publication.textMuted,
+                  }}
+                >
+                  {renderDualScriptOpenGraphRuns(subtitle)}
+                </div>
+              ) : null}
+
+              {attribution ? (
+                <div
+                  style={{
+                    display: "flex",
+                    fontSize: 21,
+                    lineHeight: 1.3,
+                    fontWeight: 700,
+                    color: CARD_THEMES.publication.textPrimary,
+                    marginTop: 2,
+                  }}
+                >
+                  {attribution}
+                </div>
+              ) : null}
+
+              <div
+                style={{
+                  display: "flex",
+                  fontSize: 22,
+                  lineHeight: 1.36,
+                  color: CARD_THEMES.publication.textBody,
+                  marginTop: 2,
+                }}
+              >
+                {renderDualScriptOpenGraphRuns(summary)}
+              </div>
+            </div>
+          </div>
+
           <div
             style={{
               display: "flex",
-              fontSize: 28,
-              lineHeight: 1.35,
-              color: CARD_THEMES.publication.textBody,
-              maxWidth: 920,
+              flexDirection: "column",
+              gap: 14,
             }}
           >
-            {summary}
+            <div
+              style={{
+                display: "flex",
+                gap: 12,
+                flexWrap: "wrap",
+              }}
+            >
+              <div
+                style={{
+                  display: "flex",
+                  padding: "7px 14px",
+                  borderRadius: 7,
+                  background: "rgba(30, 29, 29, 0.07)",
+                  fontSize: 19,
+                  fontWeight: 700,
+                  letterSpacing: 0.8,
+                  textTransform: "uppercase",
+                  color: "#3e382f",
+                }}
+              >
+                {languageLabel}
+              </div>
+            </div>
+            <OpenGraphFooter
+              left={siteDomain}
+              right={footerLabel}
+              themeName="publication"
+            />
           </div>
         </div>
-      </div>
 
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 18,
-        }}
-      >
-        <div
-          style={{
-            display: "flex",
-            gap: 14,
-            flexWrap: "wrap",
-          }}
-        >
-          <OpenGraphPill label={languageLabel} themeName="publication" />
-        </div>
-        <OpenGraphFooter
-          left={siteDomain}
-          right={footerLabel}
-          themeName="publication"
-        />
+        {cover ? (
+          <div
+            style={{
+              display: "flex",
+              alignItems: "center",
+              justifyContent: "center",
+              width: 320,
+              height: "100%",
+              flexShrink: 0,
+            }}
+          >
+            <div
+              style={{
+                display: "flex",
+                padding: 10,
+                borderRadius: 12,
+                background: "#ffffff",
+                border: "1px solid rgba(137, 89, 24, 0.22)",
+                boxShadow: "0 18px 40px rgba(30, 29, 29, 0.14)",
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={cover.dataUrl}
+                alt=""
+                width={cover.width}
+                height={cover.height}
+                style={{
+                  borderRadius: 6,
+                  display: "flex",
+                }}
+              />
+            </div>
+          </div>
+        ) : null}
       </div>
     </OpenGraphCardFrame>
   );

@@ -25,10 +25,14 @@ describe("metadata helpers", () => {
       },
     });
     expect(metadata.openGraph).toMatchObject({
+      type: "website",
+      siteName: siteConfig.brandName,
       url: `${siteConfig.liveUrl}/nl/dictionary`,
       locale: "nl_BE",
     });
     expect(metadata.twitter).toMatchObject({
+      card: "summary_large_image",
+      creator: siteConfig.author.twitter,
       title: "Dictionary | Coptic Compass",
     });
   });

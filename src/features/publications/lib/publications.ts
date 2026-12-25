@@ -321,8 +321,8 @@ export const publications: Publication[] = [
   {
     id: "basisgrammatica-bohairisch-koptisch",
     popularityRank: 6,
-    title: "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
-    subtitle: "Deel I",
+    title: "Inleiding tot het Bohairisch Koptisch",
+    subtitle: "Basisgrammatica",
     lang: "NL",
     status: "forthcoming",
     doi: "10.5281/zenodo.25485387",
@@ -458,8 +458,8 @@ export const publications: Publication[] = [
   {
     id: "bohairisch-nederlands-woordenboek",
     popularityRank: 7,
-    title:
-      "Bohairisch–Nederlands Woordenboek: Een Beknopt Lexicon van het Koptisch",
+    title: "Bohairisch–Nederlands Woordenboek",
+    subtitle: "Een Beknopt Lexicon van het Koptisch",
     lang: "NL",
     status: "forthcoming",
     images: [
@@ -843,7 +843,7 @@ export const publications: Publication[] = [
     id: "tales-and-legends-reader",
     popularityRank: 5,
     title: "Coptic Tales and Legends",
-    subtitle: "A Parallel Bohairic–English Reader, Volume I",
+    subtitle: "A Parallel Bohairic–English Reader",
     lang: "EN",
     status: "forthcoming",
     doi: "10.5281/zenodo.24336006",
@@ -949,7 +949,8 @@ export const publications: Publication[] = [
   {
     id: "coptic-compass-initiative-for-coptic-revival",
     popularityRank: 3,
-    title: "Coptic Compass: An Initiative for Coptic Revival",
+    title: "Coptic Compass",
+    subtitle: "An Initiative for Coptic Revival",
     lang: "EN",
     status: "published",
     freeEbook: true,
@@ -982,15 +983,15 @@ export const publications: Publication[] = [
         formatId: "paperback",
       },
       {
-        id: "interior-spread",
-        role: "interior",
-        src: "/publications/coptic-compass-initiative-for-coptic-revival/interior-spread.webp",
+        id: "mockup-paperback",
+        role: "mockup-3d",
+        src: "/publications/coptic-compass-initiative-for-coptic-revival/mockup-paperback.webp",
         alt: {
-          en: "Interior spread (pages 10–11) of Coptic Compass: An Initiative for Coptic Revival comparing Egyptian–Semitic kinship, Demotic letter lineage, and Bashmuric witnesses",
-          nl: "Binnenwerk (pagina’s 10–11) van Coptic Compass: An Initiative for Coptic Revival over Egyptisch-Semitische taalverwantschap, Demotische letterherkomst en Basjmoerische getuigen",
+          en: "Three-dimensional paperback mockup of Coptic Compass: An Initiative for Coptic Revival",
+          nl: "Driedimensionale paperbackmock-up van Coptic Compass: An Initiative for Coptic Revival",
         },
-        width: 2400,
-        height: 1200,
+        width: 1800,
+        height: 1726,
         editionId: "first-edition",
         formatId: "paperback",
       },
@@ -1079,8 +1080,8 @@ export const publications: Publication[] = [
   {
     id: "speak-with-us-coptic-curriculum",
     popularityRank: 8,
-    title: "Speak with Us: A Bohairic Coptic Curriculum",
-    subtitle: "Translated by Kyrillos Wannes",
+    title: "Speak with Us",
+    subtitle: "A Bohairic Coptic Curriculum",
     lang: "EN",
     status: "forthcoming",
     images: [
@@ -1755,10 +1756,17 @@ export function getRelatedPublications(id: string, limit = 3) {
 /**
  * Builds the display title used across metadata and publication detail views.
  */
-export function buildPublicationTitle(publication: Publication) {
-  return publication.subtitle
+export function buildPublicationTitle(
+  publication: Publication,
+  locale?: Language,
+) {
+  const baseTitle = publication.subtitle
     ? `${publication.title} — ${publication.subtitle}`
     : publication.title;
+  const resolvedLocale = locale ?? (publication.lang === "NL" ? "nl" : "en");
+  const volumeLabel = getPublicationVolumeLabel(publication, resolvedLocale);
+
+  return volumeLabel ? `${baseTitle} · ${volumeLabel}` : baseTitle;
 }
 
 /**
@@ -1805,7 +1813,7 @@ export function buildPublicationDescription(
   }
 
   return [
-    `${buildPublicationTitle(publication)}.`,
+    `${buildPublicationTitle(publication, locale)}.`,
     publication.description[locale],
     availabilityLabel,
     `${formatLabel} ${platformLabel}.`,

@@ -56,7 +56,7 @@ export async function generateMetadata({
     };
   }
 
-  const title = buildPublicationTitle(publication);
+  const title = buildPublicationTitle(publication, locale);
   const description = buildPublicationDescription(publication, locale);
   const path = getPublicationPath(publication.id, locale);
   const imageUrl = buildPublicationOpenGraphImageUrl(publication.id, locale);
