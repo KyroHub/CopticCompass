@@ -12,6 +12,18 @@ const publicAssetCacheHeaders = [
       "public, max-age=86400, s-maxage=604800, stale-while-revalidate=2592000",
   },
 ];
+const dictionaryEntryVercelCdnHeaders = [
+  {
+    key: "Vercel-CDN-Cache-Control",
+    value: "public, s-maxage=2592000, stale-while-revalidate=86400",
+  },
+];
+const dictionaryEntryDownstreamHtmlCdnHeaders = [
+  {
+    key: "CDN-Cache-Control",
+    value: "public, s-maxage=86400, stale-while-revalidate=604800",
+  },
+];
 
 const nextConfig: NextConfig = {
   devIndicators: false,
@@ -39,6 +51,19 @@ const nextConfig: NextConfig = {
       {
         source: "/:locale(en|nl)/:path*",
         headers: localizedStaticSecurityHeaders,
+      },
+      {
+        source: "/:locale(en|nl)/entry/:id(\\d+)",
+        headers: dictionaryEntryVercelCdnHeaders,
+      },
+      {
+        source: "/:locale(en|nl)/entry/:id(\\d+)",
+        missing: [
+          { type: "header", key: "rsc" },
+          { type: "header", key: "next-router-prefetch" },
+          { type: "query", key: "_rsc" },
+        ],
+        headers: dictionaryEntryDownstreamHtmlCdnHeaders,
       },
       {
         source: "/:path*",

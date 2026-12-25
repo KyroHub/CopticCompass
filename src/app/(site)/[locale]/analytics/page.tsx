@@ -14,6 +14,8 @@ import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
 
 import type { Metadata } from "next";
 
+export const dynamicParams = false;
+
 function buildAnalyticsDescription(locale: "en" | "nl") {
   return locale === "nl"
     ? "Verken statistieken voor het Koptische woordenboek, waaronder woordsoorten, geslachten van zelfstandige naamwoorden en andere lexicale verdelingen."

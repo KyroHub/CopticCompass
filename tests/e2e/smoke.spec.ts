@@ -184,3 +184,24 @@ test("grammar API index responds with the published dataset metadata", async ({
   expect(payload.apiBasePath).toBe("/api/v1/grammar");
   expect(payload.lessonCounts.published).toBeGreaterThan(0);
 });
+
+test("dictionary entry routes emit Vercel-CDN-Cache-Control for all requests and restrict downstream CDN-Cache-Control to full HTML", async ({
+  request,
+}) => {
+  const htmlResponse = await request.get("/en/entry/1");
+  expect(htmlResponse.ok()).toBeTruthy();
+  expect(htmlResponse.headers()["vercel-cdn-cache-control"]).toBe(
+    "public, s-maxage=2592000, stale-while-revalidate=86400",
+  );
+  expect(htmlResponse.headers()["cdn-cache-control"]).toBe(
+    "public, s-maxage=86400, stale-while-revalidate=604800",
+  );
+
+  const rscResponse = await request.get("/en/entry/1?_rsc=1", {
+    headers: { rsc: "1" },
+  });
+  expect(rscResponse.headers()["vercel-cdn-cache-control"]).toBe(
+    "public, s-maxage=2592000, stale-while-revalidate=86400",
+  );
+  expect(rscResponse.headers()["cdn-cache-control"]).toBeUndefined();
+});
