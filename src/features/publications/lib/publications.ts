@@ -232,8 +232,8 @@ export const publications: Publication[] = [
           en: "Three-dimensional paperback mockup of The Holy Bible in Bohairic Coptic",
           nl: "Driedimensionale paperbackmock-up van The Holy Bible in Bohairic Coptic",
         },
-        width: 1100,
-        height: 1055,
+        width: 1800,
+        height: 1726,
         editionId: "first-edition",
         formatId: "paperback",
       },
@@ -361,8 +361,8 @@ export const publications: Publication[] = [
           en: "Three-dimensional paperback mockup of Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
           nl: "Driedimensionale paperbackmock-up van Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
         },
-        width: 1100,
-        height: 1055,
+        width: 1800,
+        height: 1726,
         editionId: "first-edition",
         formatId: "paperback",
       },
@@ -420,14 +420,6 @@ export const publications: Publication[] = [
               height: 279.4,
               unit: "mm",
             },
-            links: [
-              {
-                kind: "purchase",
-                market: "NL",
-                retailer: "Amazon.nl",
-                url: "https://www.amazon.nl/dp/B0H8QVKK94",
-              },
-            ],
           },
           {
             id: "hardcover",
@@ -470,6 +462,19 @@ export const publications: Publication[] = [
       "Bohairisch–Nederlands Woordenboek: Een Beknopt Lexicon van het Koptisch",
     lang: "NL",
     status: "forthcoming",
+    images: [
+      {
+        id: "front-cover-provisional",
+        role: "front-cover",
+        src: "/publications/bohairisch-nederlands-woordenboek/front-cover.webp",
+        alt: {
+          en: "Provisional front cover of Bohairisch–Nederlands Woordenboek: Een Beknopt Lexicon van het Koptisch",
+          nl: "Voorlopig voorplat van Bohairisch–Nederlands Woordenboek: Een Beknopt Lexicon van het Koptisch",
+        },
+        width: 1253,
+        height: 1800,
+      },
+    ],
     description: {
       en: "A forthcoming concise Bohairic-to-Dutch lexicon focused on practical reference use for students and researchers of Coptic.",
       nl: "Een aankomend beknopt Bohairisch-Nederlands lexicon, gericht op praktisch naslagwerk voor studenten en onderzoekers van het Koptisch.",
@@ -520,8 +525,8 @@ export const publications: Publication[] = [
           en: "Three-dimensional paperback mockup of Complex Verb Constructions in Coptic",
           nl: "Driedimensionale paperbackmock-up van Complex Verb Constructions in Coptic",
         },
-        width: 1100,
-        height: 1055,
+        width: 1800,
+        height: 1726,
         editionId: "first-edition",
         formatId: "paperback",
       },
@@ -658,8 +663,8 @@ export const publications: Publication[] = [
           en: "Three-dimensional paperback mockup of Parallel Paradigms of Bohairic and Sahidic Coptic",
           nl: "Driedimensionale paperbackmock-up van Parallel Paradigms of Bohairic and Sahidic Coptic",
         },
-        width: 1100,
-        height: 1055,
+        width: 1800,
+        height: 1726,
         editionId: "first-edition",
         formatId: "paperback",
       },
@@ -877,8 +882,8 @@ export const publications: Publication[] = [
           en: "Three-dimensional paperback mockup of Coptic Tales and Legends: A Parallel Bohairic–English Reader, Volume I",
           nl: "Driedimensionale paperbackmock-up van Coptic Tales and Legends: A Parallel Bohairic–English Reader, Volume I",
         },
-        width: 1100,
-        height: 1055,
+        width: 1800,
+        height: 1726,
         editionId: "first-edition",
         formatId: "paperback",
       },
@@ -1078,6 +1083,19 @@ export const publications: Publication[] = [
     subtitle: "Translated by Kyrillos Wannes",
     lang: "EN",
     status: "forthcoming",
+    images: [
+      {
+        id: "front-cover-provisional",
+        role: "front-cover",
+        src: "/publications/speak-with-us-coptic-curriculum/front-cover.webp",
+        alt: {
+          en: "Provisional front cover of Speak with Us: A Bohairic Coptic Curriculum",
+          nl: "Voorlopig voorplat van Speak with Us: A Bohairic Coptic Curriculum",
+        },
+        width: 1253,
+        height: 1800,
+      },
+    ],
     description: {
       en: "A forthcoming Bohairic Coptic curriculum in translation, created to support guided language learning and classroom use.",
       nl: "Een aankomend vertaald curriculum voor het Bohairisch Koptisch, bedoeld om begeleid taalonderwijs en klassikaal gebruik te ondersteunen.",
@@ -1190,10 +1208,209 @@ export function getPublicationPrimaryContributorNames(
 }
 
 /**
+ * Returns the localized human-readable language name for a publication language
+ * badge.
+ */
+export function getPublicationLanguageLabel(
+  lang: LanguageBadge,
+  language: Language,
+) {
+  const labels: Record<LanguageBadge, Record<Language, string>> = {
+    COP: { en: "Coptic", nl: "Koptisch" },
+    NL: { en: "Dutch", nl: "Nederlands" },
+    EN: { en: "English", nl: "Engels" },
+  };
+  return labels[lang][language];
+}
+
+function joinLocalizedRoleLabels(labels: readonly string[]) {
+  if (labels.length <= 1) {
+    return labels[0] ?? "";
+  }
+
+  return `${labels.slice(0, -1).join(", ")} & ${labels[labels.length - 1]}`;
+}
+
+interface PublicationAttributionGroup {
+  descriptions: string[];
+  label: string;
+  names: string;
+  roles: PublicationContributorRole[];
+}
+
+const PRIMARY_ATTRIBUTION_ROLES: readonly PublicationContributorRole[] = [
+  "author",
+  "editor",
+  "compiler",
+  "translator",
+];
+
+const HERO_SECONDARY_ROLES: readonly PublicationContributorRole[] = [
+  "editor",
+  "compiler",
+  "translator",
+  "foreword",
+  "illustrator",
+];
+
+/**
+ * Builds the merged primary attribution line for a publication, combining any
+ * additional primary roles held by the same primary contributor(s) (e.g.
+ * "Editor & translator · Kyrillos Wannes").
+ */
+export function getPublicationPrimaryAttribution(
+  publication: Publication,
+  language: Language,
+): PublicationAttributionGroup | null {
+  const primaryContributor = getPublicationPrimaryContributor(publication);
+  if (!primaryContributor) {
+    return null;
+  }
+
+  const primaryContributors = getPublicationContributorsByRole(
+    publication,
+    primaryContributor.role,
+  );
+  const primaryNameSet = new Set(
+    primaryContributors.map((contributor) => contributor.name),
+  );
+  const allContributors = publication.contributors ?? [];
+  const mergedRoles: PublicationContributorRole[] = [primaryContributor.role];
+
+  if (primaryNameSet.size === 1) {
+    for (const role of PRIMARY_ATTRIBUTION_ROLES) {
+      if (mergedRoles.includes(role)) {
+        continue;
+      }
+      const roleHolders = getPublicationContributorsByRole(publication, role);
+      if (roleHolders.length === 1 && primaryNameSet.has(roleHolders[0].name)) {
+        mergedRoles.push(role);
+      }
+    }
+  }
+
+  const descriptions = Array.from(
+    new Set(
+      allContributors
+        .filter(
+          (contributor) =>
+            primaryNameSet.has(contributor.name) &&
+            mergedRoles.includes(contributor.role),
+        )
+        .map((contributor) =>
+          getLocalizedPublicationText(
+            contributor.description,
+            language,
+            publication.lang,
+          ),
+        )
+        .filter(Boolean),
+    ),
+  );
+
+  return {
+    descriptions,
+    label: joinLocalizedRoleLabels(
+      mergedRoles.map((role, index) => {
+        const label = getPublicationContributorRoleLabel(role, language);
+        return index === 0 ? label : label.toLocaleLowerCase(language);
+      }),
+    ),
+    names: primaryContributors
+      .map((contributor) => contributor.name)
+      .join(", "),
+    roles: mergedRoles,
+  };
+}
+
+/**
+ * Returns notable human secondary credits (such as academic editors, foreword
+ * authors, and illustrators) for prominent display above the fold, excluding
+ * roles already merged into the primary attribution and organizational
+ * production credits.
+ */
+export function getPublicationHeroSecondaryCredits(
+  publication: Publication,
+  language: Language,
+): Array<{
+  description: string;
+  key: string;
+  name: string;
+  roleLabel: string;
+}> {
+  const primaryAttribution = getPublicationPrimaryAttribution(
+    publication,
+    language,
+  );
+  const primaryNames = new Set(
+    primaryAttribution
+      ? primaryAttribution.names.split(", ").map((name) => name.trim())
+      : [],
+  );
+  const primaryRoleSet = new Set(primaryAttribution?.roles ?? []);
+
+  const secondary = (publication.contributors ?? []).filter((contributor) => {
+    if (contributor.entityType === "Organization") {
+      return false;
+    }
+    if (!HERO_SECONDARY_ROLES.includes(contributor.role)) {
+      return false;
+    }
+    if (
+      primaryNames.has(contributor.name) &&
+      primaryRoleSet.has(contributor.role)
+    ) {
+      return false;
+    }
+    return true;
+  });
+
+  const grouped = new Map<
+    string,
+    { description: string; name: string; roles: PublicationContributorRole[] }
+  >();
+
+  for (const contributor of secondary) {
+    const description = getLocalizedPublicationText(
+      contributor.description,
+      language,
+      publication.lang,
+    );
+    const existing = grouped.get(contributor.name);
+    if (existing) {
+      if (!existing.roles.includes(contributor.role)) {
+        existing.roles.push(contributor.role);
+      }
+      if (!existing.description && description) {
+        existing.description = description;
+      }
+    } else {
+      grouped.set(contributor.name, {
+        description,
+        name: contributor.name,
+        roles: [contributor.role],
+      });
+    }
+  }
+
+  return Array.from(grouped.values()).map((entry) => ({
+    description: entry.description,
+    key: `${entry.name}-${entry.roles.join("-")}`,
+    name: entry.name,
+    roleLabel: joinLocalizedRoleLabels(
+      entry.roles.map((role, index) => {
+        const label = getPublicationContributorRoleLabel(role, language);
+        return index === 0 ? label : label.toLocaleLowerCase(language);
+      }),
+    ),
+  }));
+}
+
+/**
  * Returns the localized bibliographic role label used in compact attribution
  * rows and publication headers.
  */
-export function getPublicationContributorRoleLabel(
+function getPublicationContributorRoleLabel(
   role: PublicationContributorRole,
   language: Language,
 ) {
@@ -1390,7 +1607,7 @@ export function getPublicationReviewPlainText(review: PublicationReview) {
 /**
  * Returns the localized publication-place label used in bibliographic rows.
  */
-function getPublicationPlaceLabel(
+export function getPublicationPlaceLabel(
   place: PublicationPlace,
   locale: Language,
   sourceLanguage?: LanguageBadge,
@@ -1481,8 +1698,9 @@ export function sortPublicationsForCatalog(
 }
 
 /**
- * Returns related publications by preferring shared language, breaking ties by
- * popularity rank before truncating to the requested limit.
+ * Returns related publications by scoring shared language, shared human
+ * contributors, and shared series metadata before breaking ties by popularity
+ * rank and truncating to the requested limit.
  */
 export function getRelatedPublications(id: string, limit = 3) {
   const currentPublication = getPublicationById(id);
@@ -1491,11 +1709,39 @@ export function getRelatedPublications(id: string, limit = 3) {
     return [];
   }
 
+  const currentHumanContributors = new Set(
+    (currentPublication.contributors ?? [])
+      .filter((contributor) => contributor.entityType !== "Organization")
+      .map((contributor) => contributor.name),
+  );
+
   return publications
     .filter((publication) => publication.id !== id)
     .sort((left, right) => {
-      const leftScore = Number(left.lang === currentPublication.lang);
-      const rightScore = Number(right.lang === currentPublication.lang);
+      const scorePublication = (candidate: Publication) => {
+        let score = 0;
+        if (candidate.lang === currentPublication.lang) {
+          score += 3;
+        }
+        if (
+          Boolean(candidate.series?.volumeNumber) &&
+          Boolean(currentPublication.series?.volumeNumber)
+        ) {
+          score += 1;
+        }
+        const sharesHumanContributor = (candidate.contributors ?? []).some(
+          (contributor) =>
+            contributor.entityType !== "Organization" &&
+            currentHumanContributors.has(contributor.name),
+        );
+        if (sharesHumanContributor) {
+          score += 1;
+        }
+        return score;
+      };
+
+      const leftScore = scorePublication(left);
+      const rightScore = scorePublication(right);
 
       if (rightScore !== leftScore) {
         return rightScore - leftScore;

@@ -1,8 +1,9 @@
 "use client";
 
-import { ArrowUpRight, BookOpen } from "lucide-react";
+import { ArrowUpRight, Bell, BookOpen } from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
+import { useState } from "react";
 import { SiAcademia, SiResearchgate } from "react-icons/si";
 
 import { Badge } from "@/components/Badge";
@@ -13,25 +14,35 @@ import { PageShell, pageShellAccents } from "@/components/PageShell";
 import { SurfacePanel } from "@/components/SurfacePanel";
 import { RelatedGrammarLessonsPanel } from "@/features/grammar/components/RelatedGrammarLessonsPanel";
 import type { GrammarLessonReference } from "@/features/grammar/lib/grammarContentGraph";
+import { PublicationCiteShareBar } from "@/features/publications/components/PublicationCiteShareBar";
+import { PublicationDualScriptText } from "@/features/publications/components/PublicationDualScriptText";
 import { PublicationImageGallery } from "@/features/publications/components/PublicationImageGallery";
 import { PublicationSpecificationsPanel } from "@/features/publications/components/PublicationMetadataSections";
-import { PublicationReviewsSection } from "@/features/publications/components/PublicationReviewsSection";
+import {
+  PublicationReviewsSection,
+  ReviewStars,
+} from "@/features/publications/components/PublicationReviewsSection";
 import {
   getLocalizedPublicationText,
   getPublicationBindingLabel,
-  getPublicationContributorRoleLabel,
+  getPublicationHeroSecondaryCredits,
   getPublicationImage,
   getPublicationPath,
-  getPublicationPrimaryContributor,
+  getPublicationPrimaryAttribution,
   getPublicationPrimaryContributorNames,
   getPublicationPurchaseLinks,
   getPublicationRepositoryLabel,
+  getPublicationVolumeLabel,
   getPublicationYear,
   type Publication,
   type PublicationRepositoryPlatform,
 } from "@/features/publications/lib/publications";
 import { cx } from "@/lib/classes";
-import { getLocalizedHomePath, getPublicationsPath } from "@/lib/locale";
+import {
+  getCommunicationPreferencesPath,
+  getLocalizedHomePath,
+  getPublicationsPath,
+} from "@/lib/locale";
 
 type PublicationDetailPageClientProps = {
   grammarLessons: readonly GrammarLessonReference[];
@@ -72,26 +83,54 @@ export default function PublicationDetailPageClient({
   relatedPublications,
 }: PublicationDetailPageClientProps) {
   const { language, t } = useLanguage();
+  const [reviewsOpenOverride, setReviewsOpenOverride] = useState<
+    boolean | null
+  >(null);
+
   const isForthcoming = publication.status === "forthcoming";
   const isBlocked = publication.availabilityNotice?.tag === "blocked";
   const hasFreeEbook = Boolean(publication.freeEbook);
-  const hasStatusBadges = isForthcoming || isBlocked || hasFreeEbook;
-  const primaryContributor = getPublicationPrimaryContributor(publication);
-  const primaryContributorNames =
-    getPublicationPrimaryContributorNames(publication);
+  const volumeLabel = getPublicationVolumeLabel(publication, language);
+  const reviews = publication.reviews ?? [];
+  const hasReviews = reviews.length > 0;
+  const hasTopRowMetadata =
+    isForthcoming ||
+    isBlocked ||
+    hasFreeEbook ||
+    Boolean(volumeLabel) ||
+    hasReviews;
+
+  const primaryAttribution = getPublicationPrimaryAttribution(
+    publication,
+    language,
+  );
+  const heroSecondaryCredits = getPublicationHeroSecondaryCredits(
+    publication,
+    language,
+  );
   const purchaseLinks = getPublicationPurchaseLinks(publication);
   const repositories = publication.repositories ?? [];
   const hasExternalLinks = purchaseLinks.length > 0 || repositories.length > 0;
-  const primaryAttribution =
-    primaryContributor && primaryContributorNames
-      ? {
-          label: getPublicationContributorRoleLabel(
-            primaryContributor.role,
-            language,
-          ),
-          names: primaryContributorNames,
-        }
-      : null;
+
+  const rawAverageRating = hasReviews
+    ? (
+        reviews.reduce((total, review) => total + review.rating, 0) /
+        reviews.length
+      ).toFixed(1)
+    : null;
+  const formattedAverageRating =
+    rawAverageRating && language === "nl"
+      ? rawAverageRating.replace(".", ",")
+      : rawAverageRating;
+
+  const handleJumpToReviews = () => {
+    setReviewsOpenOverride(true);
+    window.requestAnimationFrame(() => {
+      document
+        .getElementById("reader-reviews")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
 
   return (
     <PageShell
@@ -120,11 +159,12 @@ export default function PublicationDetailPageClient({
           language={language}
           placeholderLabel={t("publications.coverPlaceholder")}
           publication={publication}
+          t={t}
         />
 
         <div className="min-w-0 space-y-6">
           <div className="space-y-4">
-            {hasStatusBadges ? (
+            {hasTopRowMetadata ? (
               <div className="flex flex-wrap items-center gap-2">
                 {isForthcoming ? (
                   <Badge tone="neutral" size="sm">
@@ -143,125 +183,207 @@ export default function PublicationDetailPageClient({
                     {t("publications.tag.freeEbook")}
                   </Badge>
                 ) : null}
+
+                {volumeLabel ? (
+                  <Badge tone="brand" size="sm">
+                    {volumeLabel}
+                  </Badge>
+                ) : null}
+
+                {hasReviews && rawAverageRating && formattedAverageRating ? (
+                  <button
+                    type="button"
+                    onClick={handleJumpToReviews}
+                    className="inline-flex cursor-pointer items-center gap-2 rounded-md border border-line bg-surface/85 px-3 py-1.5 text-xs font-semibold text-ink shadow-xs transition-colors hover:border-accent/45 hover:bg-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/35"
+                  >
+                    <ReviewStars
+                      language={language}
+                      rating={Math.round(Number(rawAverageRating))}
+                    />
+                    <span>{formattedAverageRating}</span>
+                    <span className="text-muted">
+                      · {reviews.length}{" "}
+                      {reviews.length === 1
+                        ? t("publications.reviewCountSingle")
+                        : t("publications.reviewCountPlural")}
+                    </span>
+                  </button>
+                ) : null}
               </div>
             ) : null}
 
             <div className="space-y-2">
               <h1 className="text-3xl font-extrabold tracking-tight text-ink md:text-4xl">
-                {publication.title}
+                <PublicationDualScriptText text={publication.title} />
               </h1>
 
               {publication.subtitle ? (
                 <p className="text-lg font-medium leading-relaxed text-muted">
-                  {publication.subtitle}
+                  <PublicationDualScriptText text={publication.subtitle} />
                 </p>
               ) : null}
             </div>
 
-            {primaryAttribution ? (
-              <p className="text-base font-semibold text-ink">
-                <span className="text-muted">{primaryAttribution.label}</span>
-                {" · "}
-                {primaryAttribution.names}
-              </p>
+            {primaryAttribution || heroSecondaryCredits.length > 0 ? (
+              <div className="space-y-1.5">
+                {primaryAttribution ? (
+                  <p className="text-base font-semibold text-ink">
+                    <span className="text-muted">
+                      {primaryAttribution.label}
+                    </span>
+                    {" · "}
+                    {primaryAttribution.names}
+                    {primaryAttribution.descriptions.length > 0 ? (
+                      <span className="font-normal text-muted">
+                        {" "}
+                        ({primaryAttribution.descriptions.join(", ")})
+                      </span>
+                    ) : null}
+                  </p>
+                ) : null}
+
+                {heroSecondaryCredits.length > 0 ? (
+                  <p className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm font-medium text-ink/90">
+                    {heroSecondaryCredits.map((credit, index) => (
+                      <span
+                        key={credit.key}
+                        className="inline-flex flex-wrap items-baseline gap-1"
+                      >
+                        {index > 0 ? (
+                          <span
+                            className="mr-2 text-muted/60"
+                            aria-hidden="true"
+                          >
+                            ·
+                          </span>
+                        ) : null}
+                        <span className="text-muted">{credit.roleLabel}:</span>
+                        <span className="font-semibold text-ink">
+                          {credit.name}
+                        </span>
+                        {credit.description ? (
+                          <span className="text-xs text-muted">
+                            ({credit.description})
+                          </span>
+                        ) : null}
+                      </span>
+                    ))}
+                  </p>
+                ) : null}
+              </div>
             ) : null}
 
             <p className="max-w-3xl text-base leading-8 text-ink/85 md:text-lg">
-              {publication.description[language]}
+              <PublicationDualScriptText
+                text={publication.description[language]}
+              />
             </p>
           </div>
 
           {hasExternalLinks ? (
-            <div className="space-y-3 pt-1">
+            <div className="space-y-4 pt-1">
               {purchaseLinks.length > 0 ? (
-                <div
-                  className={cx(
-                    "grid gap-2.5 sm:flex sm:flex-wrap sm:gap-3",
-                    purchaseLinks.length > 1 ? "grid-cols-2" : "grid-cols-1",
-                  )}
-                >
-                  {purchaseLinks.map(({ binding, link }) => {
-                    const bindingLabel = binding
-                      ? getPublicationBindingLabel(binding, language)
-                      : null;
-                    const label =
-                      bindingLabel ?? t("publications.externalLink");
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
+                    {t("publications.cta.printEditions")}
+                  </p>
+                  <div
+                    className={cx(
+                      "grid gap-2.5 sm:flex sm:flex-wrap sm:gap-3",
+                      purchaseLinks.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                    )}
+                  >
+                    {purchaseLinks.map(({ binding, link }) => {
+                      const bindingLabel = binding
+                        ? getPublicationBindingLabel(binding, language)
+                        : null;
+                      const label =
+                        bindingLabel ?? t("publications.externalLink");
 
-                    return (
-                      <a
-                        key={link.url}
-                        href={link.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={`${label}${link.retailer ? ` — ${link.retailer}` : ""}`}
-                        className={buttonClassName({
-                          className:
-                            "inline-flex w-full items-center justify-between gap-2 px-3.5 sm:w-auto sm:justify-center sm:gap-2.5 sm:px-5",
-                          size: "md",
-                          variant: link.unavailable ? "secondary" : "primary",
-                        })}
-                      >
-                        <span className="text-left">
-                          {label}
-                          {link.retailer ? (
-                            <span className="block text-[11px] font-medium opacity-75">
-                              {link.retailer}
-                            </span>
-                          ) : null}
-                        </span>
-                        <ArrowUpRight
-                          className="h-4 w-4 shrink-0"
-                          aria-hidden="true"
-                        />
-                      </a>
-                    );
-                  })}
+                      return (
+                        <a
+                          key={link.url}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={`${label}${link.retailer ? ` — ${link.retailer}` : ""}`}
+                          className={buttonClassName({
+                            className:
+                              "inline-flex w-full items-center justify-between gap-2 px-3.5 sm:w-auto sm:justify-center sm:gap-2.5 sm:px-5",
+                            size: "md",
+                            variant: link.unavailable ? "secondary" : "primary",
+                          })}
+                        >
+                          <span className="text-left">
+                            {label}
+                            {link.retailer ? (
+                              <span className="block text-[11px] font-medium opacity-75">
+                                {link.retailer}
+                              </span>
+                            ) : null}
+                          </span>
+                          <ArrowUpRight
+                            className="h-4 w-4 shrink-0"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
 
               {repositories.length > 0 ? (
-                <div
-                  className={cx(
-                    "grid gap-2 sm:flex sm:flex-wrap sm:gap-2.5",
-                    repositories.length > 1 ? "grid-cols-2" : "grid-cols-1",
-                  )}
-                >
-                  {repositories.map((repository) => {
-                    const platformLabel = getPublicationRepositoryLabel(
-                      repository.platform,
-                    );
+                <div className="space-y-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
+                    {hasFreeEbook
+                      ? t("publications.cta.openAccessDigital")
+                      : t("publications.cta.repositoryPreviews")}
+                  </p>
+                  <div
+                    className={cx(
+                      "grid gap-2 sm:flex sm:flex-wrap sm:gap-2.5",
+                      repositories.length > 1 ? "grid-cols-2" : "grid-cols-1",
+                    )}
+                  >
+                    {repositories.map((repository) => {
+                      const platformLabel = getPublicationRepositoryLabel(
+                        repository.platform,
+                      );
 
-                    return (
-                      <a
-                        key={repository.platform}
-                        href={repository.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label={platformLabel}
-                        className={buttonClassName({
-                          className: cx(
-                            "inline-flex w-full items-center justify-center gap-2 px-3.5 sm:w-auto sm:px-4",
-                            repositories.length % 2 === 1 &&
-                              "last:col-span-2 sm:last:col-span-1",
-                          ),
-                          size: "sm",
-                          variant: "secondary",
-                        })}
-                      >
-                        <RepositoryPlatformIcon
-                          platform={repository.platform}
-                          className="h-4 w-4 shrink-0"
-                        />
-                        <span>{platformLabel}</span>
-                        <ArrowUpRight
-                          className="h-3.5 w-3.5 shrink-0 opacity-70"
-                          aria-hidden="true"
-                        />
-                      </a>
-                    );
-                  })}
+                      return (
+                        <a
+                          key={repository.platform}
+                          href={repository.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          aria-label={platformLabel}
+                          className={buttonClassName({
+                            className: cx(
+                              "inline-flex w-full items-center justify-center gap-2 px-3.5 sm:w-auto sm:px-4",
+                              repositories.length % 2 === 1 &&
+                                "last:col-span-2 sm:last:col-span-1",
+                            ),
+                            size: "sm",
+                            variant: "secondary",
+                          })}
+                        >
+                          <RepositoryPlatformIcon
+                            platform={repository.platform}
+                            className="h-4 w-4 shrink-0"
+                          />
+                          <span>{platformLabel}</span>
+                          <ArrowUpRight
+                            className="h-3.5 w-3.5 shrink-0 opacity-70"
+                            aria-hidden="true"
+                          />
+                        </a>
+                      );
+                    })}
+                  </div>
                 </div>
               ) : null}
+
               {publication.availabilityNotice ? (
                 <p className="max-w-3xl rounded-lg border border-danger/20 bg-danger/[0.04] px-4 py-3 text-sm leading-6 text-ink/85 dark:border-danger/25 dark:bg-danger/[0.08]">
                   {publication.availabilityNotice.note[language]}
@@ -269,16 +391,50 @@ export default function PublicationDetailPageClient({
               ) : null}
             </div>
           ) : null}
-          {!hasExternalLinks && publication.status === "published" ? (
+
+          {!hasExternalLinks && isForthcoming ? (
+            <SurfacePanel
+              rounded="lg"
+              shadow="soft"
+              variant="subtle"
+              className="flex max-w-3xl flex-col gap-3.5 p-4 sm:flex-row sm:items-center sm:justify-between sm:p-5"
+            >
+              <p className="text-sm leading-6 text-muted">
+                {t("publications.forthcomingNotice")}
+              </p>
+              <Link
+                href={getCommunicationPreferencesPath(language)}
+                prefetch={false}
+                className={buttonClassName({
+                  className: "w-full shrink-0 sm:w-auto",
+                  size: "sm",
+                  variant: "secondary",
+                })}
+              >
+                <Bell className="h-4 w-4" aria-hidden="true" />
+                {t("publications.notifyOnRelease")}
+              </Link>
+            </SurfacePanel>
+          ) : null}
+
+          {!hasExternalLinks && !isForthcoming ? (
             <p className="text-sm text-muted">
               {t("publications.noExternalLink")}
             </p>
           ) : null}
+
+          <PublicationCiteShareBar
+            language={language}
+            publication={publication}
+            t={t}
+          />
         </div>
       </div>
 
       <PublicationReviewsSection
         language={language}
+        onOpenOverrideChange={setReviewsOpenOverride}
+        openOverride={reviewsOpenOverride}
         reviews={publication.reviews}
         t={t}
       />
@@ -290,18 +446,11 @@ export default function PublicationDetailPageClient({
       />
 
       <RelatedGrammarLessonsPanel
-        description={
-          language === "nl"
-            ? "Deze publicatie wordt rechtstreeks geciteerd of gebruikt in de volgende grammaticahandleidingen."
-            : "This publication is cited or used directly in the following grammar lessons."
-        }
+        contained
+        description={t("publications.referencedInGrammarDesc")}
         language={language}
         lessons={grammarLessons}
-        title={
-          language === "nl"
-            ? "Vermeld in grammaticahandleidingen"
-            : "Referenced in grammar lessons"
-        }
+        title={t("publications.referencedInGrammarTitle")}
       />
 
       {relatedPublications.length > 0 ? (
@@ -391,7 +540,9 @@ export default function PublicationDetailPageClient({
                       ) : null}
 
                       <h3 className="line-clamp-2 text-sm font-bold leading-snug text-ink transition-colors group-hover:text-accent-strong dark:group-hover:text-accent">
-                        {relatedPublication.title}
+                        <PublicationDualScriptText
+                          text={relatedPublication.title}
+                        />
                       </h3>
 
                       {contributorNames ? (

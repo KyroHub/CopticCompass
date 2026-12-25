@@ -1,45 +1,64 @@
 "use client";
 
-import { ArrowRight, Search, SlidersHorizontal, X } from "lucide-react";
+import {
+  ArrowRight,
+  BookOpen,
+  Search,
+  SlidersHorizontal,
+  X,
+} from "lucide-react";
 import Image from "next/image";
 import Link from "next/link";
-import { useMemo, useState, type ReactNode } from "react";
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useId,
+  useMemo,
+  useRef,
+  useState,
+  type ReactNode,
+} from "react";
 
 import { AppPageIntro } from "@/components/AppPageIntro";
 import { Badge } from "@/components/Badge";
-import { buttonClassName, iconButtonClassName } from "@/components/Button";
+import {
+  Button,
+  buttonClassName,
+  iconButtonClassName,
+} from "@/components/Button";
 import { EmptyState } from "@/components/EmptyState";
 import { useLanguage } from "@/components/LanguageProvider";
 import { PageShell, pageShellAccents } from "@/components/PageShell";
 import { SegmentedControl } from "@/components/SegmentedControl";
 import { surfacePanelClassName } from "@/components/SurfacePanel";
+import { PublicationDualScriptText } from "@/features/publications/components/PublicationDualScriptText";
 import {
-  buildPublicationSearchText,
   getLocalizedPublicationText,
   getPublicationBindingLabel,
   getPublicationBindings,
-  getPublicationContributorRoleLabel,
   getPublicationImage,
   getPublicationPath,
-  getPublicationPrimaryContributor,
-  getPublicationPrimaryContributorNames,
+  getPublicationPrimaryAttribution,
   getPublicationVolumeLabel,
   getPublicationYear,
   publications,
-  sortPublicationsForCatalog,
+  type Publication,
+  type PublicationSortOrder,
 } from "@/features/publications/lib/publications";
-import type {
-  LanguageBadge,
-  Publication,
-  PublicationSortOrder,
-  PublicationStatus,
-} from "@/features/publications/lib/publications";
+import {
+  computePublicationsFacetCounts,
+  DEFAULT_PUBLICATIONS_CATALOG_STATE,
+  filterAndSortPublications,
+  parsePublicationsUrlSearchParams,
+  serializePublicationsUrlSearchParams,
+  type PublicationLanguageFilter,
+  type PublicationsCatalogFilterState,
+  type PublicationStatusFilter,
+} from "@/features/publications/lib/publicationsCatalogState";
 import { cx } from "@/lib/classes";
-import { getLocalizedHomePath } from "@/lib/locale";
+import { appendSearchAndHash, getLocalizedHomePath } from "@/lib/locale";
 import type { Language } from "@/types/i18n";
-
-type PublicationLanguageFilter = "ALL" | LanguageBadge;
-type PublicationStatusFilter = "ALL" | PublicationStatus;
 
 const languageFilterOptions: PublicationLanguageFilter[] = [
   "ALL",
@@ -74,7 +93,7 @@ function PublicationsSearchBar({
       })}
     >
       <div className="relative flex items-center">
-        <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted transition-colors group-focus-within:text-coptic sm:left-5">
+        <div className="pointer-events-none absolute inset-y-0 left-4 flex items-center text-muted transition-colors group-focus-within:text-accent-strong sm:left-5 dark:group-focus-within:text-accent">
           <Search className="h-5 w-5" aria-hidden="true" />
         </div>
 
@@ -125,6 +144,7 @@ function TileInner({
   coverBadge,
   language,
   metadataLine,
+  placeholderLabel,
   priority = false,
   viewDetailsLabel,
 }: {
@@ -134,6 +154,7 @@ function TileInner({
   coverBadge?: TileCoverBadge;
   language: Language;
   metadataLine?: string;
+  placeholderLabel: string;
   priority?: boolean;
   viewDetailsLabel: string;
 }) {
@@ -141,14 +162,9 @@ function TileInner({
 
   return (
     <>
-      <div
-        className={cx(
-          "relative mb-4 w-full overflow-hidden rounded-lg border border-line/80 bg-paper shadow-sm",
-          coverImage ? "aspect-[3/4.2]" : "aspect-[16/10] sm:aspect-[3/4.2]",
-        )}
-      >
+      <div className="relative mb-4 aspect-[3/4.2] w-full overflow-hidden rounded-lg border border-line/80 bg-paper shadow-sm">
         {coverBadge ? (
-          <div className="pointer-events-none absolute left-2.5 top-2.5 z-10">
+          <div className="pointer-events-none absolute left-2.5 top-2.5 z-20">
             <Badge
               tone={coverBadge.tone}
               size="xs"
@@ -170,42 +186,45 @@ function TileInner({
             fill
             priority={priority}
             sizes="(min-width: 1024px) 268px, (min-width: 640px) calc((100vw - 6rem) / 2), calc(100vw - 3rem)"
-            className="object-contain object-center p-2.5"
+            className="object-contain object-center p-2.5 transition-transform duration-300 group-hover:scale-[1.015]"
           />
         ) : (
-          <div className="absolute inset-0 flex items-center justify-center bg-elevated p-6">
-            <p className="max-w-48 text-center text-sm font-semibold leading-6 text-muted">
-              {pub.title}
+          <div className="absolute inset-0 flex flex-col items-center justify-center gap-2.5 bg-elevated p-6 text-center">
+            <BookOpen className="h-7 w-7 text-muted/55" aria-hidden="true" />
+            <p className="max-w-44 text-xs font-semibold leading-5 text-muted">
+              {placeholderLabel}
             </p>
           </div>
         )}
       </div>
 
       <div className="flex flex-1 flex-col">
-        <div className="sm:min-h-[4.75rem]">
-          <h2 className="z-10 line-clamp-3 text-lg font-bold leading-snug text-ink">
-            {pub.title}
+        <div className="space-y-1.5">
+          <h2 className="z-10 line-clamp-3 text-lg font-bold leading-snug text-ink transition-colors group-hover:text-accent-strong dark:group-hover:text-accent">
+            <PublicationDualScriptText text={pub.title} />
           </h2>
-        </div>
 
-        <div className="mt-2 sm:mt-0 sm:min-h-8">
-          {contributorName ? (
-            <p className="z-10 line-clamp-2 text-sm font-medium leading-4 text-ink">
-              {contributorLabel ? (
-                <span className="text-muted">{contributorLabel} · </span>
-              ) : null}
-              {contributorName}
+          {pub.subtitle ? (
+            <p className="z-10 line-clamp-2 text-xs font-medium leading-relaxed text-muted sm:text-[13px]">
+              <PublicationDualScriptText text={pub.subtitle} />
             </p>
           ) : null}
         </div>
 
-        <div className="mt-1.5 sm:mt-0 sm:min-h-4">
-          {metadataLine ? (
-            <p className="z-10 text-xs font-medium uppercase leading-4 tracking-[0.08em] text-muted">
-              {metadataLine}
-            </p>
-          ) : null}
-        </div>
+        {contributorName ? (
+          <p className="z-10 mt-2.5 line-clamp-2 text-sm font-medium leading-5 text-ink">
+            {contributorLabel ? (
+              <span className="text-muted">{contributorLabel} · </span>
+            ) : null}
+            {contributorName}
+          </p>
+        ) : null}
+
+        {metadataLine ? (
+          <p className="z-10 mt-1.5 text-xs font-medium uppercase leading-4 tracking-[0.08em] text-muted">
+            {metadataLine}
+          </p>
+        ) : null}
 
         <p className="z-10 mt-auto flex items-center pt-5 text-sm font-semibold text-accent-strong dark:text-accent">
           {viewDetailsLabel}
@@ -252,8 +271,7 @@ function PublicationTile({
       tone: "coptic",
     };
   }
-  const primaryContributor = getPublicationPrimaryContributor(pub);
-  const primaryContributorNames = getPublicationPrimaryContributorNames(pub);
+  const primaryAttribution = getPublicationPrimaryAttribution(pub, language);
   const volumeLabel = getPublicationVolumeLabel(pub, language);
   const publicationYear = getPublicationYear(pub);
   const bindingLabels = getPublicationBindings(pub).map((binding) =>
@@ -272,18 +290,12 @@ function PublicationTile({
     >
       <TileInner
         pub={pub}
-        contributorLabel={
-          primaryContributor
-            ? getPublicationContributorRoleLabel(
-                primaryContributor.role,
-                language,
-              )
-            : undefined
-        }
-        contributorName={primaryContributorNames ?? undefined}
+        contributorLabel={primaryAttribution?.label}
+        contributorName={primaryAttribution?.names}
         coverBadge={coverBadge}
         language={language}
         metadataLine={metadataLine || undefined}
+        placeholderLabel={t("publications.coverPlaceholder")}
         priority={priority}
         viewDetailsLabel={viewDetailsLabel}
       />
@@ -293,25 +305,110 @@ function PublicationTile({
 
 export default function PublicationsPageClient() {
   const { language, t } = useLanguage();
-  const [query, setQuery] = useState("");
-  const [selectedSort, setSelectedSort] =
-    useState<PublicationSortOrder>("popular");
-  const [selectedLanguage, setSelectedLanguage] =
-    useState<PublicationLanguageFilter>("ALL");
-  const [selectedStatus, setSelectedStatus] =
-    useState<PublicationStatusFilter>("ALL");
+  const controlsPanelId = useId();
+  const [catalogState, setCatalogState] =
+    useState<PublicationsCatalogFilterState>(
+      DEFAULT_PUBLICATIONS_CATALOG_STATE,
+    );
   const [isControlsOpen, setIsControlsOpen] = useState(false);
-  const normalizedQuery = query.trim().toLocaleLowerCase();
-  const activeFilterCount = [
-    selectedSort !== "popular",
+  const isHydratedRef = useRef(false);
+
+  useEffect(() => {
+    const syncFromLocation = () => {
+      setCatalogState(parsePublicationsUrlSearchParams(window.location.search));
+    };
+
+    syncFromLocation();
+    isHydratedRef.current = true;
+
+    window.addEventListener("popstate", syncFromLocation);
+    return () => {
+      window.removeEventListener("popstate", syncFromLocation);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isHydratedRef.current) {
+      return;
+    }
+
+    const nextSearch = serializePublicationsUrlSearchParams(
+      window.location.search,
+      catalogState,
+    );
+    const currentSearch = window.location.search.replace(/^\?/, "");
+    if (nextSearch === currentSearch) {
+      return;
+    }
+
+    const nextUrl = appendSearchAndHash(
+      window.location.pathname,
+      nextSearch,
+      window.location.hash,
+    );
+    window.history.replaceState(window.history.state, "", nextUrl);
+  }, [catalogState]);
+
+  const { query, selectedLanguage, selectedSort, selectedStatus } =
+    catalogState;
+  const deferredQuery = useDeferredValue(query);
+
+  const setQuery = useCallback((value: string) => {
+    setCatalogState((current) => ({ ...current, query: value }));
+  }, []);
+  const setSelectedSort = useCallback((value: PublicationSortOrder) => {
+    setCatalogState((current) => ({ ...current, selectedSort: value }));
+  }, []);
+  const setSelectedLanguage = useCallback(
+    (value: PublicationLanguageFilter) => {
+      setCatalogState((current) => ({ ...current, selectedLanguage: value }));
+    },
+    [],
+  );
+  const setSelectedStatus = useCallback((value: PublicationStatusFilter) => {
+    setCatalogState((current) => ({ ...current, selectedStatus: value }));
+  }, []);
+  const resetFiltersOnly = useCallback(() => {
+    setCatalogState((current) => ({
+      ...current,
+      selectedLanguage: "ALL",
+      selectedSort: "popular",
+      selectedStatus: "ALL",
+    }));
+  }, []);
+  const resetAllControls = useCallback(() => {
+    setCatalogState(DEFAULT_PUBLICATIONS_CATALOG_STATE);
+  }, []);
+
+  const narrowingFilterCount = [
     selectedLanguage !== "ALL",
     selectedStatus !== "ALL",
   ].filter(Boolean).length;
+  const hasNonDefaultSort = selectedSort !== "popular";
+  const hasQuery = query.trim().length > 0;
+  const hasAnyActiveRefinement =
+    narrowingFilterCount > 0 || hasNonDefaultSort || hasQuery;
+
+  const { languageCounts, statusCounts } = useMemo(
+    () =>
+      computePublicationsFacetCounts(
+        publications,
+        {
+          query: deferredQuery,
+          selectedLanguage,
+          selectedStatus,
+        },
+        language,
+      ),
+    [deferredQuery, language, selectedLanguage, selectedStatus],
+  );
+
   const sortOptions = sortOrderOptions.map((sortOption) => ({
     label: t(`publications.sort.${sortOption}`),
     value: sortOption,
   }));
   const statusOptions = statusFilterOptions.map((status) => ({
+    count: statusCounts[status],
     label:
       status === "ALL"
         ? t("publications.status.all")
@@ -319,46 +416,57 @@ export default function PublicationsPageClient() {
     value: status,
   }));
   const languageOptions = languageFilterOptions.map((languageOption) => ({
+    count: languageCounts[languageOption],
     label:
       languageOption === "ALL"
         ? t("publications.language.all")
-        : languageOption,
+        : t(`publications.language.${languageOption}`),
+    shortLabel: languageOption === "ALL" ? undefined : languageOption,
     value: languageOption,
   }));
+
   const filteredPublications = useMemo(
     () =>
-      sortPublicationsForCatalog(
-        publications.filter((publication) => {
-          if (
-            selectedLanguage !== "ALL" &&
-            publication.lang !== selectedLanguage
-          ) {
-            return false;
-          }
-
-          if (
-            selectedStatus !== "ALL" &&
-            publication.status !== selectedStatus
-          ) {
-            return false;
-          }
-
-          if (normalizedQuery.length === 0) {
-            return true;
-          }
-
-          const searchableText = buildPublicationSearchText(
-            publication,
-            language,
-          );
-
-          return searchableText.includes(normalizedQuery);
-        }),
+      filterAndSortPublications(
+        publications,
+        {
+          query: deferredQuery,
+          selectedLanguage,
+          selectedSort,
+          selectedStatus,
+        },
         language,
-        selectedSort,
       ),
-    [language, normalizedQuery, selectedLanguage, selectedSort, selectedStatus],
+    [deferredQuery, language, selectedLanguage, selectedSort, selectedStatus],
   );
+
+  const activeChips: Array<{
+    key: string;
+    label: string;
+    onRemove: () => void;
+  }> = [];
+  if (selectedStatus !== "ALL") {
+    activeChips.push({
+      key: `status-${selectedStatus}`,
+      label: `${t("publications.status")}: ${t(`publications.status.${selectedStatus}`)}`,
+      onRemove: () => setSelectedStatus("ALL"),
+    });
+  }
+  if (selectedLanguage !== "ALL") {
+    activeChips.push({
+      key: `lang-${selectedLanguage}`,
+      label: `${t("publications.language")}: ${t(`publications.language.${selectedLanguage}`)}`,
+      onRemove: () => setSelectedLanguage("ALL"),
+    });
+  }
+  if (hasNonDefaultSort) {
+    activeChips.push({
+      key: `sort-${selectedSort}`,
+      label: `${t("publications.sort")}: ${t(`publications.sort.${selectedSort}`)}`,
+      onRemove: () => setSelectedSort("popular"),
+    });
+  }
+
   return (
     <PageShell
       className="app-page-shell"
@@ -370,6 +478,7 @@ export default function PublicationsPageClient() {
       ]}
     >
       <AppPageIntro
+        spacing="compact"
         breadcrumbs={[
           { label: t("nav.home"), href: getLocalizedHomePath(language) },
           { label: t("nav.publications") },
@@ -377,8 +486,8 @@ export default function PublicationsPageClient() {
         title={t("nav.publications")}
       />
 
-      <div className="space-y-8 md:space-y-9">
-        <div className="app-sticky-panel relative isolate flex flex-col gap-3 md:gap-4">
+      <div className="space-y-6 md:space-y-8">
+        <div className="app-sticky-panel relative isolate flex flex-col gap-3">
           <PublicationsSearchBar
             clearLabel={t("publications.clearSearch")}
             onQueryChange={setQuery}
@@ -388,19 +497,22 @@ export default function PublicationsPageClient() {
               <button
                 type="button"
                 onClick={() => setIsControlsOpen((current) => !current)}
+                aria-controls={controlsPanelId}
                 aria-expanded={isControlsOpen}
                 aria-label={t("publications.filterToggle")}
                 title={t("publications.filterToggle")}
                 className={iconButtonClassName({
-                  active: isControlsOpen,
-                  className:
+                  className: cx(
                     "relative h-9 w-9 border-transparent sm:h-10 sm:w-10",
+                    isControlsOpen &&
+                      "border-accent/40 bg-accent-soft text-accent-strong shadow-sm ring-2 ring-accent/20 hover:border-accent/50 hover:bg-accent-soft hover:text-accent-strong dark:text-accent",
+                  ),
                 })}
               >
                 <SlidersHorizontal className="h-5 w-5" />
-                {activeFilterCount > 0 ? (
+                {narrowingFilterCount > 0 ? (
                   <span className="absolute -right-1 -top-1 inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-ink px-1 text-[10px] font-bold leading-none text-paper ring-2 ring-surface dark:bg-elevated dark:text-ink dark:ring-surface">
-                    {activeFilterCount}
+                    {narrowingFilterCount}
                   </span>
                 ) : null}
               </button>
@@ -409,25 +521,22 @@ export default function PublicationsPageClient() {
 
           {isControlsOpen ? (
             <section
+              id={controlsPanelId}
               className={surfacePanelClassName({
                 variant: "elevated",
                 shadow: "panel",
-                className: "p-3 sm:p-4 z-20",
+                className: "z-20 p-3 sm:p-4",
               })}
             >
               <div className="grid gap-4">
                 <div className="flex min-w-0 items-center justify-between gap-3">
-                  <h2 className="text-xs font-semibold uppercase tracking-widest text-muted">
+                  <p className="text-xs font-semibold uppercase tracking-widest text-muted">
                     {t("publications.filterToggle")}
-                  </h2>
-                  {activeFilterCount > 0 ? (
+                  </p>
+                  {narrowingFilterCount > 0 || hasNonDefaultSort ? (
                     <button
                       type="button"
-                      onClick={() => {
-                        setSelectedSort("popular");
-                        setSelectedLanguage("ALL");
-                        setSelectedStatus("ALL");
-                      }}
+                      onClick={resetFiltersOnly}
                       className={buttonClassName({
                         className: "h-8 shrink-0 px-2.5 text-xs",
                         size: "sm",
@@ -441,10 +550,10 @@ export default function PublicationsPageClient() {
                 </div>
 
                 <div className="flex flex-col gap-0">
-                  <div className="grid gap-3 py-4 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
-                    <h3 className="flex h-11 items-center text-xs font-semibold uppercase tracking-widest text-muted">
+                  <div className="grid gap-3 py-3.5 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
+                    <span className="flex items-center text-xs font-semibold uppercase tracking-widest text-muted md:h-11">
                       {t("publications.sort")}
-                    </h3>
+                    </span>
                     <SegmentedControl
                       className="w-full min-w-0"
                       controlClassName="mt-0"
@@ -455,15 +564,15 @@ export default function PublicationsPageClient() {
                         setSelectedSort(value as PublicationSortOrder)
                       }
                       options={sortOptions}
-                      tone="neutral"
+                      tone="brand"
                       value={selectedSort}
                       variant="flush"
                     />
                   </div>
-                  <div className="grid gap-3 border-t border-line py-4 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
-                    <h3 className="flex h-11 items-center text-xs font-semibold uppercase tracking-widest text-muted">
+                  <div className="grid gap-3 border-t border-line py-3.5 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
+                    <span className="flex items-center text-xs font-semibold uppercase tracking-widest text-muted md:h-11">
                       {t("publications.status")}
-                    </h3>
+                    </span>
                     <SegmentedControl
                       className="w-full min-w-0"
                       controlClassName="mt-0"
@@ -474,15 +583,15 @@ export default function PublicationsPageClient() {
                         setSelectedStatus(value as PublicationStatusFilter)
                       }
                       options={statusOptions}
-                      tone="neutral"
+                      tone="brand"
                       value={selectedStatus}
                       variant="flush"
                     />
                   </div>
-                  <div className="grid gap-3 border-t border-line py-4 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
-                    <h3 className="flex h-11 items-center text-xs font-semibold uppercase tracking-widest text-muted">
+                  <div className="grid gap-3 border-t border-line py-3.5 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
+                    <span className="flex items-center text-xs font-semibold uppercase tracking-widest text-muted md:h-11">
                       {t("publications.language")}
-                    </h3>
+                    </span>
                     <SegmentedControl
                       className="w-full min-w-0"
                       controlClassName="mt-0"
@@ -493,7 +602,7 @@ export default function PublicationsPageClient() {
                         setSelectedLanguage(value as PublicationLanguageFilter)
                       }
                       options={languageOptions}
-                      tone="neutral"
+                      tone="brand"
                       value={selectedLanguage}
                       variant="flush"
                     />
@@ -504,23 +613,73 @@ export default function PublicationsPageClient() {
           ) : null}
         </div>
 
-        <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
-          {filteredPublications.map((pub, i) => (
-            <PublicationTile
-              key={pub.id}
-              pub={pub}
-              priority={i === 0}
-              viewDetailsLabel={t("publications.viewDetails")}
-            />
-          ))}
-        </div>
+        {hasAnyActiveRefinement ? (
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <p
+                aria-live="polite"
+                className="text-xs font-semibold uppercase tracking-wider text-muted"
+              >
+                {t("publications.resultsShowing")}{" "}
+                <span className="text-ink">{filteredPublications.length}</span>{" "}
+                {t("publications.resultsOf")} {publications.length}{" "}
+                {t("publications.resultsItems")}
+              </p>
 
-        {filteredPublications.length === 0 ? (
+              {activeChips.map((chip) => (
+                <button
+                  key={chip.key}
+                  type="button"
+                  onClick={chip.onRemove}
+                  className="inline-flex items-center gap-1.5 rounded-md border border-accent/25 bg-accent-soft/75 px-2.5 py-1 text-xs font-semibold text-accent-strong transition-colors hover:border-accent/45 hover:text-ink focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/30 dark:text-accent"
+                >
+                  <span>{chip.label}</span>
+                  <X className="h-3 w-3 shrink-0" aria-hidden="true" />
+                </button>
+              ))}
+            </div>
+
+            <button
+              type="button"
+              onClick={resetAllControls}
+              className={buttonClassName({
+                className: "h-8 px-2.5 text-xs",
+                size: "sm",
+                variant: "ghost",
+              })}
+            >
+              <X className="h-3.5 w-3.5" aria-hidden="true" />
+              {t("publications.resetAll")}
+            </button>
+          </div>
+        ) : null}
+
+        {filteredPublications.length > 0 ? (
+          <div className="mx-auto grid w-full max-w-5xl grid-cols-1 gap-x-8 gap-y-6 sm:grid-cols-2 lg:grid-cols-3">
+            {filteredPublications.map((pub, i) => (
+              <PublicationTile
+                key={pub.id}
+                pub={pub}
+                priority={i === 0}
+                viewDetailsLabel={t("publications.viewDetails")}
+              />
+            ))}
+          </div>
+        ) : (
           <EmptyState
             title={t("publications.noResults")}
             description={t("publications.noResultsDesc")}
-          />
-        ) : null}
+          >
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={resetAllControls}
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+              {t("publications.resetAll")}
+            </Button>
+          </EmptyState>
+        )}
       </div>
     </PageShell>
   );

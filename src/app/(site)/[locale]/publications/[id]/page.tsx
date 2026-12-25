@@ -23,7 +23,7 @@ import {
   getPublicationsPath,
 } from "@/lib/locale";
 import { createPageSocialMetadata, createSocialImage } from "@/lib/metadata";
-import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
+import { requirePublicLocale } from "@/lib/publicLocaleRouting";
 import { siteConfig } from "@/lib/site";
 
 import type { Metadata } from "next";
@@ -42,7 +42,7 @@ export async function generateMetadata({
   params: Promise<{ locale: string; id: string }>;
 }): Promise<Metadata> {
   const resolvedParams = await params;
-  const locale = resolvePublicLocale(resolvedParams.locale);
+  const locale = requirePublicLocale(resolvedParams.locale);
   const publication = getPublicationById(resolvedParams.id);
 
   if (!publication) {
@@ -100,7 +100,7 @@ export default async function PublicationDetailPage({
   params: Promise<{ locale: string; id: string }>;
 }) {
   const resolvedParams = await params;
-  const locale = resolvePublicLocale(resolvedParams.locale);
+  const locale = requirePublicLocale(resolvedParams.locale);
   const publication = getPublicationById(resolvedParams.id);
 
   if (!publication) {

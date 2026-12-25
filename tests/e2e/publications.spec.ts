@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-test("publication catalog defaults to Most Popular order and searches rich metadata", async ({
+test("publication catalog defaults to Most Popular order, renders ceremonial placeholders, and syncs URL search state", async ({
   page,
 }) => {
   await page.goto("/nl/publications");
@@ -40,6 +40,15 @@ test("publication catalog defaults to Most Popular order and searches rich metad
   await expect(grammarTile).toContainText("Deel I · 2027");
   await expect(grammarTile.getByText("Boek", { exact: true })).toHaveCount(0);
 
+  const lexiconTile = page.getByRole("link", {
+    name: /Bohairisch–Nederlands Woordenboek/,
+  });
+  await expect(
+    lexiconTile.getByRole("img", {
+      name: /Voorlopig voorplat van Bohairisch–Nederlands Woordenboek/,
+    }),
+  ).toBeVisible();
+
   const ppTile = page.getByRole("link", {
     name: /Parallel Paradigms of Bohairic and Sahidic Coptic/,
   });
@@ -64,6 +73,7 @@ test("publication catalog defaults to Most Popular order and searches rich metad
     name: "Titel, auteur, ISBN, DOI",
   });
   await search.fill("9798397143721");
+  await expect(page).toHaveURL(/q=9798397143721/);
   await expect(
     page.getByRole("link", {
       name: /Inleiding tot het Bohairisch Koptisch: Basisgrammatica/,
@@ -88,7 +98,7 @@ test("publication catalog defaults to Most Popular order and searches rich metad
   ).toBeVisible();
 });
 
-test("grammar publication exposes unified colophon specifications, credits, catalog data, and rights", async ({
+test("grammar publication exposes lightbox gallery, unified colophon specifications, credits, catalog data, and rights", async ({
   page,
 }) => {
   await page.goto("/nl/publications/basisgrammatica-bohairisch-koptisch");
@@ -107,44 +117,57 @@ test("grammar publication exposes unified colophon specifications, credits, cata
       name: /Voorkant van Inleiding tot het Bohairisch Koptisch/,
     }),
   ).toBeVisible();
-  await gallery.getByRole("button", { name: "Achterkant" }).click();
+  await gallery
+    .getByRole("button", { name: "Achterkant", exact: true })
+    .click();
   await expect(
     gallery.getByRole("img", {
       name: /Achterkant van Inleiding tot het Bohairisch Koptisch/,
     }),
   ).toBeVisible();
-  await gallery.getByRole("button", { name: "3D" }).click();
+  await gallery.getByRole("button", { name: "3D", exact: true }).click();
   await expect(
     gallery.getByRole("img", {
       name: /Driedimensionale paperbackmock-up/,
     }),
   ).toBeVisible();
 
+  await gallery.getByRole("button", { name: "Afbeelding vergroten" }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog).toBeVisible();
+  await dialog.getByRole("button", { name: "Weergave sluiten" }).click();
+  await expect(dialog).toHaveCount(0);
+
   await expect(
     page.getByText("Te verschijnen", { exact: true }).first(),
   ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: "Paperback — Amazon.nl" }),
+  ).toHaveCount(0);
+  await expect(
+    page.getByRole("link", { name: "Ontvang boekupdates" }),
+  ).toHaveAttribute("href", "/nl/communications/preferences");
+
   const detailsDisclosure = page
     .locator("details")
     .filter({ hasText: "Publicatiegegevens" });
-  await expect(detailsDisclosure).not.toHaveAttribute("open", "");
+  await expect(detailsDisclosure).toHaveAttribute("open", "");
   await expect(detailsDisclosure.locator("summary")).toContainText(
     "Eerste editie · 2027 · Paperback, Hardcover",
   );
-  await detailsDisclosure.locator("summary").click();
-  await expect(detailsDisclosure).toHaveAttribute("open", "");
   await expect(page.getByText("9798397143721", { exact: true })).toBeVisible();
   await expect(page.getByText("9798863142357", { exact: true })).toBeVisible();
   await expect(
-    page.getByRole("link", { name: "Paperback — Amazon.nl" }),
-  ).toHaveCount(1);
+    page.getByText("Antwerpen, België", { exact: true }),
+  ).toBeVisible();
   await expect(
     page.getByRole("link", { name: /Koninklijke Bibliotheek van België/ }),
   ).toHaveAttribute(
     "href",
     "https://opac.kbr.be/LIBRARY/doc/SYRACUSE/22087911",
   );
-  await expect(page.getByText("Jacques van der Vliet")).toBeVisible();
-  await expect(page.getByText("Mina Anton")).toBeVisible();
+  await expect(page.getByText("Jacques van der Vliet").first()).toBeVisible();
+  await expect(page.getByText("Mina Anton").first()).toBeVisible();
   await expect(
     page.getByText("© 2026 Kyrillos Wannes · Alle rechten voorbehouden"),
   ).toBeVisible();
@@ -153,18 +176,23 @@ test("grammar publication exposes unified colophon specifications, credits, cata
   ).toHaveAttribute("href", "/nl/contact");
 });
 
-test("Parallel Paradigms and Complex Verb Constructions render paperback, hardcover, and repository links", async ({
+test("Parallel Paradigms, Complex Verb Constructions, and Initiative booklet frame print vs preview vs open-access links and citations", async ({
   page,
 }) => {
   await page.goto("/en/publications/parallel-paradigms-coptic");
 
+  await expect(page.getByText("Print editions", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText("Excerpts & repository previews", { exact: true }),
+  ).toBeVisible();
+
   const ppDetails = page
     .locator("details")
     .filter({ hasText: "Publication details" });
+  await expect(ppDetails).toHaveAttribute("open", "");
   await expect(ppDetails.locator("summary")).toContainText(
     "First edition · July 2026 · Paperback, Hardcover",
   );
-  await ppDetails.locator("summary").click();
   await expect(page.getByText("9798184913094", { exact: true })).toBeVisible();
   await expect(page.getByText("9798194045839", { exact: true })).toBeVisible();
   await expect(
@@ -186,6 +214,11 @@ test("Parallel Paradigms and Complex Verb Constructions render paperback, hardco
     "https://www.researchgate.net/publication/418991228",
   );
 
+  await page.getByRole("button", { name: "Cite", exact: true }).click();
+  await expect(
+    page.getByText(/Wannes, K\. \(2026\)\. Parallel Paradigms/),
+  ).toBeVisible();
+
   await page.goto("/en/publications/complex-verb-constructions-coptic");
 
   await expect(page.getByText("Published", { exact: true })).toHaveCount(0);
@@ -193,11 +226,6 @@ test("Parallel Paradigms and Complex Verb Constructions render paperback, hardco
   await expect(page.getByText("Research Article", { exact: true })).toHaveCount(
     0,
   );
-  await page
-    .locator("details")
-    .filter({ hasText: "Publication details" })
-    .locator("summary")
-    .click();
   await expect(page.getByText("9798857492116", { exact: true })).toBeVisible();
   await expect(page.getByText("9798162327233", { exact: true })).toBeVisible();
   await expect(
@@ -218,19 +246,27 @@ test("Parallel Paradigms and Complex Verb Constructions render paperback, hardco
     "href",
     "https://www.researchgate.net/publication/418990391",
   );
+
+  await page.goto(
+    "/en/publications/coptic-compass-initiative-for-coptic-revival",
+  );
+  await expect(
+    page.getByText("Full open-access digital edition", { exact: true }),
+  ).toBeVisible();
 });
 
-test("rich publication details do not introduce mobile horizontal overflow", async ({
+test("rich publication details stay collapsed by default on mobile and do not introduce horizontal overflow", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto("/nl/publications/basisgrammatica-bohairisch-koptisch");
 
-  const detailsSummary = page
+  const detailsDisclosure = page
     .locator("details")
-    .filter({ hasText: "Publicatiegegevens" })
-    .locator("summary");
+    .filter({ hasText: "Publicatiegegevens" });
+  const detailsSummary = detailsDisclosure.locator("summary");
   await expect(detailsSummary).toBeVisible();
+  await expect(detailsDisclosure).not.toHaveAttribute("open", "");
   expect(
     await page.evaluate(
       () =>
@@ -240,6 +276,7 @@ test("rich publication details do not introduce mobile horizontal overflow", asy
   ).toBe(true);
 
   await detailsSummary.click();
+  await expect(detailsDisclosure).toHaveAttribute("open", "");
   expect(
     await page.evaluate(
       () =>

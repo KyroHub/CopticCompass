@@ -219,6 +219,7 @@ describe("structured publication data", () => {
         "https://www.copticcompass.com/publications/basisgrammatica-bohairisch-koptisch/mockup-paperback.webp",
       ],
     });
+    expect(data).not.toHaveProperty("offers");
     expect(data.workExample).toEqual(
       expect.arrayContaining([
         expect.objectContaining({
@@ -229,12 +230,6 @@ describe("structured publication data", () => {
             "https://www.copticcompass.com/publications/basisgrammatica-bohairisch-koptisch/front-cover.webp",
             "https://www.copticcompass.com/publications/basisgrammatica-bohairisch-koptisch/back-cover.webp",
             "https://www.copticcompass.com/publications/basisgrammatica-bohairisch-koptisch/mockup-paperback.webp",
-          ],
-          offers: [
-            expect.objectContaining({
-              "@type": "Offer",
-              url: "https://www.amazon.nl/dp/B0H8QVKK94",
-            }),
           ],
         }),
         expect.objectContaining({
