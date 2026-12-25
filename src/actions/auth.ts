@@ -1,6 +1,5 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
 import { getDashboardPath } from "@/lib/locale";
@@ -295,7 +294,6 @@ async function updatePasswordWithResult(
     };
   }
 
-  revalidatePath("/", "layout");
   revalidateDashboardPaths();
   return { success: true };
 }
@@ -370,7 +368,7 @@ export async function login(formData: FormData): Promise<void> {
     );
   }
 
-  revalidatePath("/", "layout");
+  revalidateDashboardPaths();
   redirect(redirectTo);
 }
 
@@ -446,7 +444,7 @@ export async function signup(formData: FormData): Promise<void> {
     );
   }
 
-  revalidatePath("/", "layout");
+  revalidateDashboardPaths();
   redirect(redirectTo);
 }
 
@@ -470,7 +468,7 @@ export async function logout(formData?: FormData): Promise<void> {
   } catch (error) {
     console.error("Supabase sign-out transport failed:", error);
   }
-  revalidatePath("/", "layout");
+  revalidateDashboardPaths();
   redirect(getLoginPath(redirectTo));
 }
 

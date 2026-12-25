@@ -1,10 +1,20 @@
-import { getGrammarApiLessonBySlug } from "@/features/grammar/lib/grammarApi";
+import {
+  getGrammarApiLessonBySlug,
+  listGrammarApiLessons,
+} from "@/features/grammar/lib/grammarApi";
 import {
   publicApiJsonResponse,
   publicApiOptionsResponse,
 } from "@/lib/api/cors";
 
 export const dynamic = "force-static";
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return listGrammarApiLessons("published").data.map((lesson) => ({
+    slug: lesson.slug,
+  }));
+}
 
 type LessonRouteContext = {
   params: Promise<{

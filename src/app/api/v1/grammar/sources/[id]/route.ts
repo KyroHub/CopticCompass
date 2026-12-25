@@ -1,10 +1,20 @@
-import { getGrammarApiSourceById } from "@/features/grammar/lib/grammarApi";
+import {
+  getGrammarApiSourceById,
+  listGrammarApiSources,
+} from "@/features/grammar/lib/grammarApi";
 import {
   publicApiJsonResponse,
   publicApiOptionsResponse,
 } from "@/lib/api/cors";
 
 export const dynamic = "force-static";
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return listGrammarApiSources().data.map((source) => ({
+    id: source.id,
+  }));
+}
 
 type SourceRouteContext = {
   params: Promise<{

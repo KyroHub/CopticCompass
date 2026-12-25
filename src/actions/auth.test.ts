@@ -326,7 +326,10 @@ describe("auth actions", () => {
       email: "user@example.com",
       password: "password123",
     });
-    expect(revalidatePathMock).toHaveBeenCalledWith("/", "layout");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
+    expect(revalidatePathMock).not.toHaveBeenCalledWith("/", "layout");
   });
 
   it("rejects invalid signup input before contacting Supabase", async () => {
@@ -430,7 +433,10 @@ describe("auth actions", () => {
     });
 
     expect(signOutMock).toHaveBeenCalled();
-    expect(revalidatePathMock).toHaveBeenCalledWith("/", "layout");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
+    expect(revalidatePathMock).not.toHaveBeenCalledWith("/", "layout");
   });
 
   it("returns an inline error when dashboard password confirmation does not match", async () => {
@@ -465,8 +471,10 @@ describe("auth actions", () => {
     expect(updateUserMock).toHaveBeenCalledWith({
       password: "password123",
     });
-    expect(revalidatePathMock).toHaveBeenCalledWith("/", "layout");
     expect(revalidatePathMock).toHaveBeenCalledWith("/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/en/dashboard");
+    expect(revalidatePathMock).toHaveBeenCalledWith("/nl/dashboard");
+    expect(revalidatePathMock).not.toHaveBeenCalledWith("/", "layout");
   });
 
   it("returns a helpful dashboard password error when no authenticated user is present", async () => {

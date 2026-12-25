@@ -1,10 +1,20 @@
-import { getGrammarApiConceptById } from "@/features/grammar/lib/grammarApi";
+import {
+  getGrammarApiConceptById,
+  listGrammarApiConcepts,
+} from "@/features/grammar/lib/grammarApi";
 import {
   publicApiJsonResponse,
   publicApiOptionsResponse,
 } from "@/lib/api/cors";
 
 export const dynamic = "force-static";
+export const dynamicParams = false;
+
+export function generateStaticParams() {
+  return listGrammarApiConcepts().data.map((concept) => ({
+    id: concept.id,
+  }));
+}
 
 type ConceptRouteContext = {
   params: Promise<{

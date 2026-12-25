@@ -10,6 +10,8 @@ import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
 
 import type { Metadata } from "next";
 
+export const dynamicParams = false;
+
 export async function generateMetadata({
   params,
 }: {

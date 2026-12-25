@@ -4,6 +4,8 @@ import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
 
 import type { Metadata } from "next";
 
+export const dynamicParams = false;
+
 function buildContactDescription(locale: "en" | "nl") {
   return locale === "nl"
     ? "Neem contact op met Coptic Compass voor woordenboekfeedback, grammaticavragen, onderzoekssamenwerking, publicatievragen of platformondersteuning."

@@ -12,6 +12,8 @@ import { resolvePublicLocale } from "@/lib/publicLocaleRouting";
 
 import type { Metadata } from "next";
 
+export const dynamicParams = false;
+
 function buildGrammarDescription(locale: "en" | "nl") {
   return locale === "nl"
     ? "Bestudeer gepubliceerde lessen Koptische grammatica met oefeningen, begrippenlijsten en bronverwijzingen voor gestructureerd leren."

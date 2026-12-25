@@ -29,20 +29,12 @@ import { siteConfig } from "@/lib/site";
 import type { Metadata } from "next";
 
 /**
- * Prerenders dictionary entries on first visit (`generateStaticParams` -> `[]`
- * with explicit `dynamicParams = true` to override the parent `[locale]`
- * layout's `dynamicParams = false`) so `next build` stays fast and within
- * deployment output limits while Vercel ISR and Cloudflare cache each rendered
- * entry for the lifetime of the deployment (`dictionary.json` only changes on
- * deploy).
+ * Renders dictionary entries dynamically from the in-memory `dictionary.json`
+ * snapshot (`0` runtime ISR writes, `0` build-output bloat) while `next.config.ts`
+ * attaches `Vercel-CDN-Cache-Control` (plus `CDN-Cache-Control` on full HTML
+ * document requests) so Vercel's regional CDN and downstream CDNs cache
+ * rendered entries at the edge for free.
  */
-export const dynamicParams = true;
-export const revalidate = false;
-
-export function generateStaticParams() {
-  return [];
-}
-
 export async function generateMetadata({
   params,
 }: {
