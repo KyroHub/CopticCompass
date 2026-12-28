@@ -8,7 +8,6 @@ export const grammarMessages = defineMessages({
     "grammar.title": "Coptic Grammar",
     "grammar.subtitle":
       "Interactive lessons and exercises to master the Coptic language.",
-    "grammar.lessonBadge": "Lesson",
     "grammar.openLesson": "Open lesson",
     "grammar.inPreparation": "In preparation",
     "grammar.practiceGrammar": "Practice grammar",
@@ -39,7 +38,6 @@ export const grammarMessages = defineMessages({
     "grammar.title": "Koptische grammatica",
     "grammar.subtitle":
       "Interactieve lessen en oefeningen om de Koptische taal te beheersen.",
-    "grammar.lessonBadge": "Les",
     "grammar.openLesson": "Open les",
     "grammar.inPreparation": "In voorbereiding",
     "grammar.practiceGrammar": "Oefen grammatica",

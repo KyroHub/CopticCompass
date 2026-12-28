@@ -2,6 +2,7 @@ import { getLocalizedPath } from "@/lib/locale";
 import type { Language } from "@/types/i18n";
 
 export type LanguageBadge = "COP" | "NL" | "EN";
+export type PublicationKind = "book" | "teaching-resource";
 export type PublicationStatus = "published" | "forthcoming";
 type PublicationAvailabilityTag = "blocked";
 export type PublicationSortOrder = "popular" | "title";
@@ -18,7 +19,8 @@ export type PublicationBinding =
   | "paperback"
   | "hardcover"
   | "ebook"
-  | "digital";
+  | "digital"
+  | "pdf";
 export type PublicationLinkKind = "purchase" | "reference";
 export type PublicationRepositoryPlatform =
   | "academia"
@@ -36,6 +38,7 @@ export interface PublicationContributor {
   name: string;
   role: PublicationContributorRole;
   entityType?: "Person" | "Organization";
+  orcid?: string;
   description?: LocalizedPublicationText;
 }
 
@@ -70,7 +73,7 @@ export interface PublicationRepositoryLink {
 
 interface PublicationDimensions {
   width: number;
-  thickness: number;
+  thickness?: number;
   height: number;
   unit: "mm";
 }
@@ -79,6 +82,7 @@ interface PublicationFormat {
   id: string;
   binding: PublicationBinding;
   isbn13?: string;
+  pageCount?: number;
   dimensions?: PublicationDimensions;
   links?: PublicationLink[];
 }
@@ -104,6 +108,7 @@ export interface PublicationRights {
   copyrightYear: number;
   holder: string;
   holderType?: "Person" | "Organization";
+  usageStatement?: LocalizedPublicationText;
   notice?: LocalizedPublicationText;
   permissionsContact?: {
     email?: string;
@@ -116,6 +121,7 @@ export interface PublicationImage {
   role: PublicationImageRole;
   src: string;
   alt: LocalizedPublicationText;
+  label?: LocalizedPublicationText;
   width: number;
   height: number;
   editionId?: string;
@@ -139,15 +145,17 @@ export interface PublicationReview {
 
 export interface Publication {
   id: string;
+  kind?: PublicationKind;
   popularityRank: number;
   title: string;
   subtitle?: string;
   lang: LanguageBadge;
   images?: PublicationImage[];
   status: PublicationStatus;
-  freeEbook?: boolean;
+  openAccess?: boolean;
   description: Record<Language, string>;
   doi?: string;
+  relatedIds?: readonly string[];
   contributors?: PublicationContributor[];
   publisher?: PublicationPublisher;
   series?: {
@@ -174,6 +182,7 @@ interface PublicationPurchaseLink {
 const KYRILLOS_WANNES = {
   entityType: "Person",
   name: "Kyrillos Wannes",
+  orcid: "0009-0006-1495-2127",
 } as const;
 
 const ANTWERP_BELGIUM: PublicationPlace = {
@@ -190,7 +199,7 @@ const COPTIC_COMPASS: PublicationPublisher = {
 export const publications: Publication[] = [
   {
     id: "holy-bible-coptic",
-    popularityRank: 4,
+    popularityRank: 5,
     title: "The Holy Bible in Bohairic Coptic",
     subtitle:
       "Old and New Testaments According to the Canon of the Coptic Orthodox Church",
@@ -320,12 +329,16 @@ export const publications: Publication[] = [
   },
   {
     id: "basisgrammatica-bohairisch-koptisch",
-    popularityRank: 6,
+    popularityRank: 7,
     title: "Inleiding tot het Bohairisch Koptisch",
     subtitle: "Basisgrammatica",
     lang: "NL",
     status: "forthcoming",
     doi: "10.5281/zenodo.25485387",
+    relatedIds: [
+      "bohairic-coptic-alphabet-worksheet",
+      "bohairisch-nederlands-woordenboek",
+    ],
     images: [
       {
         id: "front-cover-paperback",
@@ -457,7 +470,7 @@ export const publications: Publication[] = [
   },
   {
     id: "bohairisch-nederlands-woordenboek",
-    popularityRank: 7,
+    popularityRank: 8,
     title: "Bohairisch–Nederlands Woordenboek",
     subtitle: "Een Beknopt Lexicon van het Koptisch",
     lang: "NL",
@@ -554,7 +567,7 @@ export const publications: Publication[] = [
         id: "first-edition",
         editionNumber: 1,
         statement: { en: "First edition", nl: "Eerste editie" },
-        publicationDate: "2026-10",
+        publicationDate: "2026",
         publicationPlace: ANTWERP_BELGIUM,
         formats: [
           {
@@ -692,7 +705,7 @@ export const publications: Publication[] = [
         id: "first-edition",
         editionNumber: 1,
         statement: { en: "First edition", nl: "Eerste editie" },
-        publicationDate: "2026-07",
+        publicationDate: "2026",
         publicationPlace: ANTWERP_BELGIUM,
         formats: [
           {
@@ -841,7 +854,7 @@ export const publications: Publication[] = [
   },
   {
     id: "tales-and-legends-reader",
-    popularityRank: 5,
+    popularityRank: 6,
     title: "Coptic Tales and Legends",
     subtitle: "A Parallel Bohairic–English Reader",
     lang: "EN",
@@ -953,7 +966,7 @@ export const publications: Publication[] = [
     subtitle: "An Initiative for Coptic Revival",
     lang: "EN",
     status: "published",
-    freeEbook: true,
+    openAccess: true,
     doi: "10.5281/zenodo.25167682",
     images: [
       {
@@ -1078,8 +1091,110 @@ export const publications: Publication[] = [
     },
   },
   {
+    id: "bohairic-coptic-alphabet-worksheet",
+    kind: "teaching-resource",
+    popularityRank: 4,
+    title: "The Bohairic Coptic Alphabet",
+    subtitle: "Handwriting and Letter-Tracing Worksheet",
+    lang: "EN",
+    status: "published",
+    openAccess: true,
+    relatedIds: [
+      "basisgrammatica-bohairisch-koptisch",
+      "parallel-paradigms-coptic",
+    ],
+    images: [
+      {
+        id: "page-1-a4",
+        role: "front-cover",
+        label: {
+          en: "Page 1 (Ⲁ–Ⲟⲩ)",
+          nl: "Pagina 1 (Ⲁ–Ⲟⲩ)",
+        },
+        src: "/publications/bohairic-coptic-alphabet-worksheet/front-cover.webp",
+        alt: {
+          en: "Page 1 of The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet (letters Alpha to Ou)",
+          nl: "Pagina 1 van The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet (letters Alpha tot en met Ou)",
+        },
+        width: 1800,
+        height: 2546,
+        editionId: "first-edition",
+        formatId: "pdf-a4",
+      },
+      {
+        id: "page-2-a4",
+        role: "interior",
+        label: {
+          en: "Page 2 (Ⲡ–Ϯ)",
+          nl: "Pagina 2 (Ⲡ–Ϯ)",
+        },
+        src: "/publications/bohairic-coptic-alphabet-worksheet/page-2.webp",
+        alt: {
+          en: "Page 2 of The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet (letters Pi to Ti)",
+          nl: "Pagina 2 van The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet (letters Pi tot en met Ti)",
+        },
+        width: 1800,
+        height: 2546,
+        editionId: "first-edition",
+        formatId: "pdf-a4",
+      },
+    ],
+    description: {
+      en: "An open-access, two-page A4 handwriting and letter-tracing worksheet for beginning learners of Bohairic Coptic. All 32 letters, in majuscule and minuscule form and including the ⲞⲨ ⲟⲩ (Ou/Waw) ligature, are set on a five-line visual guide with stroke-order arrows that follow the letterforms of the Antinoou typeface, followed by two rows of dotted tracing and a free-writing row. Each letter is given with its English name as attested in Parallel Paradigms of Bohairic and Sahidic Coptic (Wannes 2026), its modern liturgical Bohairic pronunciation, and an example word with English gloss. Adapted from pp. 10–11 of Wannes, Inleiding tot het Bohairisch Koptisch: Basisgrammatica, Deel I (forthcoming, ed. J. van der Vliet). Published by Coptic Compass; free for personal and classroom study.",
+      nl: "Een vrij toegankelijk (open-access) A4-schrijf- en overtrekwerkblad van twee pagina’s voor beginnende leerders van het Bohairisch Koptisch. Alle 32 letters, in majuskel- en minuskelvorm en inclusief de ligatuur ⲞⲨ ⲟⲩ (Ou/Waw), staan op een vijflijnig visueel schrijfraster met schrijfrichtingspijlen volgens de lettervormen van het lettertype Antinoou, gevolgd door twee rijen stippellijnen om over te trekken en een rij om vrij te schrijven. Elke letter wordt weergegeven met haar Engelse naam zoals geattesteerd in Parallel Paradigms of Bohairic and Sahidic Coptic (Wannes 2026), haar moderne liturgisch-Bohairische uitspraak en een voorbeeldwoord met Engelse vertaling. Bewerkt naar p. 10–11 van Wannes, Inleiding tot het Bohairisch Koptisch: Basisgrammatica, Deel I (te verschijnen, red. J. van der Vliet). Uitgegeven door Coptic Compass; vrij voor persoonlijk gebruik en onderwijs.",
+    },
+    contributors: [
+      { ...KYRILLOS_WANNES, role: "author" },
+      {
+        entityType: "Organization",
+        name: "Coptic Compass",
+        role: "typesetting",
+      },
+    ],
+    publisher: COPTIC_COMPASS,
+    editions: [
+      {
+        id: "first-edition",
+        editionNumber: 1,
+        statement: { en: "First edition", nl: "Eerste editie" },
+        publicationDate: "2026",
+        publicationPlace: ANTWERP_BELGIUM,
+        formats: [
+          {
+            id: "pdf-a4",
+            binding: "pdf",
+            pageCount: 2,
+            dimensions: {
+              width: 210,
+              height: 297,
+              unit: "mm",
+            },
+          },
+        ],
+      },
+    ],
+    repositories: [
+      {
+        platform: "academia",
+        url: "https://www.academia.edu/185042051",
+      },
+    ],
+    rights: {
+      copyrightYear: 2026,
+      holder: "Kyrillos Wannes",
+      usageStatement: {
+        en: "Open access — free for personal and classroom study",
+        nl: "Open access — vrij voor persoonlijk gebruik en onderwijs",
+      },
+      permissionsContact: {
+        email: "copticcompass.app@gmail.com",
+        url: "/contact",
+      },
+    },
+  },
+  {
     id: "speak-with-us-coptic-curriculum",
-    popularityRank: 8,
+    popularityRank: 9,
     title: "Speak with Us",
     subtitle: "A Bohairic Coptic Curriculum",
     lang: "EN",
@@ -1118,6 +1233,34 @@ export function getPublicationPath(id: string, locale?: Language) {
  */
 export function getPublicationDoiUrl(doi: string) {
   return `https://doi.org/${doi}`;
+}
+
+/**
+ * Returns the canonical HTTPS profile URL for a bare ORCID iD.
+ */
+export function getOrcidUrl(orcid: string) {
+  return `https://orcid.org/${orcid}`;
+}
+
+/**
+ * Resolves the normalized work kind for a publication, defaulting to `"book"`.
+ */
+export function getPublicationKind(publication: Publication): PublicationKind {
+  return publication.kind ?? "book";
+}
+
+/**
+ * Returns the localized singular category label for a publication kind.
+ */
+export function getPublicationKindLabel(
+  kind: PublicationKind,
+  language: Language,
+) {
+  const labels: Record<PublicationKind, Record<Language, string>> = {
+    book: { en: "Book", nl: "Boek" },
+    "teaching-resource": { en: "Teaching resource", nl: "Lesmateriaal" },
+  };
+  return labels[kind][language];
 }
 
 /**
@@ -1233,6 +1376,7 @@ function joinLocalizedRoleLabels(labels: readonly string[]) {
 }
 
 interface PublicationAttributionGroup {
+  contributors: Array<{ name: string; orcid?: string }>;
   descriptions: string[];
   label: string;
   names: string;
@@ -1310,6 +1454,10 @@ export function getPublicationPrimaryAttribution(
   );
 
   return {
+    contributors: primaryContributors.map((contributor) => ({
+      name: contributor.name,
+      ...(contributor.orcid ? { orcid: contributor.orcid } : {}),
+    })),
     descriptions,
     label: joinLocalizedRoleLabels(
       mergedRoles.map((role, index) => {
@@ -1337,6 +1485,7 @@ export function getPublicationHeroSecondaryCredits(
   description: string;
   key: string;
   name: string;
+  orcid?: string;
   roleLabel: string;
 }> {
   const primaryAttribution = getPublicationPrimaryAttribution(
@@ -1345,7 +1494,7 @@ export function getPublicationHeroSecondaryCredits(
   );
   const primaryNames = new Set(
     primaryAttribution
-      ? primaryAttribution.names.split(", ").map((name) => name.trim())
+      ? primaryAttribution.contributors.map((contributor) => contributor.name)
       : [],
   );
   const primaryRoleSet = new Set(primaryAttribution?.roles ?? []);
@@ -1368,7 +1517,12 @@ export function getPublicationHeroSecondaryCredits(
 
   const grouped = new Map<
     string,
-    { description: string; name: string; roles: PublicationContributorRole[] }
+    {
+      description: string;
+      name: string;
+      orcid?: string;
+      roles: PublicationContributorRole[];
+    }
   >();
 
   for (const contributor of secondary) {
@@ -1385,10 +1539,14 @@ export function getPublicationHeroSecondaryCredits(
       if (!existing.description && description) {
         existing.description = description;
       }
+      if (!existing.orcid && contributor.orcid) {
+        existing.orcid = contributor.orcid;
+      }
     } else {
       grouped.set(contributor.name, {
         description,
         name: contributor.name,
+        ...(contributor.orcid ? { orcid: contributor.orcid } : {}),
         roles: [contributor.role],
       });
     }
@@ -1398,6 +1556,7 @@ export function getPublicationHeroSecondaryCredits(
     description: entry.description,
     key: `${entry.name}-${entry.roles.join("-")}`,
     name: entry.name,
+    ...(entry.orcid ? { orcid: entry.orcid } : {}),
     roleLabel: joinLocalizedRoleLabels(
       entry.roles.map((role, index) => {
         const label = getPublicationContributorRoleLabel(role, language);
@@ -1634,13 +1793,15 @@ export function getPublicationBindingLabel(
     hardcover: { en: "Hardcover", nl: "Hardcover" },
     ebook: { en: "Ebook", nl: "E-book" },
     digital: { en: "Digital", nl: "Digitaal" },
+    pdf: { en: "PDF (A4)", nl: "PDF (A4)" },
   };
   return labels[binding][language];
 }
 
 /**
  * Formats millimetre dimensions in the documented width × thickness × height
- * order without losing supplied decimal precision.
+ * order for bound volumes, or width × height for flat sheet resources, without
+ * losing supplied decimal precision.
  */
 export function formatPublicationDimensions(
   dimensions: PublicationDimensions,
@@ -1650,7 +1811,11 @@ export function formatPublicationDimensions(
     language === "nl" ? "nl-BE" : "en-GB",
     { maximumFractionDigits: 2 },
   );
-  return [dimensions.width, dimensions.thickness, dimensions.height]
+  const values =
+    dimensions.thickness !== undefined
+      ? [dimensions.width, dimensions.thickness, dimensions.height]
+      : [dimensions.width, dimensions.height];
+  return values
     .map((value) => formatter.format(value))
     .join(" × ")
     .concat(` ${dimensions.unit}`);
@@ -1710,6 +1875,11 @@ export function getRelatedPublications(id: string, limit = 3) {
     return [];
   }
 
+  const explicitOrder = new Map(
+    (currentPublication.relatedIds ?? []).map(
+      (relatedId, index) => [relatedId, index] as const,
+    ),
+  );
   const currentHumanContributors = new Set(
     (currentPublication.contributors ?? [])
       .filter((contributor) => contributor.entityType !== "Organization")
@@ -1721,6 +1891,12 @@ export function getRelatedPublications(id: string, limit = 3) {
     .sort((left, right) => {
       const scorePublication = (candidate: Publication) => {
         let score = 0;
+        const explicitIndex = explicitOrder.get(candidate.id);
+        if (explicitIndex !== undefined) {
+          score += 100 - explicitIndex * 10;
+        } else if (candidate.relatedIds?.includes(currentPublication.id)) {
+          score += 50;
+        }
         if (candidate.lang === currentPublication.lang) {
           score += 3;
         }
@@ -1746,6 +1922,16 @@ export function getRelatedPublications(id: string, limit = 3) {
 
       if (rightScore !== leftScore) {
         return rightScore - leftScore;
+      }
+
+      const leftExplicitIndex = explicitOrder.get(left.id);
+      const rightExplicitIndex = explicitOrder.get(right.id);
+      if (
+        leftExplicitIndex !== undefined &&
+        rightExplicitIndex !== undefined &&
+        leftExplicitIndex !== rightExplicitIndex
+      ) {
+        return leftExplicitIndex - rightExplicitIndex;
       }
 
       return left.popularityRank - right.popularityRank;
@@ -1777,7 +1963,11 @@ export function buildPublicationDescription(
   publication: Publication,
   locale: Language = "en",
 ) {
-  const formatLabel = locale === "nl" ? "boek" : "book";
+  const kind = getPublicationKind(publication);
+  const baseKindLabel = getPublicationKindLabel(kind, locale);
+  const formatLabel = publication.openAccess
+    ? `Open-access ${baseKindLabel.toLocaleLowerCase(locale)}`
+    : baseKindLabel;
   let availabilityLabel =
     locale === "nl" ? "Binnenkort beschikbaar." : "Forthcoming.";
 
@@ -1843,6 +2033,7 @@ export function buildPublicationSearchText(
     ...edition.formats.flatMap((format) => [
       getPublicationBindingLabel(format.binding, locale),
       format.isbn13,
+      format.pageCount ? `${format.pageCount} pp` : "",
       format.dimensions
         ? formatPublicationDimensions(format.dimensions, locale)
         : "",
@@ -1853,6 +2044,8 @@ export function buildPublicationSearchText(
     (contributor) => [
       contributor.name,
       contributor.role,
+      contributor.orcid,
+      contributor.orcid ? `orcid ${getOrcidUrl(contributor.orcid)}` : "",
       getLocalizedPublicationText(
         contributor.description,
         locale,
@@ -1873,9 +2066,14 @@ export function buildPublicationSearchText(
     record.recordedAt,
     getLocalizedPublicationText(record.label, locale, publication.lang),
   ]);
-  let freeEbookText = "";
-  if (publication.freeEbook) {
-    freeEbookText = locale === "nl" ? "gratis e-book free ebook" : "free ebook";
+  const kind = getPublicationKind(publication);
+  const kindLabel = getPublicationKindLabel(kind, locale);
+  let openAccessText = "";
+  if (publication.openAccess) {
+    const hasEbookBinding =
+      getPublicationBindings(publication).includes("ebook");
+    const ebookTokens = hasEbookBinding ? " free ebook gratis e-book" : "";
+    openAccessText = `open access open-access free gratis${ebookTokens}`;
   }
 
   return [
@@ -1883,7 +2081,9 @@ export function buildPublicationSearchText(
     publication.subtitle,
     publication.lang,
     publication.status,
-    freeEbookText,
+    kind,
+    kindLabel,
+    openAccessText,
     publication.availabilityNotice?.tag,
     publication.availabilityNotice?.note[locale],
     publication.description[locale],

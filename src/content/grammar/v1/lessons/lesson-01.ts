@@ -175,6 +175,36 @@ export const grammarLesson01Document: GrammarLessonDocument = {
               },
             ],
           },
+          {
+            type: "callout",
+            tone: "info",
+            title: {
+              en: "Companion Teaching Resource: The Bohairic Alphabet",
+              nl: "Lesmateriaal: Het Bohairische alfabet",
+            },
+            blocks: [
+              paragraph(
+                text(
+                  "New to reading or writing the Bohairic script? Practice all 32 letters—including the ",
+                ),
+                coptic("ⲞⲨ"),
+                text(" "),
+                coptic("ⲟⲩ"),
+                text(
+                  " (Ou/Waw) ligature, stroke-order guides, and modern liturgical Bohairic pronunciation—with the open-access printable A4 worksheet ",
+                ),
+                link(
+                  "/publications/bohairic-coptic-alphabet-worksheet",
+                  em(
+                    "The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet",
+                  ),
+                ),
+                text(
+                  ", adapted from the alphabet overview preceding this lesson.",
+                ),
+              ),
+            ],
+          },
         ],
         nl: [
           {
@@ -224,6 +254,36 @@ export const grammarLesson01Document: GrammarLessonDocument = {
                   },
                 ],
               },
+            ],
+          },
+          {
+            type: "callout",
+            tone: "info",
+            title: {
+              en: "Companion Teaching Resource: The Bohairic Alphabet",
+              nl: "Lesmateriaal: Het Bohairische alfabet",
+            },
+            blocks: [
+              paragraph(
+                text(
+                  "Nieuw met het lezen of schrijven van het Bohairische schrift? Oefen alle 32 letters—inclusief de ligatuur ",
+                ),
+                coptic("ⲞⲨ"),
+                text(" "),
+                coptic("ⲟⲩ"),
+                text(
+                  " (Ou/Waw), schrijfrichtingspijlen en de moderne liturgisch-Bohairische uitspraak—met het vrij toegankelijke (open-access) A4-werkblad ",
+                ),
+                link(
+                  "/publications/bohairic-coptic-alphabet-worksheet",
+                  em(
+                    "The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet",
+                  ),
+                ),
+                text(
+                  ", bewerkt naar het alfabetoverzicht dat aan deze les voorafgaat.",
+                ),
+              ),
             ],
           },
         ],

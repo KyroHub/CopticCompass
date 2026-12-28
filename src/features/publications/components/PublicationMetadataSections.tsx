@@ -9,9 +9,12 @@ import {
   formatPublicationDate,
   formatPublicationDimensions,
   getLocalizedPublicationText,
+  getOrcidUrl,
   getPublicationBindingLabel,
   getPublicationBindings,
   getPublicationDoiUrl,
+  getPublicationKind,
+  getPublicationKindLabel,
   getPublicationLanguageLabel,
   getPublicationPlaceLabel,
   getPublicationPrimaryAttribution,
@@ -51,8 +54,36 @@ type GroupedContributorCredit = {
   description: string;
   key: string;
   name: string;
+  orcid?: string;
   roleLabel: string;
 };
+
+export function OrcidBadgeLink({
+  name,
+  orcid,
+}: {
+  name: string;
+  orcid: string;
+}) {
+  return (
+    <a
+      href={getOrcidUrl(orcid)}
+      target="_blank"
+      rel="noopener noreferrer"
+      aria-label={`${name} — ORCID ${orcid}`}
+      title={`ORCID ${orcid}`}
+      className="ml-1.5 inline-flex h-4 w-4 shrink-0 translate-y-[-0.5px] items-center justify-center rounded-full align-middle transition-transform hover:scale-110 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/45"
+    >
+      <svg viewBox="0 0 256 256" className="h-4 w-4" aria-hidden="true">
+        <circle cx="128" cy="128" r="128" fill="#A6CE39" />
+        <path
+          fill="#FFFFFF"
+          d="M86.3 186.2H70.9V79.1h15.4v107.1zM108.9 79.1h41.6c39.6 0 57 28.3 57 53.6 0 27.5-21.5 53.6-56.8 53.6h-41.8V79.1zm15.4 93.3h24.5c34.9 0 42.9-26.5 42.9-39.7C191.7 111.2 178 93 148 93h-23.7v79.4zM88.7 56.8c0 5.5-4.5 10.1-10.1 10.1s-10.1-4.6-10.1-10.1c0-5.6 4.5-10.1 10.1-10.1s10.1 4.6 10.1 10.1z"
+        />
+      </svg>
+    </a>
+  );
+}
 
 function CopyValueButton({
   copiedLabel,
@@ -134,7 +165,7 @@ function buildSupportingCredits(
   );
   const primaryNames = new Set(
     primaryAttribution
-      ? primaryAttribution.names.split(", ").map((name) => name.trim())
+      ? primaryAttribution.contributors.map((contributor) => contributor.name)
       : [],
   );
   const primaryRoles = new Set(primaryAttribution?.roles ?? []);
@@ -150,6 +181,7 @@ function buildSupportingCredits(
     {
       description: string;
       name: string;
+      orcid?: string;
       roles: PublicationContributorRole[];
     }
   >();
@@ -169,10 +201,14 @@ function buildSupportingCredits(
       if (!existing.description && description) {
         existing.description = description;
       }
+      if (!existing.orcid && contributor.orcid) {
+        existing.orcid = contributor.orcid;
+      }
     } else {
       grouped.set(contributor.name, {
         description,
         name: contributor.name,
+        ...(contributor.orcid ? { orcid: contributor.orcid } : {}),
         roles: [contributor.role],
       });
     }
@@ -182,6 +218,7 @@ function buildSupportingCredits(
     description: entry.description,
     key: `${entry.name}-${entry.roles.join("-")}`,
     name: entry.name,
+    ...(entry.orcid ? { orcid: entry.orcid } : {}),
     roleLabel: joinRoleLabels(
       entry.roles.map((role, index) => {
         const label = t(CONTRIBUTOR_ROLE_KEYS[role]);
@@ -221,7 +258,7 @@ export function PublicationSpecificationsPanel({
   const firstEdition = publication.editions?.[0];
   const formatsWithSpecs = (publication.editions ?? []).flatMap((edition) =>
     edition.formats.filter((format) =>
-      Boolean(format.isbn13 || format.dimensions),
+      Boolean(format.isbn13 || format.pageCount || format.dimensions),
     ),
   );
   const supportingCredits = buildSupportingCredits(publication, language, t);
@@ -292,6 +329,15 @@ export function PublicationSpecificationsPanel({
       key: "edition",
       label: t("publications.edition"),
       value: editionSummary,
+    });
+  }
+
+  const kind = getPublicationKind(publication);
+  if (kind !== "book") {
+    fields.push({
+      key: "kind",
+      label: t("publications.type"),
+      value: getPublicationKindLabel(kind, language),
     });
   }
 
@@ -372,7 +418,12 @@ export function PublicationSpecificationsPanel({
       label: credit.roleLabel,
       value: (
         <span>
-          {credit.name}
+          <span className="inline-flex items-center">
+            {credit.name}
+            {credit.orcid ? (
+              <OrcidBadgeLink name={credit.name} orcid={credit.orcid} />
+            ) : null}
+          </span>
           {credit.description ? (
             <span className="mt-0.5 block text-xs font-normal text-muted">
               {credit.description}
@@ -384,6 +435,13 @@ export function PublicationSpecificationsPanel({
   }
 
   const rights = publication.rights;
+  const rightsUsageLabel = rights?.usageStatement
+    ? getLocalizedPublicationText(
+        rights.usageStatement,
+        language,
+        publication.lang,
+      )
+    : t("publications.allRightsReserved");
   const officialRightsNotice = rights?.notice
     ? getLocalizedPublicationText(rights.notice, language, publication.lang)
     : "";
@@ -467,6 +525,16 @@ export function PublicationSpecificationsPanel({
                       </dd>
                     </div>
                   ) : null}
+                  {format.pageCount ? (
+                    <div>
+                      <dt className="text-[11px] font-semibold uppercase tracking-widest text-muted">
+                        {t("publications.pages")}
+                      </dt>
+                      <dd className="mt-1 text-sm font-semibold tabular-nums text-ink">
+                        {format.pageCount}
+                      </dd>
+                    </div>
+                  ) : null}
                   {format.dimensions ? (
                     <div>
                       <dt className="text-[11px] font-semibold uppercase tracking-widest text-muted">
@@ -503,8 +571,7 @@ export function PublicationSpecificationsPanel({
         <div className="space-y-1.5 border-t border-line bg-surface/50 px-6 py-3.5 text-xs text-muted md:px-8">
           <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
             <span>
-              © {rights.copyrightYear} {rights.holder} ·{" "}
-              {t("publications.allRightsReserved")}
+              © {rights.copyrightYear} {rights.holder} · {rightsUsageLabel}
             </span>{" "}
             {contactHref && isInternalContactUrl ? (
               <Link

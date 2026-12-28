@@ -17,7 +17,10 @@ import type { GrammarLessonReference } from "@/features/grammar/lib/grammarConte
 import { PublicationCiteShareBar } from "@/features/publications/components/PublicationCiteShareBar";
 import { PublicationDualScriptText } from "@/features/publications/components/PublicationDualScriptText";
 import { PublicationImageGallery } from "@/features/publications/components/PublicationImageGallery";
-import { PublicationSpecificationsPanel } from "@/features/publications/components/PublicationMetadataSections";
+import {
+  OrcidBadgeLink,
+  PublicationSpecificationsPanel,
+} from "@/features/publications/components/PublicationMetadataSections";
 import {
   PublicationReviewsSection,
   ReviewStars,
@@ -27,6 +30,8 @@ import {
   getPublicationBindingLabel,
   getPublicationHeroSecondaryCredits,
   getPublicationImage,
+  getPublicationKind,
+  getPublicationKindLabel,
   getPublicationPath,
   getPublicationPrimaryAttribution,
   getPublicationPrimaryContributorNames,
@@ -89,14 +94,18 @@ export default function PublicationDetailPageClient({
 
   const isForthcoming = publication.status === "forthcoming";
   const isBlocked = publication.availabilityNotice?.tag === "blocked";
-  const hasFreeEbook = Boolean(publication.freeEbook);
+  const hasOpenAccess = Boolean(publication.openAccess);
+  const kind = getPublicationKind(publication);
+  const nonBookKindLabel =
+    kind !== "book" ? getPublicationKindLabel(kind, language) : null;
   const volumeLabel = getPublicationVolumeLabel(publication, language);
   const reviews = publication.reviews ?? [];
   const hasReviews = reviews.length > 0;
   const hasTopRowMetadata =
     isForthcoming ||
     isBlocked ||
-    hasFreeEbook ||
+    hasOpenAccess ||
+    Boolean(nonBookKindLabel) ||
     Boolean(volumeLabel) ||
     hasReviews;
 
@@ -178,9 +187,15 @@ export default function PublicationDetailPageClient({
                   </Badge>
                 ) : null}
 
-                {hasFreeEbook ? (
+                {hasOpenAccess ? (
                   <Badge tone="coptic" size="sm">
-                    {t("publications.tag.freeEbook")}
+                    {t("publications.tag.openAccess")}
+                  </Badge>
+                ) : null}
+
+                {nonBookKindLabel ? (
+                  <Badge tone="brand" size="sm">
+                    {nonBookKindLabel}
                   </Badge>
                 ) : null}
 
@@ -227,15 +242,32 @@ export default function PublicationDetailPageClient({
             {primaryAttribution || heroSecondaryCredits.length > 0 ? (
               <div className="space-y-1.5">
                 {primaryAttribution ? (
-                  <p className="text-base font-semibold text-ink">
+                  <p className="flex flex-wrap items-center text-base font-semibold text-ink">
                     <span className="text-muted">
                       {primaryAttribution.label}
                     </span>
-                    {" · "}
-                    {primaryAttribution.names}
+                    <span className="mx-1.5 text-muted" aria-hidden="true">
+                      ·
+                    </span>
+                    {primaryAttribution.contributors.map(
+                      (contributor, index) => (
+                        <span
+                          key={contributor.name}
+                          className="inline-flex items-center"
+                        >
+                          {index > 0 ? <span className="mr-1.5">,</span> : null}
+                          <span>{contributor.name}</span>
+                          {contributor.orcid ? (
+                            <OrcidBadgeLink
+                              name={contributor.name}
+                              orcid={contributor.orcid}
+                            />
+                          ) : null}
+                        </span>
+                      ),
+                    )}
                     {primaryAttribution.descriptions.length > 0 ? (
-                      <span className="font-normal text-muted">
-                        {" "}
+                      <span className="ml-1.5 font-normal text-muted">
                         ({primaryAttribution.descriptions.join(", ")})
                       </span>
                     ) : null}
@@ -247,7 +279,7 @@ export default function PublicationDetailPageClient({
                     {heroSecondaryCredits.map((credit, index) => (
                       <span
                         key={credit.key}
-                        className="inline-flex flex-wrap items-baseline gap-1"
+                        className="inline-flex flex-wrap items-center gap-1"
                       >
                         {index > 0 ? (
                           <span
@@ -258,8 +290,14 @@ export default function PublicationDetailPageClient({
                           </span>
                         ) : null}
                         <span className="text-muted">{credit.roleLabel}:</span>
-                        <span className="font-semibold text-ink">
+                        <span className="inline-flex items-center font-semibold text-ink">
                           {credit.name}
+                          {credit.orcid ? (
+                            <OrcidBadgeLink
+                              name={credit.name}
+                              orcid={credit.orcid}
+                            />
+                          ) : null}
                         </span>
                         {credit.description ? (
                           <span className="text-xs text-muted">
@@ -336,7 +374,7 @@ export default function PublicationDetailPageClient({
               {repositories.length > 0 ? (
                 <div className="space-y-2">
                   <p className="text-[11px] font-semibold uppercase tracking-widest text-muted">
-                    {hasFreeEbook
+                    {hasOpenAccess
                       ? t("publications.cta.openAccessDigital")
                       : t("publications.cta.repositoryPreviews")}
                   </p>
@@ -350,6 +388,8 @@ export default function PublicationDetailPageClient({
                       const platformLabel = getPublicationRepositoryLabel(
                         repository.platform,
                       );
+                      const isPrimaryOpenAccessCta =
+                        hasOpenAccess && purchaseLinks.length === 0;
 
                       return (
                         <a
@@ -360,12 +400,15 @@ export default function PublicationDetailPageClient({
                           aria-label={platformLabel}
                           className={buttonClassName({
                             className: cx(
-                              "inline-flex w-full items-center justify-center gap-2 px-3.5 sm:w-auto sm:px-4",
+                              "inline-flex w-full items-center justify-center gap-2 px-3.5 sm:w-auto",
+                              isPrimaryOpenAccessCta ? "sm:px-5" : "sm:px-4",
                               repositories.length % 2 === 1 &&
                                 "last:col-span-2 sm:last:col-span-1",
                             ),
-                            size: "sm",
-                            variant: "secondary",
+                            size: isPrimaryOpenAccessCta ? "md" : "sm",
+                            variant: isPrimaryOpenAccessCta
+                              ? "primary"
+                              : "secondary",
                           })}
                         >
                           <RepositoryPlatformIcon
@@ -538,10 +581,10 @@ export default function PublicationDetailPageClient({
                       {relatedPublication.status !== "forthcoming" &&
                       relatedPublication.availabilityNotice?.tag !==
                         "blocked" &&
-                      relatedPublication.freeEbook ? (
+                      relatedPublication.openAccess ? (
                         <div>
                           <Badge tone="coptic" size="xs">
-                            {t("publications.tag.freeEbook")}
+                            {t("publications.tag.openAccess")}
                           </Badge>
                         </div>
                       ) : null}

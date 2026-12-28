@@ -6,7 +6,7 @@ import {
   getGrammarConceptAnchorId,
   getGrammarLessonAbbreviationAnchorId,
 } from "@/features/grammar/lib/grammarPresentation";
-import { getEntryPath } from "@/lib/locale";
+import { getEntryPath, getLocalizedPath } from "@/lib/locale";
 import type { Language } from "@/types/i18n";
 
 import type { ReactNode } from "react";
@@ -301,11 +301,18 @@ function renderInlineNode(
           [{node.ref}]
         </sup>
       );
-    case "link":
+    case "link": {
+      const resolvedHref =
+        node.href.startsWith("/") &&
+        !node.href.startsWith("/en/") &&
+        !node.href.startsWith("/nl/")
+          ? getLocalizedPath(language, node.href)
+          : node.href;
+
       return (
         <a
           key={key}
-          href={node.href}
+          href={resolvedHref}
           className="text-coptic underline underline-offset-4 transition-colors hover:text-ink"
         >
           <GrammarInlineRenderer
@@ -317,6 +324,7 @@ function renderInlineNode(
           />
         </a>
       );
+    }
     default: {
       const exhaustiveCheck: never = node;
       return exhaustiveCheck;

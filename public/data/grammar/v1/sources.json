@@ -11,6 +11,15 @@
       "url": "/publications/basisgrammatica-bohairisch-koptisch",
       "publicationId": "basisgrammatica-bohairisch-koptisch",
       "comingSoon": true
+    },
+    {
+      "id": "grammar.source.bohairic-coptic-alphabet-worksheet",
+      "title": "The Bohairic Coptic Alphabet",
+      "subtitle": "Handwriting and Letter-Tracing Worksheet",
+      "author": "Kyrillos Wannes",
+      "year": "2026",
+      "url": "/publications/bohairic-coptic-alphabet-worksheet",
+      "publicationId": "bohairic-coptic-alphabet-worksheet"
     }
   ]
 }

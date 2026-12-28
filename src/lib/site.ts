@@ -29,6 +29,8 @@ function getDictionaryEntryCount() {
 
 const siteAuthor = {
   name: "Kyrillos Wannes",
+  orcid: "0009-0006-1495-2127",
+  orcidUrl: "https://orcid.org/0009-0006-1495-2127",
   twitter: "@kyrilloswannes",
   github: "https://github.com/KyroHub",
 };

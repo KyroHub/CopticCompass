@@ -38,6 +38,8 @@ import {
   getPublicationBindingLabel,
   getPublicationBindings,
   getPublicationImage,
+  getPublicationKind,
+  getPublicationKindLabel,
   getPublicationPath,
   getPublicationPrimaryAttribution,
   getPublicationVolumeLabel,
@@ -52,6 +54,7 @@ import {
   filterAndSortPublications,
   parsePublicationsUrlSearchParams,
   serializePublicationsUrlSearchParams,
+  type PublicationKindFilter,
   type PublicationLanguageFilter,
   type PublicationsCatalogFilterState,
   type PublicationStatusFilter,
@@ -60,6 +63,11 @@ import { cx } from "@/lib/classes";
 import { appendSearchAndHash, getLocalizedHomePath } from "@/lib/locale";
 import type { Language } from "@/types/i18n";
 
+const kindFilterOptions: PublicationKindFilter[] = [
+  "ALL",
+  "book",
+  "teaching-resource",
+];
 const languageFilterOptions: PublicationLanguageFilter[] = [
   "ALL",
   "COP",
@@ -264,20 +272,28 @@ function PublicationTile({
       label: t("publications.status.blocked"),
       tone: "danger",
     };
-  } else if (pub.freeEbook) {
+  } else if (pub.openAccess) {
     coverBadge = {
       className: "border-coptic/30 bg-surface/95 shadow-xs backdrop-blur-sm",
-      label: t("publications.tag.freeEbook"),
+      label: t("publications.tag.openAccess"),
       tone: "coptic",
     };
   }
   const primaryAttribution = getPublicationPrimaryAttribution(pub, language);
+  const kind = getPublicationKind(pub);
+  const nonBookKindLabel =
+    kind !== "book" ? getPublicationKindLabel(kind, language) : null;
   const volumeLabel = getPublicationVolumeLabel(pub, language);
   const publicationYear = getPublicationYear(pub);
   const bindingLabels = getPublicationBindings(pub).map((binding) =>
     getPublicationBindingLabel(binding, language),
   );
-  const metadataLine = [volumeLabel, publicationYear, ...bindingLabels]
+  const metadataLine = [
+    nonBookKindLabel,
+    volumeLabel,
+    publicationYear,
+    ...bindingLabels,
+  ]
     .filter(Boolean)
     .join(" · ");
 
@@ -349,8 +365,13 @@ export default function PublicationsPageClient() {
     window.history.replaceState(window.history.state, "", nextUrl);
   }, [catalogState]);
 
-  const { query, selectedLanguage, selectedSort, selectedStatus } =
-    catalogState;
+  const {
+    query,
+    selectedKind,
+    selectedLanguage,
+    selectedSort,
+    selectedStatus,
+  } = catalogState;
   const deferredQuery = useDeferredValue(query);
 
   const setQuery = useCallback((value: string) => {
@@ -358,6 +379,9 @@ export default function PublicationsPageClient() {
   }, []);
   const setSelectedSort = useCallback((value: PublicationSortOrder) => {
     setCatalogState((current) => ({ ...current, selectedSort: value }));
+  }, []);
+  const setSelectedKind = useCallback((value: PublicationKindFilter) => {
+    setCatalogState((current) => ({ ...current, selectedKind: value }));
   }, []);
   const setSelectedLanguage = useCallback(
     (value: PublicationLanguageFilter) => {
@@ -371,6 +395,7 @@ export default function PublicationsPageClient() {
   const resetFiltersOnly = useCallback(() => {
     setCatalogState((current) => ({
       ...current,
+      selectedKind: "ALL",
       selectedLanguage: "ALL",
       selectedSort: "popular",
       selectedStatus: "ALL",
@@ -381,6 +406,7 @@ export default function PublicationsPageClient() {
   }, []);
 
   const narrowingFilterCount = [
+    selectedKind !== "ALL",
     selectedLanguage !== "ALL",
     selectedStatus !== "ALL",
   ].filter(Boolean).length;
@@ -389,23 +415,32 @@ export default function PublicationsPageClient() {
   const hasAnyActiveRefinement =
     narrowingFilterCount > 0 || hasNonDefaultSort || hasQuery;
 
-  const { languageCounts, statusCounts } = useMemo(
+  const { kindCounts, languageCounts, statusCounts } = useMemo(
     () =>
       computePublicationsFacetCounts(
         publications,
         {
           query: deferredQuery,
+          selectedKind,
           selectedLanguage,
           selectedStatus,
         },
         language,
       ),
-    [deferredQuery, language, selectedLanguage, selectedStatus],
+    [deferredQuery, language, selectedKind, selectedLanguage, selectedStatus],
   );
 
   const sortOptions = sortOrderOptions.map((sortOption) => ({
     label: t(`publications.sort.${sortOption}`),
     value: sortOption,
+  }));
+  const kindOptions = kindFilterOptions.map((kindOption) => ({
+    count: kindCounts[kindOption],
+    label:
+      kindOption === "ALL"
+        ? t("publications.type.all")
+        : t(`publications.type.${kindOption}`),
+    value: kindOption,
   }));
   const statusOptions = statusFilterOptions.map((status) => ({
     count: statusCounts[status],
@@ -431,13 +466,21 @@ export default function PublicationsPageClient() {
         publications,
         {
           query: deferredQuery,
+          selectedKind,
           selectedLanguage,
           selectedSort,
           selectedStatus,
         },
         language,
       ),
-    [deferredQuery, language, selectedLanguage, selectedSort, selectedStatus],
+    [
+      deferredQuery,
+      language,
+      selectedKind,
+      selectedLanguage,
+      selectedSort,
+      selectedStatus,
+    ],
   );
 
   const activeChips: Array<{
@@ -445,6 +488,13 @@ export default function PublicationsPageClient() {
     label: string;
     onRemove: () => void;
   }> = [];
+  if (selectedKind !== "ALL") {
+    activeChips.push({
+      key: `type-${selectedKind}`,
+      label: `${t("publications.type")}: ${t(`publications.type.${selectedKind}`)}`,
+      onRemove: () => setSelectedKind("ALL"),
+    });
+  }
   if (selectedStatus !== "ALL") {
     activeChips.push({
       key: `status-${selectedStatus}`,
@@ -566,6 +616,25 @@ export default function PublicationsPageClient() {
                       options={sortOptions}
                       tone="brand"
                       value={selectedSort}
+                      variant="flush"
+                    />
+                  </div>
+                  <div className="grid gap-3 border-t border-line py-3.5 md:grid-cols-[8rem_minmax(0,1fr)] md:items-center">
+                    <span className="flex items-center text-xs font-semibold uppercase tracking-widest text-muted md:h-11">
+                      {t("publications.type")}
+                    </span>
+                    <SegmentedControl
+                      className="w-full min-w-0"
+                      controlClassName="mt-0"
+                      label={t("publications.type")}
+                      labelClassName="sr-only"
+                      layout="wrap"
+                      onChange={(value) =>
+                        setSelectedKind(value as PublicationKindFilter)
+                      }
+                      options={kindOptions}
+                      tone="brand"
+                      value={selectedKind}
                       variant="flush"
                     />
                   </div>

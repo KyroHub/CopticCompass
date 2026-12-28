@@ -111,6 +111,59 @@
                     ]
                   }
                 ]
+              },
+              {
+                "type": "callout",
+                "tone": "info",
+                "title": {
+                  "en": "Companion Teaching Resource: The Bohairic Alphabet",
+                  "nl": "Lesmateriaal: Het Bohairische alfabet"
+                },
+                "blocks": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "New to reading or writing the Bohairic script? Practice all 32 letters—including the "
+                      },
+                      {
+                        "type": "coptic",
+                        "text": "ⲞⲨ",
+                        "dictionaryEntryId": "377"
+                      },
+                      { "type": "text", "text": " " },
+                      {
+                        "type": "coptic",
+                        "text": "ⲟⲩ",
+                        "dictionaryEntryId": "377"
+                      },
+                      {
+                        "type": "text",
+                        "text": " (Ou/Waw) ligature, stroke-order guides, and modern liturgical Bohairic pronunciation—with the open-access printable A4 worksheet "
+                      },
+                      {
+                        "type": "link",
+                        "href": "/publications/bohairic-coptic-alphabet-worksheet",
+                        "children": [
+                          {
+                            "type": "em",
+                            "children": [
+                              {
+                                "type": "text",
+                                "text": "The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ", adapted from the alphabet overview preceding this lesson."
+                      }
+                    ]
+                  }
+                ]
               }
             ],
             "nl": [
@@ -158,6 +211,59 @@
                             "text": " is voorzien van een determinator (bepaler), vaak in de vorm van een voorvoegsel."
                           }
                         ]
+                      }
+                    ]
+                  }
+                ]
+              },
+              {
+                "type": "callout",
+                "tone": "info",
+                "title": {
+                  "en": "Companion Teaching Resource: The Bohairic Alphabet",
+                  "nl": "Lesmateriaal: Het Bohairische alfabet"
+                },
+                "blocks": [
+                  {
+                    "type": "paragraph",
+                    "content": [
+                      {
+                        "type": "text",
+                        "text": "Nieuw met het lezen of schrijven van het Bohairische schrift? Oefen alle 32 letters—inclusief de ligatuur "
+                      },
+                      {
+                        "type": "coptic",
+                        "text": "ⲞⲨ",
+                        "dictionaryEntryId": "377"
+                      },
+                      { "type": "text", "text": " " },
+                      {
+                        "type": "coptic",
+                        "text": "ⲟⲩ",
+                        "dictionaryEntryId": "377"
+                      },
+                      {
+                        "type": "text",
+                        "text": " (Ou/Waw), schrijfrichtingspijlen en de moderne liturgisch-Bohairische uitspraak—met het vrij toegankelijke (open-access) A4-werkblad "
+                      },
+                      {
+                        "type": "link",
+                        "href": "/publications/bohairic-coptic-alphabet-worksheet",
+                        "children": [
+                          {
+                            "type": "em",
+                            "children": [
+                              {
+                                "type": "text",
+                                "text": "The Bohairic Coptic Alphabet: Handwriting and Letter-Tracing Worksheet"
+                              }
+                            ]
+                          }
+                        ]
+                      },
+                      {
+                        "type": "text",
+                        "text": ", bewerkt naar het alfabetoverzicht dat aan deze les voorafgaat."
                       }
                     ]
                   }
@@ -4568,7 +4674,10 @@
         "grammar.concept.nomina-sacra"
       ],
       "exerciseRefs": ["grammar.exercise.lesson01.001"],
-      "sourceRefs": ["grammar.source.basisgrammatica-bohairisch-koptisch"]
+      "sourceRefs": [
+        "grammar.source.basisgrammatica-bohairisch-koptisch",
+        "grammar.source.bohairic-coptic-alphabet-worksheet"
+      ]
     },
     "concepts": [
       {
@@ -5785,6 +5894,15 @@
         "url": "/publications/basisgrammatica-bohairisch-koptisch",
         "publicationId": "basisgrammatica-bohairisch-koptisch",
         "comingSoon": true
+      },
+      {
+        "id": "grammar.source.bohairic-coptic-alphabet-worksheet",
+        "title": "The Bohairic Coptic Alphabet",
+        "subtitle": "Handwriting and Letter-Tracing Worksheet",
+        "author": "Kyrillos Wannes",
+        "year": "2026",
+        "url": "/publications/bohairic-coptic-alphabet-worksheet",
+        "publicationId": "bohairic-coptic-alphabet-worksheet"
       }
     ]
   }

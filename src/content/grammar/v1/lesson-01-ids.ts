@@ -27,8 +27,11 @@ export const grammarLesson01ConceptIdList = [
 export const grammarLesson01SourceIds = {
   forthcomingBasisgrammatica:
     "grammar.source.basisgrammatica-bohairisch-koptisch",
+  bohairicAlphabetWorksheet:
+    "grammar.source.bohairic-coptic-alphabet-worksheet",
 } as const;
 
 export const grammarLesson01SourceIdList = [
   grammarLesson01SourceIds.forthcomingBasisgrammatica,
+  grammarLesson01SourceIds.bohairicAlphabetWorksheet,
 ] as const;

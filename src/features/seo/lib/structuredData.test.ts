@@ -36,6 +36,14 @@ describe("structured dictionary data", () => {
       alternateName: "Digital Coptology Platform",
       url: "https://www.copticcompass.com/nl",
       inLanguage: ["en", "nl", "cop"],
+      publisher: {
+        "@type": "Person",
+        name: "Kyrillos Wannes",
+        sameAs: [
+          "https://orcid.org/0009-0006-1495-2127",
+          "https://github.com/KyroHub",
+        ],
+      },
       potentialAction: {
         "@type": "SearchAction",
         target: {
@@ -200,7 +208,13 @@ describe("structured publication data", () => {
 
     expect(data).toMatchObject({
       "@type": "Book",
-      author: [{ "@type": "Person", name: "Kyrillos Wannes" }],
+      author: [
+        {
+          "@type": "Person",
+          name: "Kyrillos Wannes",
+          sameAs: ["https://orcid.org/0009-0006-1495-2127"],
+        },
+      ],
       bookEdition: "Eerste editie",
       creativeWorkStatus: "In voorbereiding",
       datePublished: "2027",
@@ -240,6 +254,44 @@ describe("structured publication data", () => {
     );
   });
 
+  it("emits LearningResource structured data for non-book open-access teaching resources", () => {
+    const worksheet = getPublicationById("bohairic-coptic-alphabet-worksheet")!;
+    const data = createPublicationStructuredData(worksheet, "en");
+
+    expect(data).toMatchObject({
+      "@type": "LearningResource",
+      name: "The Bohairic Coptic Alphabet",
+      alternativeHeadline: "Handwriting and Letter-Tracing Worksheet",
+      isAccessibleForFree: true,
+      educationalLevel: "Beginner",
+      educationalUse: "handwriting practice",
+      learningResourceType: "Worksheet",
+      author: [
+        {
+          "@type": "Person",
+          name: "Kyrillos Wannes",
+          sameAs: ["https://orcid.org/0009-0006-1495-2127"],
+        },
+      ],
+      sameAs: ["https://www.academia.edu/185042051"],
+      isBasedOn: [
+        {
+          "@id":
+            "https://www.copticcompass.com/en/publications/basisgrammatica-bohairisch-koptisch#work",
+          url: "https://www.copticcompass.com/en/publications/basisgrammatica-bohairisch-koptisch",
+        },
+        {
+          "@id":
+            "https://www.copticcompass.com/en/publications/parallel-paradigms-coptic#work",
+          url: "https://www.copticcompass.com/en/publications/parallel-paradigms-coptic",
+        },
+      ],
+    });
+    expect(data).not.toHaveProperty("bookEdition");
+    expect(data).not.toHaveProperty("workExample");
+    expect(data).not.toHaveProperty("isbn");
+  });
+
   it("omits aggregateRating and review fields when a book has no reviews", () => {
     const unreviewedBook = getPublicationById(
       "complex-verb-constructions-coptic",
@@ -248,7 +300,7 @@ describe("structured publication data", () => {
 
     expect(data).toMatchObject({
       "@type": "Book",
-      datePublished: "2026-10",
+      datePublished: "2026",
     });
     expect(data).not.toHaveProperty("isAccessibleForFree");
     expect(data).not.toHaveProperty("aggregateRating");
