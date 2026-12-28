@@ -1,7 +1,27 @@
+import { readFileSync } from "node:fs";
+
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
 import importPlugin from "eslint-plugin-import";
+
+function readGitignoredDirectoryGlobs() {
+  try {
+    return readFileSync(new URL("./.gitignore", import.meta.url), "utf8")
+      .split(/\r?\n/)
+      .map((line) => line.trim())
+      .filter(
+        (line) =>
+          line.length > 0 &&
+          !line.startsWith("#") &&
+          !line.startsWith("!") &&
+          line.endsWith("/"),
+      )
+      .map((line) => `${line.replace(/^\/+/, "")}**`);
+  } catch {
+    return [];
+  }
+}
 
 const eslintConfig = defineConfig([
   ...nextVitals,
@@ -171,6 +191,7 @@ const eslintConfig = defineConfig([
    * artifacts created by test and coverage tooling.
    */
   globalIgnores([
+    ...readGitignoredDirectoryGlobs(),
     ".next/**",
     "out/**",
     "build/**",

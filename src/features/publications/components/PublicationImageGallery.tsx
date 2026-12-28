@@ -21,6 +21,7 @@ import {
   DialogTitle,
 } from "@/components/Dialog";
 import { SurfacePanel } from "@/components/SurfacePanel";
+import { PublicationDualScriptText } from "@/features/publications/components/PublicationDualScriptText";
 import {
   getLocalizedPublicationText,
   getPublicationImage,
@@ -42,7 +43,21 @@ type PublicationImageGalleryProps = {
 
 const MOCKUP_ASSET_CACHE_VERSION = "v=3";
 
-function getImageLabel(image: PublicationImage, language: Language) {
+function getImageLabel(
+  image: PublicationImage,
+  publication: Publication,
+  language: Language,
+) {
+  if (image.label) {
+    const customLabel = getLocalizedPublicationText(
+      image.label,
+      language,
+      publication.lang,
+    );
+    if (customLabel) {
+      return customLabel;
+    }
+  }
   return getPublicationImageRoleLabel(image.role, language);
 }
 
@@ -232,7 +247,7 @@ export function PublicationImageGallery({
             aria-label={selectViewLabel}
           >
             {images.map((image) => {
-              const label = getImageLabel(image, language);
+              const label = getImageLabel(image, publication, language);
               const isSelected = image.id === selectedImage?.id;
 
               return (
@@ -263,7 +278,9 @@ export function PublicationImageGallery({
                       className="object-contain object-center p-0.5"
                     />
                   </span>
-                  <span className="truncate leading-4">{label}</span>
+                  <span className="truncate leading-4">
+                    <PublicationDualScriptText text={label} />
+                  </span>
                 </button>
               );
             })}
@@ -285,7 +302,10 @@ export function PublicationImageGallery({
             <DialogHeader className="flex-row items-center justify-between gap-3 px-4 py-3 sm:px-5">
               <div className="min-w-0">
                 <DialogTitle className="truncate text-xs">
-                  {getImageLabel(selectedImage, language)} · {publication.title}
+                  <PublicationDualScriptText
+                    text={getImageLabel(selectedImage, publication, language)}
+                  />{" "}
+                  · <PublicationDualScriptText text={publication.title} />
                 </DialogTitle>
               </div>
 
@@ -381,7 +401,9 @@ export function PublicationImageGallery({
                               : "border-line bg-elevated text-muted hover:text-ink",
                           )}
                         >
-                          {getImageLabel(image, language)}
+                          <PublicationDualScriptText
+                            text={getImageLabel(image, publication, language)}
+                          />
                         </button>
                       );
                     })}

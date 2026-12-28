@@ -14,11 +14,7 @@ type GrammarLessonCardProps = {
   lesson: GrammarLessonIndexItem;
   language: Language;
   t: (
-    key:
-      | "grammar.lessonBadge"
-      | "home.comingSoon"
-      | "grammar.openLesson"
-      | "grammar.inPreparation",
+    key: "home.comingSoon" | "grammar.openLesson" | "grammar.inPreparation",
   ) => string;
 };
 
@@ -49,9 +45,11 @@ export function GrammarLessonCard({
               <Clock3 className="h-5 w-5" />
             )}
           </div>
-          <Badge tone={isAvailable ? "accent" : "flat"} size="xs" caps>
-            {isAvailable ? t("grammar.lessonBadge") : t("home.comingSoon")}
-          </Badge>
+          {!isAvailable ? (
+            <Badge tone="flat" size="xs" caps>
+              {t("home.comingSoon")}
+            </Badge>
+          ) : null}
         </div>
 
         <h2

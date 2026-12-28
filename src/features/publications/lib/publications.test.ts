@@ -15,12 +15,16 @@ import {
   buildPublicationTitle,
   formatPublicationCountry,
   formatPublicationDate,
+  formatPublicationDimensions,
+  getOrcidUrl,
   getPublicationBindings,
   getPublicationById,
   getPublicationDoiUrl,
   getPublicationHeroSecondaryCredits,
   getPublicationImage,
   getPublicationImages,
+  getPublicationKind,
+  getPublicationKindLabel,
   getPublicationLanguageLabel,
   getPublicationPrimaryAttribution,
   getPublicationPrimaryContributor,
@@ -28,6 +32,7 @@ import {
   getPublicationPurchaseLinks,
   getPublicationVolumeLabel,
   getPublicationYear,
+  getRelatedPublications,
   publications,
   sortPublicationsForCatalog,
   type Publication,
@@ -46,6 +51,7 @@ describe("publication descriptions", () => {
     const monograph = getPublicationById(
       "coptic-compass-initiative-for-coptic-revival",
     )!;
+    const worksheet = getPublicationById("bohairic-coptic-alphabet-worksheet")!;
     const curriculum = getPublicationById("speak-with-us-coptic-curriculum")!;
     const lexicon = getPublicationById("bohairisch-nederlands-woordenboek")!;
 
@@ -88,12 +94,16 @@ describe("publication descriptions", () => {
     expect(bible.availabilityNotice?.tag).toBe("blocked");
 
     expect(monograph.status).toBe("published");
-    expect(monograph.freeEbook).toBe(true);
+    expect(monograph.openAccess).toBe(true);
+    expect(getPublicationKind(monograph)).toBe("book");
     expect(getPublicationImages(monograph).map((image) => image.role)).toEqual([
       "front-cover",
       "back-cover",
       "mockup-3d",
     ]);
+    expect(buildPublicationSearchText(monograph, "en")).toContain(
+      "open access",
+    );
     expect(buildPublicationSearchText(monograph, "en")).toContain("free ebook");
     expect(buildPublicationSearchText(monograph, "nl")).toContain(
       "gratis e-book",
@@ -116,6 +126,53 @@ describe("publication descriptions", () => {
         platform: "researchgate",
         url: "https://www.researchgate.net/publication/419738661",
       },
+    ]);
+
+    expect(getPublicationKind(worksheet)).toBe("teaching-resource");
+    expect(getPublicationKindLabel("teaching-resource", "en")).toBe(
+      "Teaching resource",
+    );
+    expect(getPublicationKindLabel("teaching-resource", "nl")).toBe(
+      "Lesmateriaal",
+    );
+    expect(worksheet.openAccess).toBe(true);
+    expect(worksheet.popularityRank).toBe(4);
+    expect(getPublicationBindings(worksheet)).toEqual(["pdf"]);
+    expect(
+      formatPublicationDimensions(
+        worksheet.editions![0]!.formats[0]!.dimensions!,
+        "en",
+      ),
+    ).toBe("210 × 297 mm");
+    expect(worksheet.editions?.[0]?.formats[0]?.pageCount).toBe(2);
+    expect(worksheet.repositories).toEqual([
+      {
+        platform: "academia",
+        url: "https://www.academia.edu/185042051",
+      },
+    ]);
+    expect(buildPublicationDescription(worksheet, "en")).toContain(
+      "Open-access teaching resource through Coptic Compass.",
+    );
+    expect(buildPublicationDescription(worksheet, "nl")).toContain(
+      "Open-access lesmateriaal via Coptic Compass.",
+    );
+    expect(getPublicationPrimaryContributor(worksheet)).toMatchObject({
+      name: "Kyrillos Wannes",
+      orcid: "0009-0006-1495-2127",
+      role: "author",
+    });
+    expect(getOrcidUrl("0009-0006-1495-2127")).toBe(
+      "https://orcid.org/0009-0006-1495-2127",
+    );
+    expect(
+      getRelatedPublications("bohairic-coptic-alphabet-worksheet").map(
+        (item) => item.id,
+      ),
+    ).toEqual([
+      "basisgrammatica-bohairisch-koptisch",
+      "parallel-paradigms-coptic",
+      "complex-verb-constructions-coptic",
     ]);
 
     expect(lexicon.status).toBe("forthcoming");
@@ -142,6 +199,14 @@ describe("publication descriptions", () => {
         name: "Unsafe publisher",
         url: "javascript:alert(1)",
       },
+      contributors: [
+        {
+          name: "Invalid ORCID Author",
+          orcid: "0009-0006-1495-2128",
+          role: "author",
+        },
+      ],
+      relatedIds: ["invalid-publication", "missing-related-work"],
       editions: [
         {
           id: "invalid-edition",
@@ -194,6 +259,11 @@ describe("publication descriptions", () => {
         expect.stringContaining("English and Dutch descriptions are required"),
         expect.stringContaining("invalid DOI"),
         expect.stringContaining("invalid publisher URL"),
+        expect.stringContaining("invalid ORCID 0009-0006-1495-2128"),
+        expect.stringContaining("relatedIds cannot reference itself"),
+        expect.stringContaining(
+          "unknown related publication id missing-related-work",
+        ),
         expect.stringContaining("invalid permissions URL"),
         expect.stringContaining("invalid permissions email"),
         expect.stringContaining("invalid publication date"),
@@ -294,7 +364,7 @@ describe("publication descriptions", () => {
     ]);
 
     const pp = getPublicationById("parallel-paradigms-coptic")!;
-    expect(pp.editions?.[0]?.publicationDate).toBe("2026-07");
+    expect(pp.editions?.[0]?.publicationDate).toBe("2026");
     expect(
       pp.reviews?.map((review) => [review.author, review.countryCode]),
     ).toEqual([
@@ -353,6 +423,7 @@ describe("publication descriptions", () => {
     const searchText = buildPublicationSearchText(publication!, "nl");
 
     expect(searchText).toContain("jacques van der vliet");
+    expect(searchText).toContain("0009-0006-1495-2127");
     expect(searchText).toContain("9798397143721");
     expect(searchText).toContain("10.5281/zenodo.25485387");
     expect(searchText).toContain("coptic compass");
@@ -366,6 +437,7 @@ describe("publication descriptions", () => {
       "parallel-paradigms-coptic",
       "complex-verb-constructions-coptic",
       "coptic-compass-initiative-for-coptic-revival",
+      "bohairic-coptic-alphabet-worksheet",
       "holy-bible-coptic",
       "tales-and-legends-reader",
       "basisgrammatica-bohairisch-koptisch",
@@ -443,20 +515,22 @@ describe("publication descriptions", () => {
 
   it("parses, serializes, and counts catalog URL filter state cleanly", () => {
     const parsed = parsePublicationsUrlSearchParams(
-      "?q=zenodo&lang=EN&status=published&sort=title",
+      "?q=zenodo&type=teaching-resource&lang=EN&status=published&sort=title",
     );
     expect(parsed).toEqual({
       query: "zenodo",
+      selectedKind: "teaching-resource",
       selectedLanguage: "EN",
       selectedSort: "title",
       selectedStatus: "published",
     });
     expect(serializePublicationsUrlSearchParams("", parsed)).toBe(
-      "q=zenodo&lang=EN&status=published&sort=title",
+      "q=zenodo&type=teaching-resource&lang=EN&status=published&sort=title",
     );
     expect(
-      serializePublicationsUrlSearchParams("?q=old&lang=NL", {
+      serializePublicationsUrlSearchParams("?q=old&type=book&lang=NL", {
         query: "",
+        selectedKind: "ALL",
         selectedLanguage: "ALL",
         selectedSort: "popular",
         selectedStatus: "ALL",
@@ -465,18 +539,28 @@ describe("publication descriptions", () => {
 
     const counts = computePublicationsFacetCounts(
       publications,
-      { query: "", selectedLanguage: "ALL", selectedStatus: "ALL" },
+      {
+        query: "",
+        selectedKind: "ALL",
+        selectedLanguage: "ALL",
+        selectedStatus: "ALL",
+      },
       "en",
     );
+    expect(counts.kindCounts).toEqual({
+      ALL: 9,
+      book: 8,
+      "teaching-resource": 1,
+    });
     expect(counts.statusCounts).toEqual({
-      ALL: 8,
+      ALL: 9,
       forthcoming: 4,
-      published: 4,
+      published: 5,
     });
     expect(counts.languageCounts).toEqual({
-      ALL: 8,
+      ALL: 9,
       COP: 1,
-      EN: 5,
+      EN: 6,
       NL: 2,
     });
     expect(
@@ -484,6 +568,20 @@ describe("publication descriptions", () => {
         publications,
         {
           query: "",
+          selectedKind: "teaching-resource",
+          selectedLanguage: "ALL",
+          selectedSort: "popular",
+          selectedStatus: "ALL",
+        },
+        "en",
+      ).map((item) => item.id),
+    ).toEqual(["bohairic-coptic-alphabet-worksheet"]);
+    expect(
+      filterAndSortPublications(
+        publications,
+        {
+          query: "",
+          selectedKind: "ALL",
           selectedLanguage: "NL",
           selectedSort: "popular",
           selectedStatus: "ALL",
@@ -506,6 +604,13 @@ describe("publication descriptions", () => {
     );
     expect(buildPublicationCitation(pp, "bibtex", "en")).toContain(
       "@book{wannes2026parallel,",
+    );
+
+    const worksheet = getPublicationById("bohairic-coptic-alphabet-worksheet")!;
+    const worksheetBibtex = buildPublicationCitation(worksheet, "bibtex", "en");
+    expect(worksheetBibtex).toContain("@misc{wannes2026bohairic,");
+    expect(worksheetBibtex).toContain(
+      "note = {Open-access teaching resource, 2 pp.},",
     );
 
     const payload = buildPublicationSharePayload(pp, "en");

@@ -26,9 +26,11 @@ import {
   buildPublicationDescription,
   formatPublicationDimensions,
   getLocalizedPublicationText,
+  getOrcidUrl,
   getPublicationContributorsByRole,
   getPublicationDoiUrl,
   getPublicationImages,
+  getPublicationKind,
   getPublicationPath,
   getPublicationPurchaseLinks,
   getPublicationReviewPlainText,
@@ -87,7 +89,7 @@ const STRUCTURED_DATA_COPY = {
     publications: {
       pageName: "Publications",
       pageDescription:
-        "Books, reference works, and research materials available through Coptic Compass, including works by Kyrillos Wannes.",
+        "Books, reference works, teaching resources, and research materials available through Coptic Compass, including works by Kyrillos Wannes.",
       listName: "Coptic Compass Publications",
     },
     definedTerm: {
@@ -121,7 +123,7 @@ const STRUCTURED_DATA_COPY = {
     publications: {
       pageName: "Publicaties",
       pageDescription:
-        "Boeken, naslagwerken en onderzoeksmaterialen binnen Coptic Compass, waaronder werken van Kyrillos Wannes.",
+        "Boeken, naslagwerken, lesmateriaal en onderzoeksmaterialen binnen Coptic Compass, waaronder werken van Kyrillos Wannes.",
       listName: "Publicaties van Coptic Compass",
     },
     definedTerm: {
@@ -215,6 +217,7 @@ function getContributorStructuredData(
     "@type": contributor.entityType ?? "Person",
     name: contributor.name,
     ...(description ? { description } : {}),
+    ...(contributor.orcid ? { sameAs: [getOrcidUrl(contributor.orcid)] } : {}),
   };
 }
 
@@ -257,6 +260,7 @@ function getSchemaBookFormat(binding: PublicationBinding) {
     hardcover: "https://schema.org/Hardcover",
     ebook: "https://schema.org/EBook",
     digital: "https://schema.org/EBook",
+    pdf: "https://schema.org/EBook",
   };
   return formats[binding];
 }
@@ -363,11 +367,11 @@ function getPublicationStructuredData(
   );
   const publisher = getPublisherStructuredData(publication, locale);
   const firstEdition = publication.editions?.[0];
-  const workExamples = getPublicationWorkExamples(
-    publication,
-    locale,
-    publicationUrl,
-  );
+  const isTeachingResource =
+    getPublicationKind(publication) === "teaching-resource";
+  const workExamples = isTeachingResource
+    ? []
+    : getPublicationWorkExamples(publication, locale, publicationUrl);
   const purchaseLinks = getPublicationPurchaseLinks(publication);
   const reviews = publication.reviews ?? [];
   const images = getPublicationImages(publication).map((image) =>
@@ -398,9 +402,13 @@ function getPublicationStructuredData(
     isbnStructuredData = { isbn: isbns };
   }
 
+  const basedOnUrls = (publication.relatedIds ?? []).map((relatedId) =>
+    absoluteUrl(getPublicationPath(relatedId, locale)),
+  );
+
   return {
     "@context": "https://schema.org",
-    "@type": "Book",
+    "@type": isTeachingResource ? "LearningResource" : "Book",
     "@id": `${publicationUrl}#work`,
     url: publicationUrl,
     name: publication.title,
@@ -445,12 +453,30 @@ function getPublicationStructuredData(
         }
       : {}),
     inLanguage: languageCode(publication.lang),
-    ...(publication.freeEbook ? { isAccessibleForFree: true } : {}),
+    ...(publication.openAccess ? { isAccessibleForFree: true } : {}),
+    ...(isTeachingResource
+      ? {
+          educationalLevel: "Beginner",
+          educationalUse:
+            locale === "nl"
+              ? "schrijf- en letteroefening"
+              : "handwriting practice",
+          learningResourceType: locale === "nl" ? "Werkblad" : "Worksheet",
+          ...(basedOnUrls.length > 0
+            ? {
+                isBasedOn: basedOnUrls.map((url) => ({
+                  "@id": `${url}#work`,
+                  url,
+                })),
+              }
+            : {}),
+        }
+      : {}),
     ...(publisher ? { publisher } : {}),
     ...(firstEdition?.publicationDate
       ? { datePublished: firstEdition.publicationDate }
       : {}),
-    ...(firstEdition
+    ...(!isTeachingResource && firstEdition
       ? {
           bookEdition: getLocalizedPublicationText(
             firstEdition.statement,
@@ -459,7 +485,7 @@ function getPublicationStructuredData(
           ),
         }
       : {}),
-    ...isbnStructuredData,
+    ...(!isTeachingResource ? isbnStructuredData : {}),
     ...(workExamples.length > 0 ? { workExample: workExamples } : {}),
     ...(purchaseLinks.length > 0
       ? {
@@ -585,7 +611,7 @@ export function createWebSiteStructuredData(
     publisher: {
       "@type": "Person",
       name: siteConfig.author.name,
-      sameAs: [siteConfig.author.github],
+      sameAs: [siteConfig.author.orcidUrl, siteConfig.author.github],
     },
     potentialAction: {
       "@type": "SearchAction",
@@ -641,6 +667,7 @@ export function createDictionaryPageStructuredData(
       creator: {
         "@type": "Person",
         name: siteConfig.author.name,
+        sameAs: [siteConfig.author.orcidUrl, siteConfig.author.github],
       },
       inLanguage: ["cop", "en", "nl", "el"],
     },
@@ -754,6 +781,7 @@ export function createGrammarLessonStructuredData(
     author: {
       "@type": "Person",
       name: siteConfig.author.name,
+      sameAs: [siteConfig.author.orcidUrl, siteConfig.author.github],
     },
     educationalUse: "instruction",
     learningResourceType: copy.grammar.learningResourceType,

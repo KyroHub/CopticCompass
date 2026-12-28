@@ -14,9 +14,9 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
     "Parallel Paradigms of Bohairic and Sahidic Coptic",
     "Complex Verb Constructions in Coptic",
     "Coptic Compass",
+    "The Bohairic Coptic Alphabet",
     "The Holy Bible in Bohairic Coptic",
     "Coptic Tales and Legends",
-    "Inleiding tot het Bohairisch Koptisch",
   ]);
 
   const firstRowTitles = [
@@ -70,8 +70,14 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
   const monographTile = page.getByRole("link", {
     name: /An Initiative for Coptic Revival/,
   });
-  await expect(monographTile).toContainText("Gratis e-book");
+  await expect(monographTile).toContainText("Open access");
   await expect(monographTile).toContainText("2026 · Paperback · E-book");
+
+  const worksheetTile = page.getByRole("link", {
+    name: /The Bohairic Coptic Alphabet/,
+  });
+  await expect(worksheetTile).toContainText("Open access");
+  await expect(worksheetTile).toContainText("Lesmateriaal · 2026 · PDF (A4)");
 
   const search = page.getByRole("searchbox", {
     name: "Titel, auteur, ISBN, DOI",
@@ -94,12 +100,30 @@ test("publication catalog defaults to Most Popular order, renders ceremonial pla
     }),
   ).toBeVisible();
 
+  await search.fill("0009-0006-1495-2127");
+  await expect(
+    page.getByRole("link", {
+      name: /The Bohairic Coptic Alphabet/,
+    }),
+  ).toBeVisible();
+
   await search.fill("Jacques van der Vliet");
   await expect(
     page.getByRole("link", {
       name: /Inleiding tot het Bohairisch Koptisch/,
     }),
   ).toBeVisible();
+
+  await search.fill("");
+  await page.getByRole("button", { name: "Filters", exact: true }).click();
+  await page.getByRole("radio", { name: /Lesmateriaal/ }).click();
+  await expect(page).toHaveURL(/type=teaching-resource/);
+  await expect(
+    page.getByRole("link", { name: /The Bohairic Coptic Alphabet/ }),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", { name: /Parallel Paradigms/ }),
+  ).toHaveCount(0);
 });
 
 test("grammar publication exposes lightbox gallery, unified colophon specifications, credits, catalog data, and rights", async ({
@@ -198,7 +222,7 @@ test("Parallel Paradigms, Complex Verb Constructions, and Initiative booklet fra
     .filter({ hasText: "Publication details" });
   await expect(ppDetails).toHaveAttribute("open", "");
   await expect(ppDetails.locator("summary")).toContainText(
-    "First edition · July 2026 · Paperback, Hardcover",
+    "First edition · 2026 · Paperback, Hardcover",
   );
   await expect(page.getByText("9798184913094", { exact: true })).toBeVisible();
   await expect(page.getByText("9798194045839", { exact: true })).toBeVisible();
@@ -271,6 +295,49 @@ test("Parallel Paradigms, Complex Verb Constructions, and Initiative booklet fra
       name: "Three-dimensional paperback mockup of Coptic Compass: An Initiative for Coptic Revival",
     }),
   ).toBeVisible();
+
+  await page.goto("/en/publications/bohairic-coptic-alphabet-worksheet");
+  await expect(
+    page.getByRole("heading", {
+      level: 1,
+      name: "The Bohairic Coptic Alphabet",
+    }),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Open Access", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByText("Teaching resource", { exact: true }).first(),
+  ).toBeVisible();
+  await expect(
+    page.getByRole("link", {
+      name: "Kyrillos Wannes — ORCID 0009-0006-1495-2127",
+    }),
+  ).toHaveAttribute("href", "https://orcid.org/0009-0006-1495-2127");
+  await expect(
+    page.getByRole("link", { name: "Academia.edu", exact: true }),
+  ).toHaveAttribute("href", "https://www.academia.edu/185042051");
+
+  const worksheetGallery = page.getByRole("region", {
+    name: "Publication images",
+  });
+  await worksheetGallery.getByRole("button", { name: /Page 2/ }).click();
+  await expect(
+    worksheetGallery.getByRole("img", {
+      name: /Page 2 of The Bohairic Coptic Alphabet/,
+    }),
+  ).toBeVisible();
+
+  await expect(page.getByText("210 × 297 mm", { exact: true })).toBeVisible();
+  await expect(
+    page.getByText(
+      "© 2026 Kyrillos Wannes · Open access — free for personal and classroom study",
+    ),
+  ).toBeVisible();
+  await expect(page.getByRole("link", { name: /Lesson 01/ })).toHaveAttribute(
+    "href",
+    "/en/grammar/lesson-1",
+  );
 });
 
 test("rich publication details stay collapsed by default on mobile and do not introduce horizontal overflow", async ({

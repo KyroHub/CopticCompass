@@ -4,6 +4,7 @@ import {
   getLocalizedPublicationText,
   getPublicationContributorsByRole,
   getPublicationDoiUrl,
+  getPublicationKind,
   getPublicationPath,
   getPublicationPlaceLabel,
   getPublicationPrimaryContributor,
@@ -143,7 +144,10 @@ export function buildPublicationCitation(
 
   if (format === "bibtex") {
     const key = buildBibtexKey(publication);
-    const lines: string[] = [`@book{${key},`];
+    const isTeachingResource =
+      getPublicationKind(publication) === "teaching-resource";
+    const entryType = isTeachingResource ? "misc" : "book";
+    const lines: string[] = [`@${entryType}{${key},`];
     lines.push(`  title = {${escapeBibtex(fullTitle)}},`);
 
     if (primary && primaryList.length > 0) {
@@ -169,6 +173,15 @@ export function buildPublicationCitation(
     }
     if (volumeNumber) {
       lines.push(`  volume = {${escapeBibtex(volumeNumber)}},`);
+    }
+    if (isTeachingResource) {
+      const pageCount = firstEdition?.formats.find(
+        (candidate) => candidate.pageCount,
+      )?.pageCount;
+      const noteText = pageCount
+        ? `Open-access teaching resource, ${pageCount} pp.`
+        : "Open-access teaching resource";
+      lines.push(`  note = {${escapeBibtex(noteText)}},`);
     }
     const isbn = getFirstIsbn13(publication);
     if (isbn) {

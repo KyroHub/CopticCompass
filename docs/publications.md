@@ -12,11 +12,13 @@ binding-specific formats per edition.
 Work-level fields describe the intellectual publication:
 
 - `title`, `subtitle`, and `lang`
+- optional `kind`: `"book"` (default) or `"teaching-resource"` (for worksheets, handouts, and non-book educational materials)
 - `popularityRank`: unique positive integer controlling the default **Most popular** catalog order
 - `status`: `published` or `forthcoming`
-- optional `freeEbook: true` when open scholarly repository links host the complete digital edition rather than preview excerpts
+- optional `openAccess: true` when open scholarly repository links host the complete digital edition rather than preview excerpts
 - localized `description`
 - optional bare `doi` identifier (for example `10.5281/zenodo.25167682`)
+- optional `relatedIds`: curated array of related publication ids prioritized in **Related Publications** and `isBasedOn` structured data
 - optional `availabilityNotice` (`tag: "blocked"` plus localized explanatory `note`) when a third-party retail listing is suspended while digital/scholarly editions remain available
 - optional `reviews` array of curated reader reviews (reviewer name, ISO country code, rating, date, and structured paragraphs/bullet lists without third-party tracking links)
 - contributors and their bibliographic roles
@@ -48,19 +50,21 @@ A catalog registration date is not a publication date. Store registrations in
 
 Formats describe physical or digital manifestations of an edition:
 
-- binding such as `paperback` or `hardcover`
-- ISBN-13
-- physical dimensions
+- binding such as `paperback`, `hardcover`, `ebook`, `digital`, or `pdf`
+- optional ISBN-13
+- optional `pageCount` (positive integer)
+- physical or sheet dimensions
 - retailer-specific purchase links
 
 Store dimensions in millimetres in this exact order:
 
 1. width
-2. thickness
+2. thickness (optional for flat 2D sheet documents such as A4 worksheets)
 3. height
 
-The UI renders this as `width × thickness × height mm` and localizes decimal
-punctuation without changing the stored values.
+The UI renders bound volumes as `width × thickness × height mm` and flat sheet
+documents as `width × height mm`, localizing decimal punctuation without
+changing the stored values.
 
 ## Publication Images
 
@@ -75,8 +79,9 @@ public/publications/<publication-id>/mockup-paperback.webp
 
 Declare the assets in the work-level `images` array. Each image requires a
 stable id, semantic role, localized alternative text, intrinsic width and
-height, and may reference a specific edition or format. Supported roles are
-`front-cover`, `mockup-3d`, `back-cover`, and `interior`.
+height, and may carry an optional localized `label` (such as `Page 1 (Ⲁ–Ⲟⲩ)`
+for multi-page worksheets) or reference a specific edition or format. Supported
+roles are `front-cover`, `mockup-3d`, `back-cover`, and `interior`.
 
 The catalog uses the front cover. The detail page exposes all available images
 through an accessible, user-controlled gallery. Do not auto-rotate gallery
@@ -102,7 +107,9 @@ Supported roles are:
 - interior typesetting
 - translator
 
-Use `entityType: "Organization"` for publishing or design organizations.
+Use `entityType: "Organization"` for publishing or design organizations. Human
+contributors may carry a bare hyphenated `orcid` identifier (for example
+`0009-0006-1495-2127`), validated against the ISO 7064 Mod 11-2 checksum.
 Contributor descriptions may be localized and should contain qualifications,
 not repeat the contributor's name or role.
 
@@ -126,10 +133,12 @@ records as bibliographic identity references.
 ## Rights
 
 `rights` contains a concise copyright year and holder (plus optional
-`holderType`: `"Person"` or `"Organization"`) alongside an optional official
-rights statement and permissions contact. Rights statements may remain in the
-publication's source language; the localization helper falls back to that
-language when no translated legal text exists.
+`holderType`: `"Person"` or `"Organization"` and optional localized
+`usageStatement` for open-access educational terms, defaulting to _All rights
+reserved_) alongside an optional official rights statement and permissions
+contact. Rights statements may remain in the publication's source language; the
+localization helper falls back to that language when no translated legal text
+exists.
 
 Do not silently translate legal notices. Add a translated notice only when it
 has been deliberately approved.
@@ -151,8 +160,9 @@ has been deliberately approved.
     widths.
 
 `validatePublications()` checks duplicate ids, popularity ranks, ISBNs, and DOIs,
-positive integer popularity ranks, ISBN-13 checksums, DOI syntax, non-empty
-localized descriptions, calendar-valid publication dates, positive dimensions,
-safe asset paths, and HTTPS public URLs. The catalog tests also verify that
-every declared image exists and that its intrinsic dimensions match the
+positive integer popularity ranks, ISBN-13 and ORCID (ISO 7064 Mod 11-2)
+checksums, DOI syntax, valid `relatedIds` targets, non-empty localized
+descriptions, calendar-valid publication dates, positive dimensions and page
+counts, safe asset paths, and HTTPS public URLs. The catalog tests also verify
+that every declared image exists and that its intrinsic dimensions match the
 metadata. Keep these checks passing before merging publication data changes.

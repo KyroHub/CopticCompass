@@ -1,4 +1,6 @@
 import {
+  getPublicationKind,
+  getPublicationKindLabel,
   getPublicationPrimaryAttribution,
   getPublicationVolumeLabel,
   getPublicationYear,
@@ -36,7 +38,7 @@ type PublicationOpenGraphPreview = {
   volumeLabel?: string;
 };
 
-const PUBLICATION_OG_CACHE_VERSION = "3";
+const PUBLICATION_OG_CACHE_VERSION = "4";
 
 function truncateAtWordBoundary(value: string, maxLength: number) {
   const normalized = value.replace(/\s+/g, " ").trim();
@@ -75,9 +77,9 @@ function getPublicationStatusBadge(
     };
   }
 
-  if (publication.freeEbook) {
+  if (publication.openAccess) {
     return {
-      label: locale === "nl" ? "Gratis e-book" : "Free ebook",
+      label: locale === "nl" ? "Open access" : "Open Access",
       tone: "coptic",
     };
   }
@@ -121,11 +123,11 @@ export function buildPublicationOpenGraphPreview(
   );
   const volumeLabel = getPublicationVolumeLabel(publication, locale);
   const year = getPublicationYear(publication);
-  const metadataLabel = [
-    publication.lang,
-    locale === "nl" ? "Boek" : "Book",
-    year,
-  ]
+  const kindLabel = getPublicationKindLabel(
+    getPublicationKind(publication),
+    locale,
+  );
+  const metadataLabel = [publication.lang, kindLabel, year]
     .filter(Boolean)
     .join(" · ");
 

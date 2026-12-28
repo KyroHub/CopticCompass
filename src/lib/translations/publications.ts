@@ -14,7 +14,11 @@ export const publicationsMessages = defineMessages({
     "publications.status.published": "Published",
     "publications.status.forthcoming": "Forthcoming",
     "publications.status.blocked": "Blocked",
-    "publications.tag.freeEbook": "Free ebook",
+    "publications.tag.openAccess": "Open Access",
+    "publications.type": "Type",
+    "publications.type.all": "All types",
+    "publications.type.book": "Books",
+    "publications.type.teaching-resource": "Teaching resources",
     "publications.language": "Language",
     "publications.language.all": "All languages",
     "publications.language.COP": "Coptic",
@@ -34,7 +38,7 @@ export const publicationsMessages = defineMessages({
     "publications.resultsItems": "publications",
     "publications.noResults": "No publications match these filters.",
     "publications.noResultsDesc":
-      "Try another search term, status, or language.",
+      "Try another search term, type, status, or language.",
     "publications.viewDetails": "View details",
     "publications.externalLink": "View external listing",
     "publications.noExternalLink":
@@ -69,7 +73,7 @@ export const publicationsMessages = defineMessages({
     "publications.galleryZoomReset": "Fit to screen",
     "publications.related": "Related Publications",
     "publications.relatedDesc":
-      "Explore more books and research projects from the same growing publication catalog.",
+      "Explore more books, teaching resources, and research projects from the Coptic Compass publication catalog.",
     "publications.referencedInGrammarTitle": "Referenced in grammar lessons",
     "publications.referencedInGrammarDesc":
       "This publication is cited or used directly in the following grammar lessons.",
@@ -84,6 +88,7 @@ export const publicationsMessages = defineMessages({
     "publications.doi": "DOI",
     "publications.detailsHeading": "Publication details",
     "publications.isbn": "ISBN-13",
+    "publications.pages": "Pages",
     "publications.dimensions": "Dimensions",
     "publications.role.author": "Author",
     "publications.role.editor": "Editor",
@@ -112,7 +117,11 @@ export const publicationsMessages = defineMessages({
     "publications.status.published": "Gepubliceerd",
     "publications.status.forthcoming": "Te verschijnen",
     "publications.status.blocked": "Geblokkeerd",
-    "publications.tag.freeEbook": "Gratis e-book",
+    "publications.tag.openAccess": "Open access",
+    "publications.type": "Type",
+    "publications.type.all": "Alle typen",
+    "publications.type.book": "Boeken",
+    "publications.type.teaching-resource": "Lesmateriaal",
     "publications.language": "Taal",
     "publications.language.all": "Alle talen",
     "publications.language.COP": "Koptisch",
@@ -132,7 +141,7 @@ export const publicationsMessages = defineMessages({
     "publications.resultsItems": "publicaties",
     "publications.noResults": "Geen publicaties passen bij deze filters.",
     "publications.noResultsDesc":
-      "Probeer een andere zoekterm, status of taal.",
+      "Probeer een andere zoekterm, een ander type, status of taal.",
     "publications.viewDetails": "Bekijk details",
     "publications.externalLink": "Bekijk externe vermelding",
     "publications.noExternalLink":
@@ -168,7 +177,7 @@ export const publicationsMessages = defineMessages({
     "publications.galleryZoomReset": "Passend maken",
     "publications.related": "Verwante publicaties",
     "publications.relatedDesc":
-      "Verken meer boeken en onderzoeksprojecten uit dezelfde groeiende publicatiecatalogus.",
+      "Verken meer boeken, lesmateriaal en onderzoeksprojecten uit de publicatiecatalogus van Coptic Compass.",
     "publications.referencedInGrammarTitle":
       "Vermeld in grammaticahandleidingen",
     "publications.referencedInGrammarDesc":
@@ -184,6 +193,7 @@ export const publicationsMessages = defineMessages({
     "publications.doi": "DOI",
     "publications.detailsHeading": "Publicatiegegevens",
     "publications.isbn": "ISBN-13",
+    "publications.pages": "Pagina’s",
     "publications.dimensions": "Afmetingen",
     "publications.role.author": "Auteur",
     "publications.role.editor": "Redacteur",

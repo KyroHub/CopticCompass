@@ -15,7 +15,7 @@ describe("publication Open Graph helpers", () => {
         "https://example.com",
       ),
     ).toBe(
-      "https://example.com/api/og?type=publication&locale=en&id=holy-bible-coptic&v=3",
+      "https://example.com/api/og?type=publication&locale=en&id=holy-bible-coptic&v=4",
     );
   });
 
@@ -72,8 +72,28 @@ describe("publication Open Graph helpers", () => {
 
     expect(bookletPreview.title).toBe("Coptic Compass");
     expect(bookletPreview.subtitle).toBe("An Initiative for Coptic Revival");
-    expect(bookletPreview.statusLabel).toBe("Gratis e-book");
+    expect(bookletPreview.statusLabel).toBe("Open access");
     expect(bookletPreview.statusTone).toBe("coptic");
+
+    const worksheet = getPublicationById("bohairic-coptic-alphabet-worksheet")!;
+    const worksheetEnPreview = buildPublicationOpenGraphPreview(
+      worksheet,
+      "en",
+    );
+    const worksheetNlPreview = buildPublicationOpenGraphPreview(
+      worksheet,
+      "nl",
+    );
+    expect(worksheetEnPreview.title).toBe("The Bohairic Coptic Alphabet");
+    expect(worksheetEnPreview.subtitle).toBe(
+      "Handwriting and Letter-Tracing Worksheet",
+    );
+    expect(worksheetEnPreview.statusLabel).toBe("Open Access");
+    expect(worksheetEnPreview.statusTone).toBe("coptic");
+    expect(worksheetEnPreview.languageLabel).toBe(
+      "EN · Teaching resource · 2026",
+    );
+    expect(worksheetNlPreview.languageLabel).toBe("EN · Lesmateriaal · 2026");
 
     const tales = getPublicationById("tales-and-legends-reader")!;
     const talesPreview = buildPublicationOpenGraphPreview(tales, "en");

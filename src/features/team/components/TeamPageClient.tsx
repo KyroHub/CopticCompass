@@ -38,6 +38,11 @@ export function TeamPageClient() {
         external: true,
       },
       {
+        href: "https://orcid.org/0009-0006-1495-2127",
+        label: "ORCID",
+        external: true,
+      },
+      {
         href: "https://github.com/KyroHub",
         label: "GitHub",
         external: true,

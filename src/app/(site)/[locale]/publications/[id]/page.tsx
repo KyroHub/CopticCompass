@@ -8,9 +8,12 @@ import {
   buildPublicationDescription,
   buildPublicationTitle,
   getPublicationById,
+  getPublicationContributorsByRole,
   getPublicationPath,
+  getPublicationPrimaryContributor,
   getRelatedPublications,
   publications,
+  type Publication,
 } from "@/features/publications/lib/publications";
 import {
   createBreadcrumbStructuredData,
@@ -34,6 +37,71 @@ export async function generateStaticParams() {
   return publications.map((publication) => ({
     id: publication.id,
   }));
+}
+
+function buildPublicationCitationMetadata(
+  publication: Publication,
+  locale: "en" | "nl",
+  canonicalPath: string,
+): Record<string, string | string[]> {
+  if (publication.status !== "published") {
+    return {};
+  }
+
+  const meta: Record<string, string | string[]> = {
+    citation_title: buildPublicationTitle(publication, locale),
+    citation_public_url: `${siteConfig.liveUrl}${canonicalPath}`,
+    citation_language:
+      publication.lang === "COP" ? "cop" : publication.lang.toLowerCase(),
+  };
+
+  const primary = getPublicationPrimaryContributor(publication);
+  const primaryContributors = primary
+    ? getPublicationContributorsByRole(publication, primary.role)
+    : [];
+  if (primaryContributors.length === 1 && primaryContributors[0]) {
+    meta.citation_author = primaryContributors[0].name;
+    if (primaryContributors[0].orcid) {
+      meta.citation_author_orcid = primaryContributors[0].orcid;
+    }
+  } else if (primaryContributors.length > 1) {
+    meta.citation_author = primaryContributors.map(
+      (contributor) => contributor.name,
+    );
+  }
+
+  const firstEdition = publication.editions?.[0];
+  if (firstEdition?.publicationDate) {
+    meta.citation_publication_date = firstEdition.publicationDate.replaceAll(
+      "-",
+      "/",
+    );
+  }
+
+  if (publication.publisher?.name) {
+    meta.citation_publisher = publication.publisher.name;
+  }
+
+  if (publication.doi) {
+    meta.citation_doi = publication.doi;
+  }
+
+  const isbns = Array.from(
+    new Set(
+      (publication.editions ?? []).flatMap((edition) =>
+        edition.formats.flatMap((format) =>
+          format.isbn13 ? [format.isbn13] : [],
+        ),
+      ),
+    ),
+  );
+  if (isbns.length === 1 && isbns[0]) {
+    meta.citation_isbn = isbns[0];
+  } else if (isbns.length > 1) {
+    meta.citation_isbn = isbns;
+  }
+
+  return meta;
 }
 
 export async function generateMetadata({
@@ -65,11 +133,17 @@ export async function generateMetadata({
     `${title} | ${siteConfig.brandName} Publications`,
   );
   const shouldIndex = publication.status === "published";
+  const citationMeta = buildPublicationCitationMetadata(
+    publication,
+    locale,
+    path,
+  );
 
   return {
     metadataBase: new URL(siteConfig.liveUrl),
     title,
     description,
+    ...(Object.keys(citationMeta).length > 0 ? { other: citationMeta } : {}),
     robots: shouldIndex
       ? undefined
       : {

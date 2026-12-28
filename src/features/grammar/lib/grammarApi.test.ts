@@ -59,7 +59,7 @@ describe("grammar API helpers", () => {
     expect(lessonBundle?.data.concepts).toHaveLength(9);
     expect(lessonBundle?.data.examples).toHaveLength(12);
     expect(lessonBundle?.data.footnotes).toHaveLength(5);
-    expect(lessonBundle?.data.sources).toHaveLength(1);
+    expect(lessonBundle?.data.sources).toHaveLength(2);
     expect(getGrammarApiLessonBySlug("lesson-2")).toBeNull();
   });
 
@@ -75,7 +75,10 @@ describe("grammar API helpers", () => {
     expect(listGrammarApiFootnotes(lessonId).data).toHaveLength(5);
     expect(
       listGrammarApiSources(lessonId).data.map((source) => source.id),
-    ).toEqual(["grammar.source.basisgrammatica-bohairisch-koptisch"]);
+    ).toEqual([
+      "grammar.source.basisgrammatica-bohairisch-koptisch",
+      "grammar.source.bohairic-coptic-alphabet-worksheet",
+    ]);
   });
 
   it("returns detail records for canonical concept and source ids", () => {
@@ -98,6 +101,18 @@ describe("grammar API helpers", () => {
       data: {
         id: "grammar.source.basisgrammatica-bohairisch-koptisch",
         title: "Inleiding tot het Bohairisch Koptisch: Basisgrammatica",
+      },
+    });
+
+    expect(
+      getGrammarApiSourceById(
+        "grammar.source.bohairic-coptic-alphabet-worksheet",
+      ),
+    )?.toMatchObject({
+      data: {
+        id: "grammar.source.bohairic-coptic-alphabet-worksheet",
+        publicationId: "bohairic-coptic-alphabet-worksheet",
+        title: "The Bohairic Coptic Alphabet",
       },
     });
 

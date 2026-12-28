@@ -59,6 +59,22 @@ function isValidDoi(value: string) {
   return /^10\.\d{4,9}\/[-._;()/:A-Z0-9]+$/i.test(value);
 }
 
+function isValidOrcid(value: string) {
+  if (!/^\d{4}-\d{4}-\d{4}-\d{3}[\dX]$/.test(value)) {
+    return false;
+  }
+
+  const compact = value.replaceAll("-", "");
+  let total = 0;
+  for (const digitChar of compact.slice(0, 15)) {
+    total = (total + Number(digitChar)) * 2;
+  }
+  const remainder = total % 11;
+  const result = (12 - remainder) % 11;
+  const expectedCheckDigit = result === 10 ? "X" : String(result);
+  return compact[15] === expectedCheckDigit;
+}
+
 /**
  * Validates identifiers, edition structure, dimensions, dates, and public URLs
  * for the complete in-repo catalog without inflating the client bundle.
@@ -139,6 +155,14 @@ export function validatePublications(catalog: readonly Publication[]) {
       );
     }
 
+    for (const contributor of publication.contributors ?? []) {
+      if (contributor.orcid !== undefined && !isValidOrcid(contributor.orcid)) {
+        errors.push(
+          `${publication.id}/${contributor.name}: invalid ORCID ${contributor.orcid}`,
+        );
+      }
+    }
+
     const permissionsContact = publication.rights?.permissionsContact;
     if (
       permissionsContact?.url &&
@@ -202,12 +226,20 @@ export function validatePublications(catalog: readonly Publication[]) {
         }
 
         if (
+          format.pageCount !== undefined &&
+          (!Number.isInteger(format.pageCount) || format.pageCount <= 0)
+        ) {
+          errors.push(
+            `${publication.id}/${edition.id}/${format.id}: pageCount must be a positive integer`,
+          );
+        }
+
+        if (
           format.dimensions &&
-          [
-            format.dimensions.width,
-            format.dimensions.thickness,
-            format.dimensions.height,
-          ].some((dimension) => dimension <= 0)
+          (format.dimensions.width <= 0 ||
+            format.dimensions.height <= 0 ||
+            (format.dimensions.thickness !== undefined &&
+              format.dimensions.thickness <= 0))
         ) {
           errors.push(
             `${publication.id}/${edition.id}/${format.id}: dimensions must be positive`,
@@ -259,6 +291,12 @@ export function validatePublications(catalog: readonly Publication[]) {
       if (!image.alt.en || !image.alt.nl) {
         errors.push(
           `${publication.id}/${image.id}: English and Dutch alt text are required`,
+        );
+      }
+
+      if (image.label && (!image.label.en?.trim() || !image.label.nl?.trim())) {
+        errors.push(
+          `${publication.id}/${image.id}: English and Dutch image labels are required`,
         );
       }
 
@@ -370,6 +408,24 @@ export function validatePublications(catalog: readonly Publication[]) {
           );
         }
       }
+    }
+  }
+
+  for (const publication of catalog) {
+    const seenRelated = new Set<string>();
+    for (const relatedId of publication.relatedIds ?? []) {
+      if (relatedId === publication.id) {
+        errors.push(`${publication.id}: relatedIds cannot reference itself`);
+      } else if (seenRelated.has(relatedId)) {
+        errors.push(
+          `${publication.id}: duplicate related publication id ${relatedId}`,
+        );
+      } else if (!publicationIds.has(relatedId)) {
+        errors.push(
+          `${publication.id}: unknown related publication id ${relatedId}`,
+        );
+      }
+      seenRelated.add(relatedId);
     }
   }
 
